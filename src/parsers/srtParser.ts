@@ -1,0 +1,169 @@
+import type { SrtCue, SrtTimeline } from '../types/osd';
+
+const CANONICAL_FIELD_ORDER = [
+  'Signal',
+  'CH',
+  'FlightTime',
+  'SBat',
+  'GBat',
+  'Delay',
+  'Bitrate',
+  'Distance',
+  'MCS',
+  'SP',
+  'GP',
+  'GSNR',
+  'Gtemp',
+];
+
+function parseSrtTimestamp(ts: string): number {
+  const clean = ts.trim().replace(',', '.');
+  const match = /^(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(clean);
+  if (!match) return 0;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  const millis = match[4] ? Number(match[4].padEnd(3, '0')) : 0;
+  return (hours * 3600 + minutes * 60 + seconds) * 1000 + millis;
+}
+
+/**
+ * Extracts Walksnail / MSPOSD telemetry key:value pairs from an SRT cue text block.
+ * Example:
+ * "Signal:4 CH:1 FlightTime:22 SBat:16.1V GBat:11.2V Delay:31ms Bitrate:25.0Mbps Distance:0m"
+ */
+export function parseSrtTelemetryFields(text: string): {
+  fields: Record<string, string>;
+  fieldOrder: string[];
+} {
+  const fields: Record<string, string> = {};
+  const fieldOrder: string[] = [];
+
+  const normalized = text
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\r?\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Match Key:Value pairs (allowing optional space after colon, e.g. "Signal:4" or "Signal: 4")
+  const kvRegex = /([A-Za-z][A-Za-z0-9_.-]{0,24}):\s*([^\s]+(?:\s+(?![A-Za-z][A-Za-z0-9_.-]{0,24}:)[^\s]+)*)/g;
+  let match: RegExpExecArray | null;
+  while ((match = kvRegex.exec(normalized)) !== null) {
+    const key = match[1].trim();
+    const value = match[2].trim();
+    if (!key || !value) continue;
+    if (!(key in fields)) {
+      fieldOrder.push(key);
+    }
+    fields[key] = value;
+  }
+
+  return { fields, fieldOrder };
+}
+
+export function parseSrtText(
+  rawSrt: string,
+  fileName: string,
+  source: 'external-srt' | 'embedded-mp4' = 'external-srt'
+): SrtTimeline {
+  const cleaned = rawSrt.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const blocks = cleaned.split(/\n{2,}/);
+  const cues: SrtCue[] = [];
+  const discoveredFields = new Set<string>();
+
+  for (const block of blocks) {
+    const lines = block
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) continue;
+
+    let timeLineIdx = 0;
+    let index = cues.length + 1;
+
+    if (/^\d+$/.test(lines[0])) {
+      index = Number(lines[0]);
+      timeLineIdx = 1;
+    }
+
+    const timeLine = lines[timeLineIdx];
+    if (!timeLine || !timeLine.includes('-->')) continue;
+
+    const [startRaw, endRaw] = timeLine.split('-->');
+    const startMs = parseSrtTimestamp(startRaw);
+    const endMs = parseSrtTimestamp(endRaw.split(/\s+/)[0] ?? '');
+    const bodyLines = lines.slice(timeLineIdx + 1);
+    const rawText = bodyLines.join(' ').trim();
+    if (!rawText) continue;
+
+    const { fields, fieldOrder } = parseSrtTelemetryFields(rawText);
+    for (const key of fieldOrder) {
+      discoveredFields.add(key);
+    }
+
+    cues.push({
+      index,
+      startMs,
+      endMs: Math.max(endMs, startMs + 100),
+      rawText,
+      fields,
+      fieldOrder,
+    });
+  }
+
+  cues.sort((a, b) => a.startMs - b.startMs);
+
+  const availableFields = Array.from(discoveredFields).sort((a, b) => {
+    const ia = CANONICAL_FIELD_ORDER.indexOf(a);
+    const ib = CANONICAL_FIELD_ORDER.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
+
+  return {
+    source,
+    fileName,
+    cues,
+    availableFields,
+  };
+}
+
+/**
+ * Binary search for active SRT cue at `timeMs`.
+ */
+export function findSrtCueAtTime(timeline: SrtTimeline | null, timeMs: number): SrtCue | null {
+  if (!timeline || timeline.cues.length === 0) return null;
+  const cues = timeline.cues;
+  let lo = 0;
+  let hi = cues.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (cues[mid].startMs <= timeMs) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const candidate = cues[hi];
+  if (!candidate) return null;
+  if (timeMs >= candidate.startMs && timeMs <= candidate.endMs + 250) {
+    return candidate;
+  }
+  return null;
+}
+
+export function formatVisibleSrtText(cue: SrtCue, hiddenFields: string[]): string {
+  if (cue.fieldOrder.length === 0) {
+    return cue.rawText;
+  }
+  const hiddenSet = new Set(hiddenFields);
+  const parts: string[] = [];
+  for (const key of cue.fieldOrder) {
+    if (!hiddenSet.has(key)) {
+      parts.push(`${key}:${cue.fields[key]}`);
+    }
+  }
+  return parts.join('  ');
+}

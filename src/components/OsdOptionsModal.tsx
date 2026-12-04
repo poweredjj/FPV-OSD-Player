@@ -1,0 +1,320 @@
+import { X } from 'lucide-react';
+import { BUILTIN_FONT_PRESETS } from '../osd/fontEngine';
+import type { FontPresetId, LoadedFontAsset, OsdOptions, SrtTimeline } from '../types/osd';
+
+interface OsdOptionsModalProps {
+  open: boolean;
+  onClose: () => void;
+  options: OsdOptions;
+  onChange: (next: OsdOptions) => void;
+  activeFont: LoadedFontAsset | null;
+  hasCustomFont: boolean;
+  onResetCustomFont: () => void;
+  srtTimeline: SrtTimeline | null;
+  videoWidth: number;
+  videoHeight: number;
+}
+
+export function OsdOptionsModal({
+  open,
+  onClose,
+  options,
+  onChange,
+  activeFont,
+  hasCustomFont,
+  onResetCustomFont,
+  srtTimeline,
+}: OsdOptionsModalProps) {
+  if (!open) return null;
+
+  const update = (patch: Partial<OsdOptions>) => {
+    onChange({ ...options, ...patch });
+  };
+
+  const toggleSrtField = (field: string) => {
+    const exists = options.hiddenSrtFields.includes(field);
+    const nextHidden = exists
+      ? options.hiddenSrtFields.filter((f) => f !== field)
+      : [...options.hiddenSrtFields, field];
+    update({ hiddenSrtFields: nextHidden });
+  };
+
+  const allSrtFields = srtTimeline?.availableFields ?? [
+    'Signal',
+    'CH',
+    'FlightTime',
+    'SBat',
+    'GBat',
+    'Delay',
+    'Bitrate',
+    'Distance',
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="osd-options-title"
+        className="w-full max-w-xl rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10">
+          <h2 id="osd-options-title" className="text-sm font-semibold">
+            OSD Options
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close OSD options"
+            className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5 max-h-[78vh] overflow-y-auto">
+          {/* Font Selection */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="builtin-font-select"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Built-in Font Preset
+              </label>
+              {hasCustomFont && activeFont && (
+                <button
+                  type="button"
+                  onClick={onResetCustomFont}
+                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                >
+                  Clear custom PNG ({activeFont.name})
+                </button>
+              )}
+            </div>
+            <select
+              id="builtin-font-select"
+              value={options.fontPreset}
+              disabled={hasCustomFont}
+              onChange={(e) => update({ fontPreset: e.target.value as FontPresetId })}
+              className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] text-slate-900 dark:text-slate-100 disabled:opacity-50"
+            >
+              {BUILTIN_FONT_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label} — {preset.description}
+                </option>
+              ))}
+            </select>
+          </section>
+
+          <div className="border-t border-slate-100 dark:border-white/5" />
+
+          {/* Horizontal Offset */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Horizontal offset
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  aria-label="Horizontal offset pixels"
+                  value={options.offsetX}
+                  min={-600}
+                  max={600}
+                  step={1}
+                  onChange={(e) => update({ offsetX: Number(e.target.value) || 0 })}
+                  className="w-20 px-2 py-1 text-xs font-mono tabular-nums text-right rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029]"
+                />
+                <span className="text-xs text-slate-500 dark:text-slate-400">pixels</span>
+                <button
+                  type="button"
+                  onClick={() => update({ offsetX: 0 })}
+                  className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  Center
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update({ offsetX: 0 })}
+                  className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              aria-label="Horizontal offset slider"
+              min={-400}
+              max={400}
+              step={1}
+              value={Math.max(-400, Math.min(400, options.offsetX))}
+              onChange={(e) => update({ offsetX: Number(e.target.value) })}
+              className="w-full fpv-range bg-slate-200 dark:bg-white/10 rounded-full h-1"
+            />
+          </section>
+
+          {/* Vertical Offset */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Vertical offset
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  aria-label="Vertical offset pixels"
+                  value={options.offsetY}
+                  min={-600}
+                  max={600}
+                  step={1}
+                  onChange={(e) => update({ offsetY: Number(e.target.value) || 0 })}
+                  className="w-20 px-2 py-1 text-xs font-mono tabular-nums text-right rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029]"
+                />
+                <span className="text-xs text-slate-500 dark:text-slate-400">pixels</span>
+                <button
+                  type="button"
+                  onClick={() => update({ offsetY: 0 })}
+                  className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  Center
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update({ offsetY: 0 })}
+                  className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              aria-label="Vertical offset slider"
+              min={-400}
+              max={400}
+              step={1}
+              value={Math.max(-400, Math.min(400, options.offsetY))}
+              onChange={(e) => update({ offsetY: Number(e.target.value) })}
+              className="w-full fpv-range bg-slate-200 dark:bg-white/10 rounded-full h-1"
+            />
+          </section>
+
+          <div className="border-t border-slate-100 dark:border-white/5" />
+
+          {/* SRT Telemetry Controls */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  SRT Telemetry Overlay
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Show or hide individual Walksnail SRT fields during playback and export
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={options.srtEnabled}
+                  onChange={(e) => update({ srtEnabled: e.target.checked })}
+                  className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+                />
+                <span>Enable SRT</span>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 dark:text-slate-400">Position</span>
+                <div className="inline-flex rounded-md border border-slate-200 dark:border-white/10 p-0.5 bg-slate-100 dark:bg-[#1A2029]">
+                  {(['bottom', 'top'] as const).map((pos) => (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => update({ srtPosition: pos })}
+                      className={`px-2.5 py-1 text-xs font-medium rounded capitalize cursor-pointer ${
+                        options.srtPosition === pos
+                          ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {pos}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 dark:text-slate-400">Scale</span>
+                <select
+                  aria-label="SRT text scale"
+                  value={options.srtScale}
+                  onChange={(e) => update({ srtScale: Number(e.target.value) })}
+                  className="px-2 py-1 text-xs font-mono rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029]"
+                >
+                  <option value={0.8}>0.8×</option>
+                  <option value={1}>1.0×</option>
+                  <option value={1.2}>1.2×</option>
+                  <option value={1.4}>1.4×</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {allSrtFields.map((field) => {
+                const visible = !options.hiddenSrtFields.includes(field);
+                return (
+                  <label
+                    key={field}
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] text-xs font-mono cursor-pointer select-none"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={visible}
+                      onChange={() => toggleSrtField(field)}
+                      className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+                    />
+                    <span className="truncate">{field}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <div className="flex items-center justify-between px-5 py-3 border-t border-slate-200 dark:border-white/10">
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...options,
+                offsetX: 0,
+                offsetY: 0,
+                hiddenSrtFields: [],
+                srtPosition: 'bottom',
+                srtScale: 1,
+                srtEnabled: true,
+              })
+            }
+            className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+          >
+            Reset all options
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FPV OSD Player",
+  "description": "Client-side GPU-accelerated FPV DVR player and OSD/SRT exporter for Walksnail Avatar, Caddx Ascent, and BetaFPV P1 / ArtLynk MP4 recordings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

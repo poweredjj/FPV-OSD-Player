@@ -12,11 +12,14 @@ import { parseOsdBuffer } from './parsers/osdParser';
 import { parseSrtText } from './parsers/srtParser';
 import {
   clearCachedCustomFont,
+  DEFAULT_OSD_OPTIONS,
+  DEFAULT_RENDER_OPTIONS,
   loadCachedCustomFont,
   loadFirmwareChoice,
   loadOsdOptions,
   loadRenderOptions,
   loadThemeMode,
+  resetAllPersistedSettings,
   saveCachedCustomFont,
   saveFirmwareChoice,
   saveOsdOptions,
@@ -69,6 +72,7 @@ export default function App() {
   const [toastError, setToastError] = useState<string | null>(null);
 
   const [renderProgress, setRenderProgress] = useState<RenderProgress>(INITIAL_RENDER_PROGRESS);
+  const [resetVersion, setResetVersion] = useState(0);
   const renderAbortRef = useRef<AbortController | null>(null);
   const prevVideoNameRef = useRef<string | null>(null);
 
@@ -117,7 +121,8 @@ export default function App() {
       const builtIn = await generateBuiltInFontAsset(
         osdOptions.fontPreset,
         firmware,
-        videoInfo?.height ?? 1080
+        videoInfo?.height ?? 1080,
+        osdOptions.fontVariant
       );
       if (!cancelled) {
         setActiveFont(builtIn);
@@ -131,19 +136,22 @@ export default function App() {
     };
   }, []);
 
-  // Re-generate built-in font when firmware, fontPreset, or video resolution changes (unless custom font active)
+  // Re-generate built-in font when firmware, fontPreset, fontVariant, or video resolution changes (unless custom font active)
   useEffect(() => {
     if (hasCustomFont) return;
     let cancelled = false;
-    generateBuiltInFontAsset(osdOptions.fontPreset, firmware, videoInfo?.height ?? 1080).then(
-      (asset) => {
-        if (!cancelled) setActiveFont(asset);
-      }
-    );
+    generateBuiltInFontAsset(
+      osdOptions.fontPreset,
+      firmware,
+      videoInfo?.height ?? 1080,
+      osdOptions.fontVariant
+    ).then((asset) => {
+      if (!cancelled) setActiveFont(asset);
+    });
     return () => {
       cancelled = true;
     };
-  }, [firmware, hasCustomFont, osdOptions.fontPreset, videoInfo?.height]);
+  }, [firmware, hasCustomFont, osdOptions.fontPreset, osdOptions.fontVariant, videoInfo?.height]);
 
   // Auto-dismiss transient error notice
   useEffect(() => {
@@ -237,18 +245,36 @@ export default function App() {
     }
   }, []);
 
-  const handleResetToDefaultFont = useCallback(async () => {
+  const handleClearCustomFont = useCallback(async () => {
     await clearCachedCustomFont();
     setHasCustomFont(false);
     const builtIn = await generateBuiltInFontAsset(
       osdOptions.fontPreset,
       firmware,
-      videoInfo?.height ?? 1080
+      videoInfo?.height ?? 1080,
+      osdOptions.fontVariant
     );
     setActiveFont(builtIn);
-  }, [firmware, osdOptions.fontPreset, videoInfo?.height]);
+  }, [firmware, osdOptions.fontPreset, osdOptions.fontVariant, videoInfo?.height]);
 
-  const handleResetFiles = useCallback(() => {
+  const handleResetToDefaultFont = useCallback(async () => {
+    await clearCachedCustomFont();
+    setHasCustomFont(false);
+    setOsdOptions((prev) => ({
+      ...prev,
+      fontPreset: 'europa',
+      fontVariant: 'regular',
+    }));
+    const builtIn = await generateBuiltInFontAsset(
+      'europa',
+      firmware,
+      videoInfo?.height ?? 1080,
+      'regular'
+    );
+    setActiveFont(builtIn);
+  }, [firmware, videoInfo?.height]);
+
+  const handleResetAll = useCallback(async () => {
     if (renderAbortRef.current) {
       renderAbortRef.current.abort();
       renderAbortRef.current = null;
@@ -267,11 +293,25 @@ export default function App() {
       return INITIAL_RENDER_PROGRESS;
     });
     setInfoOpen(false);
+    setOptionsOpen(false);
     setRenderOpen(false);
+    setCreditsOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
     if (osdInputRef.current) osdInputRef.current.value = '';
     if (srtInputRef.current) srtInputRef.current.value = '';
+    if (fontInputRef.current) fontInputRef.current.value = '';
+
+    await resetAllPersistedSettings();
+    setTheme('dark');
+    setFirmware('betaflight');
+    setOsdOptions(DEFAULT_OSD_OPTIONS);
+    setRenderOptions(DEFAULT_RENDER_OPTIONS);
+    setHasCustomFont(false);
+    setResetVersion((v) => v + 1);
+
+    const builtIn = await generateBuiltInFontAsset('europa', 'betaflight', 1080, 'regular');
+    setActiveFont(builtIn);
   }, []);
 
   const handleIncomingFiles = useCallback(
@@ -364,6 +404,8 @@ export default function App() {
   }, []);
 
   const hasActiveModal = infoOpen || optionsOpen || renderOpen || creditsOpen;
+  const canResetFont =
+    hasCustomFont || osdOptions.fontPreset !== 'europa' || osdOptions.fontVariant !== 'regular';
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
@@ -373,8 +415,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         hasVideo={Boolean(videoFile)}
-        hasLoadedFiles={Boolean(videoFile || osdTimeline || srtTimeline)}
-        hasCustomFont={hasCustomFont}
+        canResetFont={canResetFont}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
@@ -383,7 +424,7 @@ export default function App() {
         onOpenInfo={() => setInfoOpen(true)}
         onOpenOptions={() => setOptionsOpen(true)}
         onOpenRender={() => setRenderOpen(true)}
-        onResetFiles={handleResetFiles}
+        onResetAll={handleResetAll}
         onOpenCredits={() => setCreditsOpen(true)}
       />
 
@@ -396,6 +437,7 @@ export default function App() {
         firmware={firmware}
         osdOptions={osdOptions}
         hasActiveModal={hasActiveModal}
+        resetVersion={resetVersion}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onFilesDropped={handleIncomingFiles}
       />
@@ -456,7 +498,7 @@ export default function App() {
         onChange={setOsdOptions}
         activeFont={activeFont}
         hasCustomFont={hasCustomFont}
-        onResetCustomFont={handleResetToDefaultFont}
+        onResetCustomFont={handleClearCustomFont}
         srtTimeline={srtTimeline}
         videoWidth={videoInfo?.width ?? 1920}
         videoHeight={videoInfo?.height ?? 1080}

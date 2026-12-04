@@ -14,6 +14,8 @@ export type FontPresetId =
   | 'sphere'
   | 'betaflight-mono';
 
+export type FontVariant = 'regular' | 'night';
+
 export type ThemeMode = 'dark' | 'light';
 
 export interface OsdFrame {
@@ -69,6 +71,7 @@ export interface OsdOptions {
   offsetX: number;
   offsetY: number;
   fontPreset: FontPresetId;
+  fontVariant: FontVariant;
   srtEnabled: boolean;
   hiddenSrtFields: string[];
   srtPosition: 'bottom' | 'top';

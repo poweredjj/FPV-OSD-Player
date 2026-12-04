@@ -21,8 +21,7 @@ interface TopBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   hasVideo: boolean;
-  hasLoadedFiles: boolean;
-  hasCustomFont: boolean;
+  canResetFont: boolean;
   onOpenMp4: () => void;
   onOpenOsd: () => void;
   onOpenSrt: () => void;
@@ -31,7 +30,7 @@ interface TopBarProps {
   onOpenInfo: () => void;
   onOpenOptions: () => void;
   onOpenRender: () => void;
-  onResetFiles: () => void;
+  onResetAll: () => void;
   onOpenCredits: () => void;
 }
 
@@ -58,8 +57,7 @@ export function TopBar({
   theme,
   onToggleTheme,
   hasVideo,
-  hasLoadedFiles,
-  hasCustomFont,
+  canResetFont,
   onOpenMp4,
   onOpenOsd,
   onOpenSrt,
@@ -68,7 +66,7 @@ export function TopBar({
   onOpenInfo,
   onOpenOptions,
   onOpenRender,
-  onResetFiles,
+  onResetAll,
   onOpenCredits,
 }: TopBarProps) {
   return (
@@ -126,8 +124,8 @@ export function TopBar({
           <button
             type="button"
             onClick={onResetFont}
-            disabled={!hasCustomFont}
-            title="Restore built-in SNEAKY_FPV Europa default font"
+            disabled={!canResetFont}
+            title="Restore built-in SNEAKY_FPV Europa (Regular) default font"
             className={btnNeutral}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -163,9 +161,8 @@ export function TopBar({
 
           <button
             type="button"
-            onClick={onResetFiles}
-            disabled={!hasLoadedFiles}
-            title="Clear all loaded files (MP4, OSD, SRT)"
+            onClick={onResetAll}
+            title="Clear all loaded files and reset all saved app & font settings"
             className={btnNeutral}
           >
             <Trash2 className="w-3.5 h-3.5" />

@@ -1,4 +1,4 @@
-import type { FirmwareType, FontPresetId, LoadedFontAsset } from '../types/osd';
+import type { FirmwareType, FontPresetId, FontVariant, LoadedFontAsset } from '../types/osd';
 
 export interface FontAtlasGeometry {
   glyphWidth: number;
@@ -95,16 +95,98 @@ const SNEAKY_FONT_FILES: Record<Exclude<FontPresetId, 'betaflight-mono'>, string
   sphere: '/fonts/sneaky-fpv/WS_BTFL_Sphere_1080p.png',
 };
 
+const SNEAKY_NIGHT_FONT_FILES: Partial<Record<Exclude<FontPresetId, 'betaflight-mono'>, string>> = {
+  europa: '/fonts/sneaky-fpv/WS_BTFL_Europa_Night_1080p.png',
+  ascent: '/fonts/sneaky-fpv/WS_BTFL_Ascent_Night_1080p.png',
+  blinder: '/fonts/sneaky-fpv/WS_BTFL_Blinder_Night_1080p.png',
+  clash: '/fonts/sneaky-fpv/WS_BTFL_Clash_Night_1080p.png',
+  conthrax: '/fonts/sneaky-fpv/WS_BTFL_Conthrax_Night_1080p.png',
+  dji: '/fonts/sneaky-fpv/WS_BTFL_4_DJI_Night_1080p.png',
+  nexus: '/fonts/sneaky-fpv/WS_BTFL_Nexus_Night_1080p.png',
+  sphere: '/fonts/sneaky-fpv/WS_BTFL_Sphere_Night_1080p.png',
+};
+
 const fontAssetCache = new Map<string, Promise<LoadedFontAsset>>();
 
-function resolveFontSheetUrl(preset: FontPresetId, firmware: FirmwareType): string | null {
-  if (preset === 'betaflight-mono') return null;
-  if (preset === 'europa') {
-    if (firmware === 'inav') return '/fonts/sneaky-fpv/WS_INAV9_Europa_1080p.png';
-    if (firmware === 'ardupilot') return '/fonts/sneaky-fpv/WS_ARDU_Europa_36.png';
-    if (firmware === 'quicksilver') return '/fonts/sneaky-fpv/WS_QS_EUROPA_36.png';
+function resolveFontSheetUrl(
+  preset: FontPresetId,
+  firmware: FirmwareType,
+  variant: FontVariant
+): { url: string | null; needsSyntheticNightTint: boolean } {
+  if (preset === 'betaflight-mono') {
+    return { url: null, needsSyntheticNightTint: variant === 'night' };
   }
-  return SNEAKY_FONT_FILES[preset] ?? SNEAKY_FONT_FILES.europa;
+
+  if (variant === 'night') {
+    if (preset === 'europa') {
+      if (firmware === 'inav') {
+        return {
+          url: '/fonts/sneaky-fpv/WS_INAV9_Europa_Night_1080p.png',
+          needsSyntheticNightTint: false,
+        };
+      }
+      if (firmware === 'ardupilot') {
+        return {
+          url: '/fonts/sneaky-fpv/WS_ARDU_Europa_Night_1080p.png',
+          needsSyntheticNightTint: false,
+        };
+      }
+      if (firmware === 'quicksilver') {
+        return {
+          url: '/fonts/sneaky-fpv/WS_QS_EUROPA_36.png',
+          needsSyntheticNightTint: true,
+        };
+      }
+    }
+
+    const nativeNightUrl = SNEAKY_NIGHT_FONT_FILES[preset];
+    if (nativeNightUrl) {
+      return { url: nativeNightUrl, needsSyntheticNightTint: false };
+    }
+    return {
+      url: SNEAKY_FONT_FILES[preset] ?? SNEAKY_FONT_FILES.europa,
+      needsSyntheticNightTint: true,
+    };
+  }
+
+  if (preset === 'europa') {
+    if (firmware === 'inav') {
+      return { url: '/fonts/sneaky-fpv/WS_INAV9_Europa_1080p.png', needsSyntheticNightTint: false };
+    }
+    if (firmware === 'ardupilot') {
+      return { url: '/fonts/sneaky-fpv/WS_ARDU_Europa_36.png', needsSyntheticNightTint: false };
+    }
+    if (firmware === 'quicksilver') {
+      return { url: '/fonts/sneaky-fpv/WS_QS_EUROPA_36.png', needsSyntheticNightTint: false };
+    }
+  }
+  return {
+    url: SNEAKY_FONT_FILES[preset] ?? SNEAKY_FONT_FILES.europa,
+    needsSyntheticNightTint: false,
+  };
+}
+
+/**
+ * Applies SNEAKY_FPV-matched night-vision phosphor green tinting for fonts
+ * that do not publish an official dedicated Night PNG sheet (e.g., Hemi, Neue, Scribble, Quicksilver).
+ */
+async function applyNightVisionTint(source: ImageBitmap): Promise<ImageBitmap> {
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return source;
+
+  ctx.drawImage(source, 0, 0);
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    d[i] = Math.max(0, Math.round(d[i] * 0.62 - 12));
+    d[i + 2] = Math.max(0, Math.round(d[i + 2] * 0.62 - 12));
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return createImageBitmap(canvas);
 }
 
 /**
@@ -220,11 +302,16 @@ export async function loadCustomPngFont(blob: Blob, name: string): Promise<Loade
 export async function generateBuiltInFontAsset(
   preset: FontPresetId,
   firmware: FirmwareType,
-  videoHeight = 1080
+  videoHeight = 1080,
+  variant: FontVariant = 'regular'
 ): Promise<LoadedFontAsset> {
-  const sheetUrl = resolveFontSheetUrl(preset, firmware);
+  const { url: sheetUrl, needsSyntheticNightTint } = resolveFontSheetUrl(
+    preset,
+    firmware,
+    variant
+  );
   if (sheetUrl) {
-    const cacheKey = `${preset}:${firmware}:${sheetUrl}`;
+    const cacheKey = `${preset}:${variant}:${firmware}:${sheetUrl}`;
     let pending = fontAssetCache.get(cacheKey);
     if (!pending) {
       pending = (async () => {
@@ -233,13 +320,20 @@ export async function generateBuiltInFontAsset(
           throw new Error(`Failed to load font asset: ${sheetUrl}`);
         }
         const blob = await res.blob();
-        const imageBitmap = await createImageBitmap(blob);
+        const rawBitmap = await createImageBitmap(blob);
+        const imageBitmap = needsSyntheticNightTint
+          ? await applyNightVisionTint(rawBitmap)
+          : rawBitmap;
+        if (needsSyntheticNightTint && imageBitmap !== rawBitmap) {
+          rawBitmap.close();
+        }
         const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
         const presetLabel =
           BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa — SNEAKY_FPV';
+        const variantSuffix = variant === 'night' ? ' · Night' : '';
         return {
-          id: `${preset}-${firmware}`,
-          name: `${presetLabel} (${FIRMWARE_LABELS[firmware]})`,
+          id: `${preset}-${variant}-${firmware}`,
+          name: `${presetLabel}${variantSuffix} (${FIRMWARE_LABELS[firmware]})`,
           isCustom: false,
           imageBitmap,
           imageWidth: imageBitmap.width,
@@ -261,12 +355,13 @@ export async function generateBuiltInFontAsset(
     }
   }
 
-  return generateProceduralMonoFont(firmware, videoHeight);
+  return generateProceduralMonoFont(firmware, videoHeight, variant);
 }
 
 async function generateProceduralMonoFont(
   firmware: FirmwareType,
-  videoHeight = 1080
+  videoHeight = 1080,
+  variant: FontVariant = 'regular'
 ): Promise<LoadedFontAsset> {
   const is720 = videoHeight > 0 && videoHeight <= 800;
   const gw = is720 ? 24 : 36;
@@ -309,10 +404,14 @@ async function generateProceduralMonoFont(
     drawFallbackGlyph(ctx, code, x0, y0, gw, gh);
   }
 
-  const imageBitmap = await createImageBitmap(canvas);
+  const rawBitmap = await createImageBitmap(canvas);
+  const imageBitmap = variant === 'night' ? await applyNightVisionTint(rawBitmap) : rawBitmap;
+  if (variant === 'night' && imageBitmap !== rawBitmap) {
+    rawBitmap.close();
+  }
   return {
-    id: `betaflight-mono-${firmware}`,
-    name: `Classic Mono (${FIRMWARE_LABELS[firmware]})`,
+    id: `betaflight-mono-${variant}-${firmware}`,
+    name: `Classic Mono${variant === 'night' ? ' · Night' : ''} (${FIRMWARE_LABELS[firmware]})`,
     isCustom: false,
     imageBitmap,
     imageWidth: canvas.width,

@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Moon, Sun, X } from 'lucide-react';
 import { BUILTIN_FONT_PRESETS } from '../osd/fontEngine';
 import type { FontPresetId, LoadedFontAsset, OsdOptions, SrtTimeline } from '../types/osd';
 
@@ -81,7 +81,7 @@ export function OsdOptionsModal({
 
         <div className="p-5 space-y-5 max-h-[78vh] overflow-y-auto">
           {/* Font Selection */}
-          <section className="space-y-2">
+          <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="builtin-font-select"
@@ -112,6 +112,56 @@ export function OsdOptionsModal({
                 </option>
               ))}
             </select>
+
+            <div className="flex items-center justify-between pt-0.5">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Font mode
+              </span>
+              <div
+                role="group"
+                aria-label="Font mode"
+                className={`inline-flex rounded-md border border-slate-200 dark:border-white/10 p-0.5 bg-slate-100 dark:bg-[#1A2029] ${
+                  hasCustomFont ? 'opacity-50 pointer-events-none' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  disabled={hasCustomFont}
+                  aria-pressed={options.fontVariant === 'regular'}
+                  onClick={() => update({ fontVariant: 'regular' })}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                    options.fontVariant === 'regular'
+                      ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Sun
+                    className={`w-3.5 h-3.5 ${
+                      options.fontVariant === 'regular' ? 'text-amber-500' : ''
+                    }`}
+                  />
+                  <span>Regular</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={hasCustomFont}
+                  aria-pressed={options.fontVariant === 'night'}
+                  onClick={() => update({ fontVariant: 'night' })}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                    options.fontVariant === 'night'
+                      ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Moon
+                    className={`w-3.5 h-3.5 ${
+                      options.fontVariant === 'night' ? 'text-emerald-400' : ''
+                    }`}
+                  />
+                  <span>Night</span>
+                </button>
+              </div>
+            </div>
           </section>
 
           <div className="border-t border-slate-100 dark:border-white/5" />
@@ -300,6 +350,7 @@ export function OsdOptionsModal({
                 offsetX: 0,
                 offsetY: 0,
                 fontPreset: 'europa',
+                fontVariant: 'regular',
                 hiddenSrtFields: [],
                 srtPosition: 'bottom',
                 srtScale: 1,

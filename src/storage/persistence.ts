@@ -5,6 +5,7 @@ const FIRMWARE_KEY = 'fpv-osd-firmware';
 const OPTIONS_KEY = 'fpv-osd-options';
 const DEFAULT_FONT_MIGRATION_KEY = 'fpv-osd-default-font-europa-v2';
 const RENDER_KEY = 'fpv-osd-render';
+const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 
 const DB_NAME = 'fpv-osd-player-cache';
 const DB_VERSION = 1;
@@ -30,6 +31,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   offsetX: 0,
   offsetY: 0,
   fontPreset: 'europa',
+  fontVariant: 'regular',
   srtEnabled: true,
   hiddenSrtFields: [],
   srtPosition: 'bottom',
@@ -118,6 +120,7 @@ export function loadOsdOptions(): OsdOptions {
       offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
       offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
       fontPreset,
+      fontVariant: parsed.fontVariant === 'night' ? 'night' : 'regular',
       srtEnabled: typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : true,
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',
@@ -222,4 +225,51 @@ export async function clearCachedCustomFont(): Promise<void> {
   } catch {
     // ignore
   }
+}
+
+export interface PlayerAudioPrefs {
+  volume: number;
+  muted: boolean;
+}
+
+export const DEFAULT_AUDIO_PREFS: PlayerAudioPrefs = {
+  volume: 1,
+  muted: false,
+};
+
+export function loadAudioPrefs(): PlayerAudioPrefs {
+  try {
+    const raw = localStorage.getItem(PLAYER_AUDIO_KEY);
+    if (!raw) return DEFAULT_AUDIO_PREFS;
+    const parsed = JSON.parse(raw) as Partial<PlayerAudioPrefs>;
+    const volume =
+      typeof parsed.volume === 'number' && parsed.volume >= 0 && parsed.volume <= 1
+        ? parsed.volume
+        : 1;
+    const muted = Boolean(parsed.muted);
+    return { volume, muted };
+  } catch {
+    return DEFAULT_AUDIO_PREFS;
+  }
+}
+
+export function saveAudioPrefs(prefs: PlayerAudioPrefs): void {
+  try {
+    localStorage.setItem(PLAYER_AUDIO_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+}
+
+export async function resetAllPersistedSettings(): Promise<void> {
+  try {
+    localStorage.removeItem(THEME_KEY);
+    localStorage.removeItem(FIRMWARE_KEY);
+    localStorage.removeItem(OPTIONS_KEY);
+    localStorage.removeItem(RENDER_KEY);
+    localStorage.removeItem(PLAYER_AUDIO_KEY);
+  } catch {
+    // ignore
+  }
+  await clearCachedCustomFont();
 }

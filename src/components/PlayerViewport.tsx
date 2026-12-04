@@ -11,6 +11,7 @@ import {
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
+import { loadAudioPrefs, saveAudioPrefs } from '../storage/persistence';
 import type {
   FirmwareType,
   LoadedFontAsset,
@@ -29,6 +30,7 @@ interface PlayerViewportProps {
   firmware: FirmwareType;
   osdOptions: OsdOptions;
   hasActiveModal: boolean;
+  resetVersion?: number;
   onOpenMp4: () => void;
   onFilesDropped: (files: FileList | File[]) => void;
 }
@@ -54,6 +56,7 @@ export function PlayerViewport({
   firmware,
   osdOptions,
   hasActiveModal,
+  resetVersion = 0,
   onOpenMp4,
   onFilesDropped,
 }: PlayerViewportProps) {
@@ -68,12 +71,22 @@ export function PlayerViewport({
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(() => loadAudioPrefs().volume);
+  const [muted, setMuted] = useState(() => loadAudioPrefs().muted);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [hoveringControls, setHoveringControls] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resetVersion <= 0) return;
+    setVolume(1);
+    setMuted(false);
+    if (videoRef.current) {
+      videoRef.current.volume = 1;
+      videoRef.current.muted = false;
+    }
+  }, [resetVersion]);
 
   const [canvasRect, setCanvasRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
 
@@ -298,7 +311,8 @@ export function PlayerViewport({
     const nextMuted = !muted;
     video.muted = nextMuted;
     setMuted(nextMuted);
-  }, [muted]);
+    saveAudioPrefs({ volume, muted: nextMuted });
+  }, [muted, volume]);
 
   const toggleFullscreen = useCallback(() => {
     const container = containerRef.current;
@@ -583,6 +597,7 @@ export function PlayerViewport({
                           const val = Number(e.target.value);
                           setVolume(val);
                           setMuted(val === 0);
+                          saveAudioPrefs({ volume: val, muted: val === 0 });
                           if (videoRef.current) {
                             videoRef.current.volume = val;
                             videoRef.current.muted = val === 0;

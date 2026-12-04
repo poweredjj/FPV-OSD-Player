@@ -127,7 +127,7 @@ export function TopBar({
             type="button"
             onClick={onResetFont}
             disabled={!hasCustomFont}
-            title="Restore built-in P1 default font"
+            title="Restore built-in SNEAKY_FPV Europa default font"
             className={btnNeutral}
           >
             <RotateCcw className="w-3.5 h-3.5" />

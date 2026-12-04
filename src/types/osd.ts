@@ -1,11 +1,18 @@
 export type FirmwareType = 'betaflight' | 'inav' | 'ardupilot' | 'kiss' | 'quicksilver';
 
 export type FontPresetId =
-  | 'auto-walksnail-avatar'
-  | 'walksnail-1080p'
-  | 'walksnail-720p'
-  | 'betaflight-mono'
-  | 'ascent-p1';
+  | 'europa'
+  | 'ascent'
+  | 'blinder'
+  | 'clash'
+  | 'conthrax'
+  | 'dji'
+  | 'hemi'
+  | 'neue'
+  | 'nexus'
+  | 'scribble'
+  | 'sphere'
+  | 'betaflight-mono';
 
 export type ThemeMode = 'dark' | 'light';
 

@@ -1,9 +1,9 @@
-import type { FirmwareType, OsdOptions, RenderOptions, ThemeMode } from '../types/osd';
+import type { FirmwareType, FontPresetId, OsdOptions, RenderOptions, ThemeMode } from '../types/osd';
 
 const THEME_KEY = 'fpv-osd-theme';
 const FIRMWARE_KEY = 'fpv-osd-firmware';
 const OPTIONS_KEY = 'fpv-osd-options';
-const DEFAULT_FONT_MIGRATION_KEY = 'fpv-osd-default-font-p1-v1';
+const DEFAULT_FONT_MIGRATION_KEY = 'fpv-osd-default-font-europa-v2';
 const RENDER_KEY = 'fpv-osd-render';
 
 const DB_NAME = 'fpv-osd-player-cache';
@@ -11,10 +11,25 @@ const DB_VERSION = 1;
 const FONT_STORE = 'customFonts';
 const CUSTOM_FONT_RECORD_KEY = 'activeCustomFont';
 
+const VALID_FONT_PRESETS = new Set<FontPresetId>([
+  'europa',
+  'ascent',
+  'blinder',
+  'clash',
+  'conthrax',
+  'dji',
+  'hemi',
+  'neue',
+  'nexus',
+  'scribble',
+  'sphere',
+  'betaflight-mono',
+]);
+
 export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   offsetX: 0,
   offsetY: 0,
-  fontPreset: 'ascent-p1',
+  fontPreset: 'europa',
   srtEnabled: true,
   hiddenSrtFields: [],
   srtPosition: 'bottom',
@@ -91,9 +106,13 @@ export function loadOsdOptions(): OsdOptions {
     }
     if (!raw) return DEFAULT_OSD_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<OsdOptions>;
-    let fontPreset = parsed.fontPreset ?? 'ascent-p1';
-    if (!migrated && fontPreset === 'auto-walksnail-avatar') {
-      fontPreset = 'ascent-p1';
+    const rawPreset = parsed.fontPreset as string | undefined;
+    let fontPreset: FontPresetId =
+      rawPreset && VALID_FONT_PRESETS.has(rawPreset as FontPresetId)
+        ? (rawPreset as FontPresetId)
+        : 'europa';
+    if (!migrated && (!rawPreset || rawPreset === 'auto-walksnail-avatar' || rawPreset === 'ascent-p1')) {
+      fontPreset = 'europa';
     }
     const next: OsdOptions = {
       offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,

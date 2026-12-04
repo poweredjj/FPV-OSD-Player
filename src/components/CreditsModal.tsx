@@ -17,7 +17,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="credits-dialog-title"
-        className="w-full max-w-md rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
+        className="w-full max-w-lg rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10">
@@ -39,31 +39,61 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
             <strong className="text-slate-900 dark:text-slate-100">FPV OSD Player</strong> is a
             client-side web player and GPU exporter based on the open-source{' '}
             <strong className="text-slate-900 dark:text-slate-100">walksnail-osd-tool</strong>{' '}
-            methodology by Alexander van Saase (avsaase).
+            ecosystem.
           </p>
 
-          <div className="space-y-2 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
+          <div className="space-y-2.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
             <a
               href="https://github.com/avsaase/walksnail-osd-tool"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-between font-medium text-amber-600 dark:text-amber-400 hover:underline"
             >
-              <span>Based on avsaase/walksnail-osd-tool</span>
+              <span>avsaase/walksnail-osd-tool (Original Project)</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+            <a
+              href="https://github.com/ksielick/walksnail-osd-tool"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between font-medium text-amber-600 dark:text-amber-400 hover:underline"
+            >
+              <span>ksielick/walksnail-osd-tool (ArtLynk SEI & Font Slicing)</span>
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
             </a>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Extended with browser-side MP4 box extraction for BetaFPV P1 / ArtLynk, Caddx Ascent,
-              and Walksnail Avatar recordings, plus WebCodecs GPU acceleration.
+              BetaFPV P1 / ArtLynk embedded H.264/H.265 SEI OSD extraction, firmware detection,
+              and multi-page font geometry rules are ported directly to client-side TypeScript
+              with WebCodecs GPU rendering.
+            </p>
+          </div>
+
+          <div className="space-y-2 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
+            <a
+              href="https://sites.google.com/view/sneaky-fpv/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between font-medium text-amber-600 dark:text-amber-400 hover:underline"
+            >
+              <span>SNEAKY_FPV HD OSD Fonts (Shannon M Baker)</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Built-in HD font packs (Europa default, Ascent, Blinder, Clash, Conthrax, DJI,
+              Hemi, Neue, Nexus, Scribble, Sphere) are © Shannon M Baker (SNEAKY_FPV) under the{' '}
+              <strong className="text-slate-700 dark:text-slate-200">
+                SNEAKY_FPV HD Font Licence (Community Use)
+              </strong>{' '}
+              — free for personal non-commercial FPV use.
             </p>
           </div>
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Licensed under the{' '}
+            Application source code is licensed under{' '}
             <strong className="text-slate-700 dark:text-slate-200">
               GNU General Public License v3.0 (GPL-3.0)
             </strong>
-            . All media parsing, playback, and rendering happen locally inside your browser.
+            . All media parsing, playback, and rendering run locally inside your browser.
           </p>
         </div>
 

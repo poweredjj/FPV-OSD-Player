@@ -87,7 +87,7 @@ export function OsdOptionsModal({
                 htmlFor="builtin-font-select"
                 className="text-xs font-semibold text-slate-700 dark:text-slate-200"
               >
-                Built-in Font Preset
+                Font
               </label>
               {hasCustomFont && activeFont && (
                 <button
@@ -299,7 +299,7 @@ export function OsdOptionsModal({
                 ...options,
                 offsetX: 0,
                 offsetY: 0,
-                fontPreset: 'ascent-p1',
+                fontPreset: 'europa',
                 hiddenSrtFields: [],
                 srtPosition: 'bottom',
                 srtScale: 1,

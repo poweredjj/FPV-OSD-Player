@@ -19,6 +19,109 @@ export interface RenderOverlayParams {
   options: OsdOptions;
 }
 
+type GlyphSurface = HTMLCanvasElement | OffscreenCanvas;
+
+interface GlyphMipCache {
+  key: string;
+  glyphs: Map<string, GlyphSurface>;
+}
+
+let activeMipCache: GlyphMipCache = { key: '', glyphs: new Map() };
+
+function createScratchSurface(w: number, h: number): GlyphSurface {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    return new OffscreenCanvas(w, h);
+  }
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+/**
+ * Generates an antialiased, neighbor-isolated glyph canvas using progressive 2x step-down
+ * mipmapping whenever downscaling HD (1080p / 1440p / 2160p) font sheets onto smaller viewports.
+ */
+function getSmoothCachedGlyph(
+  font: LoadedFontAsset,
+  sx: number,
+  sy: number,
+  targetW: number,
+  targetH: number
+): GlyphSurface {
+  const cacheKey = `${font.id}:${font.imageWidth}x${font.imageHeight}:${targetW}x${targetH}`;
+  if (activeMipCache.key !== cacheKey) {
+    activeMipCache = { key: cacheKey, glyphs: new Map() };
+  }
+
+  const slotKey = `${sx},${sy}`;
+  const existing = activeMipCache.glyphs.get(slotKey);
+  if (existing) return existing;
+
+  // Step 1: Isolate single glyph onto its own surface so bilinear filtering never bleeds adjacent atlas rows
+  let curW = font.glyphWidth;
+  let curH = font.glyphHeight;
+  let current = createScratchSurface(curW, curH);
+  const c0 = current.getContext('2d') as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null;
+  if (c0) {
+    c0.clearRect(0, 0, curW, curH);
+    c0.drawImage(
+      font.imageBitmap,
+      sx,
+      sy,
+      font.glyphWidth,
+      font.glyphHeight,
+      0,
+      0,
+      curW,
+      curH
+    );
+  }
+
+  // Step 2: Progressive 2x halving pass (multisampled downsampling) when shrinking > 1.7x
+  while (curW * 0.55 > targetW && curH * 0.55 > targetH && curW > 4 && curH > 4) {
+    const nextW = Math.max(targetW, Math.round(curW / 2));
+    const nextH = Math.max(targetH, Math.round(curH / 2));
+    const next = createScratchSurface(nextW, nextH);
+    const cn = next.getContext('2d') as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (cn) {
+      cn.imageSmoothingEnabled = true;
+      cn.imageSmoothingQuality = 'high';
+      cn.drawImage(current, 0, 0, curW, curH, 0, 0, nextW, nextH);
+    }
+    current = next;
+    curW = nextW;
+    curH = nextH;
+  }
+
+  // Step 3: Final high-quality resample onto exact target cell size
+  if (curW !== targetW || curH !== targetH) {
+    const finalSurface = createScratchSurface(targetW, targetH);
+    const cf = finalSurface.getContext('2d') as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (cf) {
+      cf.imageSmoothingEnabled = true;
+      cf.imageSmoothingQuality = 'high';
+      cf.drawImage(current, 0, 0, curW, curH, 0, 0, targetW, targetH);
+    }
+    current = finalSurface;
+  }
+
+  if (activeMipCache.glyphs.size > 1500) {
+    activeMipCache.glyphs.clear();
+  }
+  activeMipCache.glyphs.set(slotKey, current);
+  return current;
+}
+
 /**
  * Renders an OSD glyph frame and SRT telemetry bar onto a 2D or OffscreenCanvas context.
  * Shared identically between real-time playback and GPU-accelerated video export.
@@ -41,11 +144,9 @@ export function renderOsdAndSrtOverlay({
     const rows = osdFrame.rows;
     const sheetCols = Math.max(1, Math.floor(font.imageWidth / (font.glyphWidth * font.pages)));
 
-    // Compute natural OSD pixel span vs target canvas resolution
     const naturalGridW = cols * font.glyphWidth;
     const naturalGridH = rows * font.glyphHeight;
 
-    // Fit cleanly inside canvas while preserving glyph aspect ratio
     const scaleX = canvasWidth / naturalGridW;
     const scaleY = canvasHeight / naturalGridH;
     const uniformScale = Math.min(scaleX, scaleY);
@@ -53,16 +154,18 @@ export function renderOsdAndSrtOverlay({
     const drawGridW = naturalGridW * uniformScale;
     const drawGridH = naturalGridH * uniformScale;
 
-    // Base centered origin + user horizontal/vertical pixel offsets (scaled proportionally to target height)
     const heightScale = canvasHeight / 1080;
     const originX = (canvasWidth - drawGridW) / 2 + options.offsetX * heightScale;
     const originY = (canvasHeight - drawGridH) / 2 + options.offsetY * heightScale;
 
     const cellW = font.glyphWidth * uniformScale;
     const cellH = font.glyphHeight * uniformScale;
+    const targetCellW = Math.max(1, Math.round(cellW));
+    const targetCellH = Math.max(1, Math.round(cellH));
 
-    // Keep pixel-sharp edges when integer/near-integer scaling, smooth only when heavily upscaling
-    ctx.imageSmoothingEnabled = uniformScale > 1.4;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     const cells = osdFrame.cells;
     for (let r = 0; r < rows; r++) {
@@ -91,19 +194,11 @@ export function renderOsdAndSrtOverlay({
         }
 
         const dx = originX + c * cellW;
-        ctx.drawImage(
-          font.imageBitmap,
-          sx,
-          sy,
-          font.glyphWidth,
-          font.glyphHeight,
-          dx,
-          dy,
-          cellW,
-          cellH
-        );
+        const smoothGlyph = getSmoothCachedGlyph(font, sx, sy, targetCellW, targetCellH);
+        ctx.drawImage(smoothGlyph, dx, dy, cellW, cellH);
       }
     }
+    ctx.restore();
   }
 
   // 2. Render SRT Telemetry Bar (if enabled and active cue exists)

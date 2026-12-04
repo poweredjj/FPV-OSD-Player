@@ -212,13 +212,18 @@ export function renderOsdAndSrtOverlay({
     ctx.font = `600 ${fontSize}px "JetBrains Mono", ui-monospace, monospace`;
     ctx.textBaseline = 'middle';
 
-    const marginY = Math.round(canvasHeight * 0.045);
-    const y = options.srtPosition === 'top' ? marginY : canvasHeight - marginY;
-    const centerX = canvasWidth / 2;
-
     const padX = Math.round(fontSize * 0.75);
     const padY = Math.round(fontSize * 0.45);
+    const boxH = fontSize + padY * 2;
     const maxContentW = Math.max(64, canvasWidth - 32 - padX * 2);
+
+    const topMarginY = Math.round(canvasHeight * 0.045);
+    const bottomEdgeGap = Math.max(6, Math.round(canvasHeight * 0.008));
+    const y =
+      options.srtPosition === 'top'
+        ? topMarginY
+        : canvasHeight - bottomEdgeGap - boxH / 2;
+    const centerX = canvasWidth / 2;
 
     const strokeW = Math.max(2, Math.round(fontSize * 0.15));
     ctx.lineJoin = 'round';
@@ -233,7 +238,7 @@ export function renderOsdAndSrtOverlay({
 
       const signalLabel = 'Signal';
       const signalLabelW = ctx.measureText(signalLabel).width;
-      const labelToBarsGap = Math.round(fontSize * 0.34);
+      const labelToBarsGap = Math.round(fontSize * 0.65);
       const signalGroupW = signalLabelW + labelToBarsGap + meterW;
       const groupToTextGap = text ? Math.round(fontSize * 0.75) : 0;
       const rawTextW = text ? ctx.measureText(text).width : 0;
@@ -242,7 +247,6 @@ export function renderOsdAndSrtOverlay({
       const totalContentW = signalGroupW + (text ? groupToTextGap + renderedTextW : 0);
 
       const boxW = Math.min(canvasWidth - 32, totalContentW + padX * 2);
-      const boxH = fontSize + padY * 2;
 
       ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
       roundRect(ctx, centerX - boxW / 2, y - boxH / 2, boxW, boxH, 6);
@@ -291,7 +295,6 @@ export function renderOsdAndSrtOverlay({
       ctx.textAlign = 'center';
       const metrics = ctx.measureText(text);
       const boxW = Math.min(canvasWidth - 32, metrics.width + padX * 2);
-      const boxH = fontSize + padY * 2;
 
       ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
       roundRect(ctx, centerX - boxW / 2, y - boxH / 2, boxW, boxH, 6);

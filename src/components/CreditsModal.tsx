@@ -35,12 +35,23 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
         </div>
 
         <div className="p-5 space-y-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          <p>
-            <strong className="text-slate-900 dark:text-slate-100">FPV OSD Player</strong> is a
-            client-side web player and GPU exporter based on the open-source{' '}
-            <strong className="text-slate-900 dark:text-slate-100">walksnail-osd-tool</strong>{' '}
-            ecosystem.
-          </p>
+          <div className="space-y-1.5">
+            <p>
+              <strong className="text-slate-900 dark:text-slate-100">FPV OSD Player</strong> is a
+              client-side web player and GPU exporter based on the open-source{' '}
+              <strong className="text-slate-900 dark:text-slate-100">walksnail-osd-tool</strong>{' '}
+              ecosystem.
+            </p>
+            <a
+              href="https://github.com/poweredjj/FPV-OSD-Player"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+            >
+              <span>GitHub: poweredjj/FPV-OSD-Player</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          </div>
 
           <div className="space-y-2.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
             <a

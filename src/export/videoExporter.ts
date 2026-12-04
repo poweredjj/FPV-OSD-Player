@@ -57,6 +57,7 @@ export async function detectExportCapabilities(
           bitrate: 20_000_000,
           framerate: 60,
           hardwareAcceleration: 'prefer-hardware',
+          latencyMode: 'realtime',
         });
         if (res.supported) {
           h264CodecString = codec;
@@ -76,6 +77,7 @@ export async function detectExportCapabilities(
           bitrate: 20_000_000,
           framerate: 60,
           hardwareAcceleration: 'prefer-hardware',
+          latencyMode: 'realtime',
         });
         if (res.supported) {
           hevcCodecString = codec;
@@ -345,14 +347,22 @@ async function exportViaWebCodecs(
   });
 
   const canvas = new OffscreenCanvas(outWidth, outHeight);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
     throw new Error('Could not acquire 2D OffscreenCanvas rendering context.');
   }
 
+  // Dedicated cached overlay canvas: only re-rendered when the active OSD frame or SRT cue changes
+  const overlayCanvas = new OffscreenCanvas(outWidth, outHeight);
+  const overlayCtx = overlayCanvas.getContext('2d');
+  let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
+  let lastSrtCue: ReturnType<typeof findSrtCueAtTime> | undefined = undefined;
+  let overlayHasContent = false;
+
   let encodeError: Error | null = null;
   let encodedFrames = 0;
   const startWall = performance.now();
+  let lastProgressAt = 0;
 
   const videoEncoder = new VideoEncoder({
     output: (chunk, metadata) => {
@@ -371,10 +381,13 @@ async function exportViaWebCodecs(
     bitrate: Math.round(renderOptions.bitrateMbps * 1_000_000),
     framerate: fps,
     hardwareAcceleration: 'prefer-hardware',
-    latencyMode: 'quality',
+    latencyMode: 'realtime',
+    bitrateMode: 'variable',
   });
 
   let decodedFrames = 0;
+  const defaultFrameDurUs = Math.round(1_000_000 / fps);
+  const keyFrameInterval = Math.max(30, fps * 2);
 
   const videoDecoder = new VideoDecoder({
     output: (frame) => {
@@ -384,42 +397,72 @@ async function exportViaWebCodecs(
         const osdFrame = findOsdFrameAtTime(osdTimeline, timeMs);
         const srtCue = findSrtCueAtTime(srtTimeline, timeMs);
 
-        renderOsdAndSrtOverlay({
-          ctx,
-          canvasWidth: outWidth,
-          canvasHeight: outHeight,
-          osdFrame,
-          srtCue,
-          font,
-          firmware,
-          options: osdOptions,
-        });
+        if (overlayCtx) {
+          if (osdFrame !== lastOsdFrame || srtCue !== lastSrtCue) {
+            lastOsdFrame = osdFrame;
+            lastSrtCue = srtCue;
+            overlayCtx.clearRect(0, 0, outWidth, outHeight);
+            overlayHasContent = Boolean(
+              (osdFrame && font) || (osdOptions.srtEnabled && srtCue)
+            );
+            if (overlayHasContent) {
+              renderOsdAndSrtOverlay({
+                ctx: overlayCtx,
+                canvasWidth: outWidth,
+                canvasHeight: outHeight,
+                osdFrame,
+                srtCue,
+                font,
+                firmware,
+                options: osdOptions,
+              });
+            }
+          }
+          if (overlayHasContent) {
+            ctx.drawImage(overlayCanvas, 0, 0);
+          }
+        } else {
+          renderOsdAndSrtOverlay({
+            ctx,
+            canvasWidth: outWidth,
+            canvasHeight: outHeight,
+            osdFrame,
+            srtCue,
+            font,
+            firmware,
+            options: osdOptions,
+          });
+        }
 
         const composited = new VideoFrame(canvas, {
           timestamp: frame.timestamp,
-          duration: frame.duration ?? Math.round(1_000_000 / fps),
+          duration: frame.duration ?? defaultFrameDurUs,
         });
         frame.close();
 
-        const isKeyFrame = decodedFrames % Math.max(30, fps * 2) === 0;
+        const isKeyFrame = decodedFrames % keyFrameInterval === 0;
         videoEncoder.encode(composited, { keyFrame: isKeyFrame });
         composited.close();
         decodedFrames++;
 
-        const elapsedSec = Math.max(0.05, (performance.now() - startWall) / 1000);
-        const progress = Math.min(96, Math.round((decodedFrames / totalFrames) * 96));
-        onProgress({
-          status: 'rendering',
-          progress,
-          currentFrame: decodedFrames,
-          totalFrames,
-          fpsSpeed: Math.round((decodedFrames / elapsedSec) * 10) / 10,
-          encoderUsed: encoderLabel,
-          outputUrl: null,
-          outputFileName: null,
-          outputSizeBytes: 0,
-          errorMessage: null,
-        });
+        const now = performance.now();
+        if (now - lastProgressAt >= 120 || decodedFrames === totalFrames) {
+          lastProgressAt = now;
+          const elapsedSec = Math.max(0.05, (now - startWall) / 1000);
+          const progress = Math.min(96, Math.round((decodedFrames / totalFrames) * 96));
+          onProgress({
+            status: 'rendering',
+            progress,
+            currentFrame: decodedFrames,
+            totalFrames,
+            fpsSpeed: Math.round((decodedFrames / elapsedSec) * 10) / 10,
+            encoderUsed: encoderLabel,
+            outputUrl: null,
+            outputFileName: null,
+            outputSizeBytes: 0,
+            errorMessage: null,
+          });
+        }
       } catch (err) {
         frame.close();
         encodeError = err instanceof Error ? err : new Error(String(err));
@@ -432,7 +475,22 @@ async function exportViaWebCodecs(
 
   videoDecoder.configure(decoderConfig);
 
-  // Feed demuxed video samples with bounded queue backpressure
+  const waitForQueueSlot = () =>
+    new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        videoDecoder.ondequeue = null;
+        videoEncoder.ondequeue = null;
+        resolve();
+      };
+      videoDecoder.ondequeue = done;
+      videoEncoder.ondequeue = done;
+      setTimeout(done, 16);
+    });
+
+  // Feed demuxed video samples with event-driven backpressure so GPU stays saturated
   for (let i = 0; i < videoSamples.length; i++) {
     if (signal.aborted) {
       videoDecoder.close();
@@ -441,8 +499,8 @@ async function exportViaWebCodecs(
     }
     if (encodeError) throw encodeError;
 
-    while (videoDecoder.decodeQueueSize > 10 || videoEncoder.encodeQueueSize > 10) {
-      await new Promise((r) => setTimeout(r, 4));
+    while (videoDecoder.decodeQueueSize > 24 || videoEncoder.encodeQueueSize > 24) {
+      await waitForQueueSlot();
       if (signal.aborted) break;
     }
 
@@ -560,11 +618,19 @@ async function exportViaMediaRecorder(params: ExportVideoJobParams): Promise<Ren
   const canvas = document.createElement('canvas');
   canvas.width = outWidth;
   canvas.height = outHeight;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
     URL.revokeObjectURL(srcUrl);
     throw new Error('Could not initialize export canvas.');
   }
+
+  const overlayCanvas = document.createElement('canvas');
+  overlayCanvas.width = outWidth;
+  overlayCanvas.height = outHeight;
+  const overlayCtx = overlayCanvas.getContext('2d');
+  let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
+  let lastSrtCue: ReturnType<typeof findSrtCueAtTime> | undefined = undefined;
+  let overlayHasContent = false;
 
   const stream = canvas.captureStream(fps);
 
@@ -602,6 +668,7 @@ async function exportViaMediaRecorder(params: ExportVideoJobParams): Promise<Ren
 
   const totalFrames = Math.max(1, Math.round((video.duration || videoInfo.durationSec || 1) * fps));
   const startWall = performance.now();
+  let lastProgressAt = 0;
   let stopped = false;
 
   const stopPromise = new Promise<Blob>((resolve, reject) => {
@@ -625,32 +692,51 @@ async function exportViaMediaRecorder(params: ExportVideoJobParams): Promise<Ren
     const osdFrame = findOsdFrameAtTime(osdTimeline, timeMs);
     const srtCue = findSrtCueAtTime(srtTimeline, timeMs);
 
-    renderOsdAndSrtOverlay({
-      ctx,
-      canvasWidth: outWidth,
-      canvasHeight: outHeight,
-      osdFrame,
-      srtCue,
-      font,
-      firmware,
-      options: osdOptions,
-    });
+    if (overlayCtx) {
+      if (osdFrame !== lastOsdFrame || srtCue !== lastSrtCue) {
+        lastOsdFrame = osdFrame;
+        lastSrtCue = srtCue;
+        overlayCtx.clearRect(0, 0, outWidth, outHeight);
+        overlayHasContent = Boolean(
+          (osdFrame && font) || (osdOptions.srtEnabled && srtCue)
+        );
+        if (overlayHasContent) {
+          renderOsdAndSrtOverlay({
+            ctx: overlayCtx,
+            canvasWidth: outWidth,
+            canvasHeight: outHeight,
+            osdFrame,
+            srtCue,
+            font,
+            firmware,
+            options: osdOptions,
+          });
+        }
+      }
+      if (overlayHasContent) {
+        ctx.drawImage(overlayCanvas, 0, 0);
+      }
+    }
 
-    const ratio = video.duration > 0 ? Math.min(1, video.currentTime / video.duration) : 0;
-    const currentFrame = Math.round(ratio * totalFrames);
-    const elapsed = Math.max(0.1, (performance.now() - startWall) / 1000);
-    onProgress({
-      status: 'rendering',
-      progress: Math.min(99, Math.round(ratio * 99)),
-      currentFrame,
-      totalFrames,
-      fpsSpeed: Math.round((currentFrame / elapsed) * 10) / 10,
-      encoderUsed: encoderLabel,
-      outputUrl: null,
-      outputFileName: null,
-      outputSizeBytes: 0,
-      errorMessage: null,
-    });
+    const now = performance.now();
+    if (now - lastProgressAt >= 150) {
+      lastProgressAt = now;
+      const ratio = video.duration > 0 ? Math.min(1, video.currentTime / video.duration) : 0;
+      const currentFrame = Math.round(ratio * totalFrames);
+      const elapsed = Math.max(0.1, (now - startWall) / 1000);
+      onProgress({
+        status: 'rendering',
+        progress: Math.min(99, Math.round(ratio * 99)),
+        currentFrame,
+        totalFrames,
+        fpsSpeed: Math.round((currentFrame / elapsed) * 10) / 10,
+        encoderUsed: encoderLabel,
+        outputUrl: null,
+        outputFileName: null,
+        outputSizeBytes: 0,
+        errorMessage: null,
+      });
+    }
 
     if (!video.ended && !video.paused) {
       requestAnimationFrame(drawLoop);

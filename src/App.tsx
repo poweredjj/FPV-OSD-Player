@@ -496,6 +496,7 @@ export default function App() {
         onClose={() => setOptionsOpen(false)}
         options={osdOptions}
         onChange={setOsdOptions}
+        firmware={firmware}
         activeFont={activeFont}
         hasCustomFont={hasCustomFont}
         onResetCustomFont={handleClearCustomFont}

@@ -1,12 +1,22 @@
+import { useEffect, useRef } from 'react';
 import { Moon, Sun, X } from 'lucide-react';
 import { BUILTIN_FONT_PRESETS } from '../osd/fontEngine';
-import type { FontPresetId, LoadedFontAsset, OsdOptions, SrtTimeline } from '../types/osd';
+import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
+import type {
+  FirmwareType,
+  FontPresetId,
+  LoadedFontAsset,
+  OsdFrame,
+  OsdOptions,
+  SrtTimeline,
+} from '../types/osd';
 
 interface OsdOptionsModalProps {
   open: boolean;
   onClose: () => void;
   options: OsdOptions;
   onChange: (next: OsdOptions) => void;
+  firmware: FirmwareType;
   activeFont: LoadedFontAsset | null;
   hasCustomFont: boolean;
   onResetCustomFont: () => void;
@@ -15,16 +25,149 @@ interface OsdOptionsModalProps {
   videoHeight: number;
 }
 
+function buildFontPreviewFrame(font: LoadedFontAsset | null): OsdFrame {
+  const cols = 24;
+  const rows = 10;
+  const cells = new Uint16Array(cols * rows);
+
+  const writeText = (r: number, c: number, text: string, pageOffset = 0) => {
+    for (let i = 0; i < text.length; i++) {
+      if (c + i < cols) {
+        cells[r * cols + c + i] = text.charCodeAt(i) + pageOffset;
+      }
+    }
+  };
+  const writeGlyph = (r: number, c: number, code: number) => {
+    if (r >= 0 && r < rows && c >= 0 && c < cols) {
+      cells[r * cols + c] = code;
+    }
+  };
+
+  // Row 0: Signal / LQ on left, GPS satellites on right
+  writeGlyph(0, 1, 0x01);
+  writeText(0, 2, '99');
+  writeGlyph(0, 5, 0x7b);
+  writeText(0, 6, '100:2');
+  writeGlyph(0, 19, 0x1e);
+  writeGlyph(0, 20, 0x1f);
+  writeText(0, 21, '18');
+
+  // Row 1: Speed on left, Altitude on right
+  writeGlyph(1, 1, 0x70);
+  writeText(1, 2, '78');
+  writeGlyph(1, 4, 0x9e);
+  writeGlyph(1, 17, 0x7f);
+  writeText(1, 18, '124');
+  writeGlyph(1, 21, 0x0c);
+
+  // Row 3-4: Center crosshair & flight mode
+  writeGlyph(3, 10, 0x03);
+  writeGlyph(3, 11, 0x73);
+  writeGlyph(3, 12, 0x02);
+  writeText(4, 9, 'ACRO');
+
+  // Row 5: Multi-color sample when 4-page font is loaded
+  const warnPage = font && font.pages >= 4 ? 0x200 : 0;
+  const alertPage = font && font.pages >= 4 ? 0x300 : 0;
+  writeText(5, 3, 'GPS RESCUE', warnPage);
+  writeText(5, 15, 'ARMED', alertPage);
+
+  // Row 7: Voltage / Home distance & arrow
+  writeGlyph(7, 1, 0x90);
+  writeText(7, 2, '15.8');
+  writeGlyph(7, 6, 0x06);
+  writeGlyph(7, 16, 0x11);
+  writeGlyph(7, 17, 0x68);
+  writeText(7, 18, '340');
+  writeGlyph(7, 21, 0x0c);
+
+  // Row 8: Current / mAh / Flight time
+  writeGlyph(8, 1, 0x9a);
+  writeText(8, 2, '18.4A 642');
+  writeGlyph(8, 11, 0x07);
+  writeGlyph(8, 17, 0x9c);
+  writeText(8, 18, '02:47');
+
+  // Row 9: Numbers + sample OSD icon showcase
+  writeText(9, 1, '0123456789');
+  const sampleIcons = [0x01, 0x90, 0x93, 0x1e, 0x1f, 0x11, 0x7a, 0x7f, 0x70, 0x9c, 0x04];
+  sampleIcons.forEach((code, idx) => writeGlyph(9, 12 + idx, code));
+
+  return {
+    timestampMs: 0,
+    cols,
+    rows,
+    cells,
+  };
+}
+
 export function OsdOptionsModal({
   open,
   onClose,
   options,
   onChange,
+  firmware,
   activeFont,
   hasCustomFont,
   onResetCustomFont,
   srtTimeline,
 }: OsdOptionsModalProps) {
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle simulated FPV dusk sky-to-terrain backdrop so both Regular and Night fonts stay crisp
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    if (options.fontVariant === 'night' && !hasCustomFont) {
+      sky.addColorStop(0, '#05080F');
+      sky.addColorStop(0.55, '#09101B');
+      sky.addColorStop(1, '#070B11');
+    } else {
+      sky.addColorStop(0, '#0F1B2E');
+      sky.addColorStop(0.54, '#1B2D45');
+      sky.addColorStop(0.56, '#141B22');
+      sky.addColorStop(1, '#0C1015');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle horizon reference line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(h * 0.55));
+    ctx.lineTo(w, Math.round(h * 0.55));
+    ctx.stroke();
+
+    if (activeFont) {
+      const sampleFrame = buildFontPreviewFrame(activeFont);
+      renderOsdAndSrtOverlay({
+        ctx,
+        canvasWidth: w,
+        canvasHeight: h,
+        osdFrame: sampleFrame,
+        srtCue: null,
+        font: activeFont,
+        firmware,
+        options: {
+          ...options,
+          offsetX: 0,
+          offsetY: 0,
+          srtEnabled: false,
+        },
+      });
+    }
+  }, [activeFont, firmware, hasCustomFont, open, options]);
+
   if (!open) return null;
 
   const update = (patch: Partial<OsdOptions>) => {
@@ -55,16 +198,19 @@ export function OsdOptionsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="osd-options-title"
-        className="w-full max-w-xl rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
+        className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-3 w-full max-w-5xl my-auto"
         onClick={(e) => e.stopPropagation()}
       >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="osd-options-title"
+          className="w-full max-w-xl rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
+        >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10">
           <h2 id="osd-options-title" className="text-sm font-semibold">
             OSD Options
@@ -361,14 +507,50 @@ export function OsdOptionsModal({
           >
             Reset all options
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer"
-          >
-            Done
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
         </div>
+
+        {/* Companion Font Preview Window on the Right */}
+        <aside
+          aria-label="Font preview"
+          className="w-full max-w-xl lg:w-[400px] shrink-0 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden"
+        >
+          <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-white/10">
+            <h3 className="text-sm font-semibold">Font Preview</h3>
+            {activeFont && (
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {activeFont.glyphWidth}×{activeFont.glyphHeight} · {activeFont.colorMode}
+              </span>
+            )}
+          </div>
+
+          <div className="p-4 space-y-3">
+            <div className="rounded-md overflow-hidden border border-slate-200 dark:border-white/10 bg-[#0B0F17]">
+              <canvas
+                ref={previewCanvasRef}
+                width={768}
+                height={480}
+                className="w-full aspect-[16/10] block"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                {activeFont ? activeFont.name : 'Loading font...'}
+              </span>
+              <span className="shrink-0 font-mono uppercase">
+                {hasCustomFont ? 'Custom PNG' : options.fontVariant}
+              </span>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );

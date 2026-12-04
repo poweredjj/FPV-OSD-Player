@@ -269,6 +269,9 @@ export default function App() {
     setInfoOpen(false);
     setRenderOpen(false);
     setToastError(null);
+    if (mp4InputRef.current) mp4InputRef.current.value = '';
+    if (osdInputRef.current) osdInputRef.current.value = '';
+    if (srtInputRef.current) srtInputRef.current.value = '';
   }, []);
 
   const handleIncomingFiles = useCallback(
@@ -370,6 +373,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         hasVideo={Boolean(videoFile)}
+        hasLoadedFiles={Boolean(videoFile || osdTimeline || srtTimeline)}
         hasCustomFont={hasCustomFont}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onOpenOsd={() => osdInputRef.current?.click()}

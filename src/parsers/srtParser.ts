@@ -9,6 +9,9 @@ const CANONICAL_FIELD_ORDER = [
   'Delay',
   'Bitrate',
   'Distance',
+  'STYMode',
+  'AirTemp',
+  'GndTemp',
   'MCS',
   'SP',
   'GP',
@@ -152,6 +155,41 @@ export function findSrtCueAtTime(timeline: SrtTimeline | null, timeMs: number): 
     return candidate;
   }
   return null;
+}
+
+export interface SrtOverlayData {
+  signalLevel: number | null;
+  text: string;
+}
+
+export function extractSrtSignalAndText(
+  cue: SrtCue,
+  hiddenFields: string[]
+): SrtOverlayData {
+  if (cue.fieldOrder.length === 0) {
+    return { signalLevel: null, text: cue.rawText };
+  }
+  const hiddenSet = new Set(hiddenFields);
+  let signalLevel: number | null = null;
+  const parts: string[] = [];
+
+  for (const key of cue.fieldOrder) {
+    if (hiddenSet.has(key)) continue;
+    const val = cue.fields[key];
+    if (key === 'Signal') {
+      const parsed = Number.parseInt(val, 10);
+      if (Number.isFinite(parsed)) {
+        signalLevel = Math.max(0, Math.min(4, parsed));
+        continue;
+      }
+    }
+    parts.push(`${key}:${val}`);
+  }
+
+  return {
+    signalLevel,
+    text: parts.join('  '),
+  };
 }
 
 export function formatVisibleSrtText(cue: SrtCue, hiddenFields: string[]): string {

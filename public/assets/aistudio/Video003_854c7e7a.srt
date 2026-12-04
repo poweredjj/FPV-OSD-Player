@@ -1,0 +1,3468 @@
+0
+00:00:00,000 --> 00:00:00,000
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+1
+00:00:00,000 --> 00:00:00,016
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+2
+00:00:00,016 --> 00:00:00,033
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+3
+00:00:00,033 --> 00:00:00,050
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+4
+00:00:00,050 --> 00:00:00,066
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+5
+00:00:00,066 --> 00:00:00,083
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+6
+00:00:00,083 --> 00:00:00,100
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+7
+00:00:00,100 --> 00:00:00,116
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+8
+00:00:00,116 --> 00:00:00,133
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+9
+00:00:00,133 --> 00:00:00,149
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+10
+00:00:00,149 --> 00:00:00,166
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+11
+00:00:00,166 --> 00:00:00,183
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+12
+00:00:00,183 --> 00:00:00,200
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+13
+00:00:00,200 --> 00:00:00,216
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+14
+00:00:00,216 --> 00:00:00,233
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+15
+00:00:00,233 --> 00:00:00,250
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+16
+00:00:00,250 --> 00:00:00,266
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+17
+00:00:00,266 --> 00:00:00,283
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+18
+00:00:00,283 --> 00:00:00,300
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+19
+00:00:00,300 --> 00:00:00,316
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.99 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+20
+00:00:00,316 --> 00:00:00,333
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+21
+00:00:00,333 --> 00:00:00,349
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+22
+00:00:00,349 --> 00:00:00,366
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+23
+00:00:00,366 --> 00:00:00,383
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+24
+00:00:00,383 --> 00:00:00,399
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+25
+00:00:00,399 --> 00:00:00,416
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+26
+00:00:00,416 --> 00:00:00,433
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+27
+00:00:00,433 --> 00:00:00,450
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+28
+00:00:00,450 --> 00:00:00,466
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+29
+00:00:00,466 --> 00:00:00,483
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+30
+00:00:00,483 --> 00:00:00,499
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+31
+00:00:00,499 --> 00:00:00,516
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+32
+00:00:00,516 --> 00:00:00,533
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+33
+00:00:00,533 --> 00:00:00,550
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+34
+00:00:00,550 --> 00:00:00,566
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+35
+00:00:00,566 --> 00:00:00,583
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+36
+00:00:00,583 --> 00:00:00,600
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+37
+00:00:00,600 --> 00:00:00,616
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+38
+00:00:00,616 --> 00:00:00,633
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+39
+00:00:00,633 --> 00:00:00,650
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+40
+00:00:00,650 --> 00:00:00,666
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+41
+00:00:00,666 --> 00:00:00,683
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+42
+00:00:00,683 --> 00:00:00,700
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+43
+00:00:00,700 --> 00:00:00,716
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+44
+00:00:00,716 --> 00:00:00,733
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+45
+00:00:00,733 --> 00:00:00,750
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+46
+00:00:00,750 --> 00:00:00,766
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+47
+00:00:00,766 --> 00:00:00,783
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+48
+00:00:00,783 --> 00:00:00,800
+Signal:2 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 42 GndTemp: 61
+
+49
+00:00:00,800 --> 00:00:00,816
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+50
+00:00:00,816 --> 00:00:00,833
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+51
+00:00:00,833 --> 00:00:00,849
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+52
+00:00:00,849 --> 00:00:00,866
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+53
+00:00:00,866 --> 00:00:00,883
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+54
+00:00:00,883 --> 00:00:00,900
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+55
+00:00:00,900 --> 00:00:00,916
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+56
+00:00:00,916 --> 00:00:00,933
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+57
+00:00:00,933 --> 00:00:00,950
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+58
+00:00:00,950 --> 00:00:00,966
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+59
+00:00:00,966 --> 00:00:00,983
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+60
+00:00:00,983 --> 00:00:01,000
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+61
+00:00:01,000 --> 00:00:01,016
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+62
+00:00:01,016 --> 00:00:01,033
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+63
+00:00:01,033 --> 00:00:01,050
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+64
+00:00:01,050 --> 00:00:01,066
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+65
+00:00:01,066 --> 00:00:01,083
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+66
+00:00:01,083 --> 00:00:01,100
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+67
+00:00:01,100 --> 00:00:01,116
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+68
+00:00:01,116 --> 00:00:01,133
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+69
+00:00:01,133 --> 00:00:01,150
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+70
+00:00:01,150 --> 00:00:01,166
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+71
+00:00:01,166 --> 00:00:01,183
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+72
+00:00:01,183 --> 00:00:01,200
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+73
+00:00:01,200 --> 00:00:01,216
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+74
+00:00:01,216 --> 00:00:01,233
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+75
+00:00:01,233 --> 00:00:01,250
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+76
+00:00:01,250 --> 00:00:01,266
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+77
+00:00:01,266 --> 00:00:01,283
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+78
+00:00:01,283 --> 00:00:01,300
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+79
+00:00:01,300 --> 00:00:01,316
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+80
+00:00:01,316 --> 00:00:01,333
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+81
+00:00:01,333 --> 00:00:01,350
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+82
+00:00:01,350 --> 00:00:01,366
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+83
+00:00:01,366 --> 00:00:01,383
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+84
+00:00:01,383 --> 00:00:01,400
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+85
+00:00:01,400 --> 00:00:01,416
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+86
+00:00:01,416 --> 00:00:01,433
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+87
+00:00:01,433 --> 00:00:01,450
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+88
+00:00:01,450 --> 00:00:01,466
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+89
+00:00:01,466 --> 00:00:01,483
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+90
+00:00:01,483 --> 00:00:01,500
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+91
+00:00:01,500 --> 00:00:01,516
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 43 GndTemp: 61
+
+92
+00:00:01,516 --> 00:00:01,533
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+93
+00:00:01,533 --> 00:00:01,550
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+94
+00:00:01,550 --> 00:00:01,566
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+95
+00:00:01,566 --> 00:00:01,583
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+96
+00:00:01,583 --> 00:00:01,600
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+97
+00:00:01,600 --> 00:00:01,616
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+98
+00:00:01,616 --> 00:00:01,633
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+99
+00:00:01,633 --> 00:00:01,650
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+100
+00:00:01,650 --> 00:00:01,666
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+101
+00:00:01,666 --> 00:00:01,683
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+102
+00:00:01,683 --> 00:00:01,700
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+103
+00:00:01,700 --> 00:00:01,716
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+104
+00:00:01,716 --> 00:00:01,733
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+105
+00:00:01,733 --> 00:00:01,750
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+106
+00:00:01,750 --> 00:00:01,766
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+107
+00:00:01,766 --> 00:00:01,783
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 43 GndTemp: 61
+
+108
+00:00:01,783 --> 00:00:01,800
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+109
+00:00:01,800 --> 00:00:01,816
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+110
+00:00:01,816 --> 00:00:01,833
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+111
+00:00:01,833 --> 00:00:01,850
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+112
+00:00:01,850 --> 00:00:01,866
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+113
+00:00:01,866 --> 00:00:01,883
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+114
+00:00:01,883 --> 00:00:01,900
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+115
+00:00:01,900 --> 00:00:01,916
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+116
+00:00:01,916 --> 00:00:01,933
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+117
+00:00:01,933 --> 00:00:01,950
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+118
+00:00:01,950 --> 00:00:01,966
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+119
+00:00:01,966 --> 00:00:01,983
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+120
+00:00:01,983 --> 00:00:02,000
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+121
+00:00:02,000 --> 00:00:02,016
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+122
+00:00:02,016 --> 00:00:02,033
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+123
+00:00:02,033 --> 00:00:02,050
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+124
+00:00:02,050 --> 00:00:02,066
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+125
+00:00:02,066 --> 00:00:02,083
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+126
+00:00:02,083 --> 00:00:02,100
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+127
+00:00:02,100 --> 00:00:02,116
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+128
+00:00:02,116 --> 00:00:02,133
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+129
+00:00:02,133 --> 00:00:02,150
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+130
+00:00:02,150 --> 00:00:02,166
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+131
+00:00:02,166 --> 00:00:02,183
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+132
+00:00:02,183 --> 00:00:02,200
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+133
+00:00:02,200 --> 00:00:02,216
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+134
+00:00:02,216 --> 00:00:02,233
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+135
+00:00:02,233 --> 00:00:02,250
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+136
+00:00:02,250 --> 00:00:02,266
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+137
+00:00:02,266 --> 00:00:02,283
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+138
+00:00:02,283 --> 00:00:02,300
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+139
+00:00:02,300 --> 00:00:02,316
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+140
+00:00:02,316 --> 00:00:02,333
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 61
+
+141
+00:00:02,333 --> 00:00:02,350
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+142
+00:00:02,350 --> 00:00:02,366
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+143
+00:00:02,366 --> 00:00:02,383
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+144
+00:00:02,383 --> 00:00:02,400
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+145
+00:00:02,400 --> 00:00:02,416
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+146
+00:00:02,416 --> 00:00:02,433
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+147
+00:00:02,433 --> 00:00:02,450
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+148
+00:00:02,450 --> 00:00:02,466
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+149
+00:00:02,466 --> 00:00:02,483
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+150
+00:00:02,483 --> 00:00:02,500
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+151
+00:00:02,500 --> 00:00:02,516
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+152
+00:00:02,516 --> 00:00:02,533
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+153
+00:00:02,533 --> 00:00:02,550
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+154
+00:00:02,550 --> 00:00:02,566
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+155
+00:00:02,566 --> 00:00:02,583
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+156
+00:00:02,583 --> 00:00:02,599
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+157
+00:00:02,599 --> 00:00:02,616
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+158
+00:00:02,616 --> 00:00:02,633
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+159
+00:00:02,633 --> 00:00:02,649
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+160
+00:00:02,649 --> 00:00:02,666
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+161
+00:00:02,666 --> 00:00:02,683
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+162
+00:00:02,683 --> 00:00:02,700
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+163
+00:00:02,700 --> 00:00:02,716
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+164
+00:00:02,716 --> 00:00:02,733
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+165
+00:00:02,733 --> 00:00:02,750
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+166
+00:00:02,750 --> 00:00:02,766
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+167
+00:00:02,766 --> 00:00:02,783
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+168
+00:00:02,783 --> 00:00:02,800
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+169
+00:00:02,800 --> 00:00:02,816
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+170
+00:00:02,816 --> 00:00:02,833
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+171
+00:00:02,833 --> 00:00:02,850
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+172
+00:00:02,850 --> 00:00:02,866
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+173
+00:00:02,866 --> 00:00:02,883
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+174
+00:00:02,883 --> 00:00:02,899
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+175
+00:00:02,899 --> 00:00:02,916
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+176
+00:00:02,916 --> 00:00:02,933
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+177
+00:00:02,933 --> 00:00:02,950
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+178
+00:00:02,950 --> 00:00:02,966
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+179
+00:00:02,966 --> 00:00:02,983
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+180
+00:00:02,983 --> 00:00:03,000
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+181
+00:00:03,000 --> 00:00:03,022
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+182
+00:00:03,022 --> 00:00:03,044
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+183
+00:00:03,044 --> 00:00:03,066
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+184
+00:00:03,066 --> 00:00:03,088
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+185
+00:00:03,088 --> 00:00:03,111
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+186
+00:00:03,111 --> 00:00:03,133
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 44 GndTemp: 62
+
+187
+00:00:03,133 --> 00:00:03,155
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+188
+00:00:03,155 --> 00:00:03,177
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+189
+00:00:03,177 --> 00:00:03,200
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+190
+00:00:03,200 --> 00:00:03,222
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+191
+00:00:03,222 --> 00:00:03,244
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+192
+00:00:03,244 --> 00:00:03,266
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+193
+00:00:03,266 --> 00:00:03,288
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+194
+00:00:03,288 --> 00:00:03,311
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+195
+00:00:03,311 --> 00:00:03,333
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+196
+00:00:03,333 --> 00:00:03,355
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+197
+00:00:03,355 --> 00:00:03,377
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+198
+00:00:03,377 --> 00:00:03,400
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+199
+00:00:03,400 --> 00:00:03,422
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+200
+00:00:03,422 --> 00:00:03,444
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+201
+00:00:03,444 --> 00:00:03,466
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    27m STYMode:1 AirTemp: 44 GndTemp: 62
+
+202
+00:00:03,466 --> 00:00:03,488
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+203
+00:00:03,488 --> 00:00:03,511
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+204
+00:00:03,511 --> 00:00:03,533
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+205
+00:00:03,533 --> 00:00:03,555
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+206
+00:00:03,555 --> 00:00:03,577
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+207
+00:00:03,577 --> 00:00:03,600
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+208
+00:00:03,600 --> 00:00:03,622
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+209
+00:00:03,622 --> 00:00:03,644
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+210
+00:00:03,644 --> 00:00:03,666
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+211
+00:00:03,666 --> 00:00:03,688
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+212
+00:00:03,688 --> 00:00:03,711
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+213
+00:00:03,711 --> 00:00:03,733
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+214
+00:00:03,733 --> 00:00:03,755
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+215
+00:00:03,755 --> 00:00:03,777
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+216
+00:00:03,777 --> 00:00:03,800
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+217
+00:00:03,800 --> 00:00:03,822
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+218
+00:00:03,822 --> 00:00:03,844
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+219
+00:00:03,844 --> 00:00:03,866
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+220
+00:00:03,866 --> 00:00:03,888
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+221
+00:00:03,888 --> 00:00:03,911
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+222
+00:00:03,911 --> 00:00:03,933
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+223
+00:00:03,933 --> 00:00:03,955
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+224
+00:00:03,955 --> 00:00:03,977
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+225
+00:00:03,977 --> 00:00:04,000
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+226
+00:00:04,000 --> 00:00:04,022
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+227
+00:00:04,022 --> 00:00:04,044
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+228
+00:00:04,044 --> 00:00:04,066
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+229
+00:00:04,066 --> 00:00:04,088
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+230
+00:00:04,088 --> 00:00:04,111
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+231
+00:00:04,111 --> 00:00:04,133
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+232
+00:00:04,133 --> 00:00:04,155
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+233
+00:00:04,155 --> 00:00:04,177
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+234
+00:00:04,177 --> 00:00:04,200
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+235
+00:00:04,200 --> 00:00:04,222
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+236
+00:00:04,222 --> 00:00:04,244
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+237
+00:00:04,244 --> 00:00:04,266
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+238
+00:00:04,266 --> 00:00:04,288
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+239
+00:00:04,288 --> 00:00:04,311
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 44 GndTemp: 62
+
+240
+00:00:04,311 --> 00:00:04,333
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+241
+00:00:04,333 --> 00:00:04,355
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+242
+00:00:04,355 --> 00:00:04,377
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+243
+00:00:04,377 --> 00:00:04,400
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+244
+00:00:04,400 --> 00:00:04,422
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+245
+00:00:04,422 --> 00:00:04,444
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+246
+00:00:04,444 --> 00:00:04,466
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+247
+00:00:04,466 --> 00:00:04,488
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 44 GndTemp: 62
+
+248
+00:00:04,488 --> 00:00:04,511
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+249
+00:00:04,511 --> 00:00:04,533
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+250
+00:00:04,533 --> 00:00:04,555
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+251
+00:00:04,555 --> 00:00:04,577
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+252
+00:00:04,577 --> 00:00:04,600
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+253
+00:00:04,600 --> 00:00:04,622
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+254
+00:00:04,622 --> 00:00:04,644
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+255
+00:00:04,644 --> 00:00:04,666
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+256
+00:00:04,666 --> 00:00:04,700
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+257
+00:00:04,700 --> 00:00:04,733
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+258
+00:00:04,733 --> 00:00:04,766
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 44 GndTemp: 62
+
+259
+00:00:04,766 --> 00:00:04,800
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+260
+00:00:04,800 --> 00:00:04,833
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+261
+00:00:04,833 --> 00:00:04,866
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+262
+00:00:04,866 --> 00:00:04,900
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+263
+00:00:04,900 --> 00:00:04,933
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+264
+00:00:04,933 --> 00:00:04,966
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+265
+00:00:04,966 --> 00:00:05,000
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+266
+00:00:05,000 --> 00:00:05,022
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+267
+00:00:05,022 --> 00:00:05,044
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+268
+00:00:05,044 --> 00:00:05,066
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+269
+00:00:05,066 --> 00:00:05,088
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+270
+00:00:05,088 --> 00:00:05,111
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+271
+00:00:05,111 --> 00:00:05,133
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+272
+00:00:05,133 --> 00:00:05,155
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+273
+00:00:05,155 --> 00:00:05,177
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+274
+00:00:05,177 --> 00:00:05,200
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+275
+00:00:05,200 --> 00:00:05,222
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+276
+00:00:05,222 --> 00:00:05,244
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+277
+00:00:05,244 --> 00:00:05,266
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+278
+00:00:05,266 --> 00:00:05,288
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+279
+00:00:05,288 --> 00:00:05,311
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+280
+00:00:05,311 --> 00:00:05,333
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+281
+00:00:05,333 --> 00:00:05,355
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+282
+00:00:05,355 --> 00:00:05,377
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+283
+00:00:05,377 --> 00:00:05,400
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+284
+00:00:05,400 --> 00:00:05,422
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+285
+00:00:05,422 --> 00:00:05,444
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+286
+00:00:05,444 --> 00:00:05,466
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+287
+00:00:05,466 --> 00:00:05,488
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+288
+00:00:05,488 --> 00:00:05,511
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+289
+00:00:05,511 --> 00:00:05,533
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+290
+00:00:05,533 --> 00:00:05,555
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+291
+00:00:05,555 --> 00:00:05,577
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+292
+00:00:05,577 --> 00:00:05,600
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+293
+00:00:05,600 --> 00:00:05,622
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+294
+00:00:05,622 --> 00:00:05,644
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+295
+00:00:05,644 --> 00:00:05,666
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+296
+00:00:05,666 --> 00:00:05,688
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+297
+00:00:05,688 --> 00:00:05,711
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+298
+00:00:05,711 --> 00:00:05,733
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+299
+00:00:05,733 --> 00:00:05,755
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+300
+00:00:05,755 --> 00:00:05,777
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+301
+00:00:05,777 --> 00:00:05,800
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+302
+00:00:05,800 --> 00:00:05,822
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+303
+00:00:05,822 --> 00:00:05,844
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+304
+00:00:05,844 --> 00:00:05,866
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+305
+00:00:05,866 --> 00:00:05,888
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+306
+00:00:05,888 --> 00:00:05,911
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+307
+00:00:05,911 --> 00:00:05,933
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+308
+00:00:05,933 --> 00:00:05,955
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+309
+00:00:05,955 --> 00:00:05,977
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+310
+00:00:05,977 --> 00:00:06,000
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+311
+00:00:06,000 --> 00:00:06,022
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+312
+00:00:06,022 --> 00:00:06,044
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+313
+00:00:06,044 --> 00:00:06,066
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+314
+00:00:06,066 --> 00:00:06,088
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+315
+00:00:06,088 --> 00:00:06,111
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    24m STYMode:1 AirTemp: 45 GndTemp: 62
+
+316
+00:00:06,111 --> 00:00:06,133
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+317
+00:00:06,133 --> 00:00:06,155
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+318
+00:00:06,155 --> 00:00:06,177
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+319
+00:00:06,177 --> 00:00:06,200
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+320
+00:00:06,200 --> 00:00:06,222
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+321
+00:00:06,222 --> 00:00:06,244
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+322
+00:00:06,244 --> 00:00:06,266
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+323
+00:00:06,266 --> 00:00:06,288
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+324
+00:00:06,288 --> 00:00:06,311
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    25m STYMode:1 AirTemp: 45 GndTemp: 62
+
+325
+00:00:06,311 --> 00:00:06,333
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+326
+00:00:06,333 --> 00:00:06,355
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+327
+00:00:06,355 --> 00:00:06,377
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+328
+00:00:06,377 --> 00:00:06,400
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+329
+00:00:06,400 --> 00:00:06,422
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+330
+00:00:06,422 --> 00:00:06,444
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+331
+00:00:06,444 --> 00:00:06,466
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+332
+00:00:06,466 --> 00:00:06,488
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+333
+00:00:06,488 --> 00:00:06,511
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+334
+00:00:06,511 --> 00:00:06,533
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+335
+00:00:06,533 --> 00:00:06,555
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+336
+00:00:06,555 --> 00:00:06,577
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+337
+00:00:06,577 --> 00:00:06,600
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+338
+00:00:06,600 --> 00:00:06,622
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+339
+00:00:06,622 --> 00:00:06,644
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+340
+00:00:06,644 --> 00:00:06,666
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+341
+00:00:06,666 --> 00:00:06,688
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+342
+00:00:06,688 --> 00:00:06,711
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+343
+00:00:06,711 --> 00:00:06,733
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+344
+00:00:06,733 --> 00:00:06,755
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+345
+00:00:06,755 --> 00:00:06,777
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+346
+00:00:06,777 --> 00:00:06,800
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+347
+00:00:06,800 --> 00:00:06,822
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+348
+00:00:06,822 --> 00:00:06,844
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+349
+00:00:06,844 --> 00:00:06,866
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+350
+00:00:06,866 --> 00:00:06,888
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+351
+00:00:06,888 --> 00:00:06,911
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+352
+00:00:06,911 --> 00:00:06,933
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+353
+00:00:06,933 --> 00:00:06,955
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+354
+00:00:06,955 --> 00:00:06,977
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+355
+00:00:06,977 --> 00:00:07,000
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+356
+00:00:07,000 --> 00:00:07,022
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+357
+00:00:07,022 --> 00:00:07,044
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+358
+00:00:07,044 --> 00:00:07,066
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+359
+00:00:07,066 --> 00:00:07,088
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+360
+00:00:07,088 --> 00:00:07,111
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+361
+00:00:07,111 --> 00:00:07,133
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+362
+00:00:07,133 --> 00:00:07,155
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+363
+00:00:07,155 --> 00:00:07,177
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+364
+00:00:07,177 --> 00:00:07,200
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+365
+00:00:07,200 --> 00:00:07,222
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+366
+00:00:07,222 --> 00:00:07,244
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+367
+00:00:07,244 --> 00:00:07,266
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+368
+00:00:07,266 --> 00:00:07,288
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+369
+00:00:07,288 --> 00:00:07,311
+Signal:1 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+370
+00:00:07,311 --> 00:00:07,333
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+371
+00:00:07,333 --> 00:00:07,350
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+372
+00:00:07,350 --> 00:00:07,366
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+373
+00:00:07,366 --> 00:00:07,383
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+374
+00:00:07,383 --> 00:00:07,400
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+375
+00:00:07,400 --> 00:00:07,416
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+376
+00:00:07,416 --> 00:00:07,433
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+377
+00:00:07,433 --> 00:00:07,450
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+378
+00:00:07,450 --> 00:00:07,466
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+379
+00:00:07,466 --> 00:00:07,483
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+380
+00:00:07,483 --> 00:00:07,500
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 45 GndTemp: 62
+
+381
+00:00:07,500 --> 00:00:07,516
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 45 GndTemp: 62
+
+382
+00:00:07,516 --> 00:00:07,533
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 45 GndTemp: 62
+
+383
+00:00:07,533 --> 00:00:07,550
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 45 GndTemp: 62
+
+384
+00:00:07,550 --> 00:00:07,566
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 45 GndTemp: 62
+
+385
+00:00:07,566 --> 00:00:07,583
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 45 GndTemp: 62
+
+386
+00:00:07,583 --> 00:00:07,600
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+387
+00:00:07,600 --> 00:00:07,616
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+388
+00:00:07,616 --> 00:00:07,633
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+389
+00:00:07,633 --> 00:00:07,650
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+390
+00:00:07,650 --> 00:00:07,666
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+391
+00:00:07,666 --> 00:00:07,683
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+392
+00:00:07,683 --> 00:00:07,700
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+393
+00:00:07,700 --> 00:00:07,716
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+394
+00:00:07,716 --> 00:00:07,733
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+395
+00:00:07,733 --> 00:00:07,750
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+396
+00:00:07,750 --> 00:00:07,766
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+397
+00:00:07,766 --> 00:00:07,783
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 45 GndTemp: 62
+
+398
+00:00:07,783 --> 00:00:07,800
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+399
+00:00:07,800 --> 00:00:07,816
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+400
+00:00:07,816 --> 00:00:07,833
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+401
+00:00:07,833 --> 00:00:07,850
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+402
+00:00:07,850 --> 00:00:07,866
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+403
+00:00:07,866 --> 00:00:07,883
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+404
+00:00:07,883 --> 00:00:07,900
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+405
+00:00:07,900 --> 00:00:07,916
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+406
+00:00:07,916 --> 00:00:07,933
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+407
+00:00:07,933 --> 00:00:07,950
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+408
+00:00:07,950 --> 00:00:07,966
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+409
+00:00:07,966 --> 00:00:07,983
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+410
+00:00:07,983 --> 00:00:08,000
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+411
+00:00:08,000 --> 00:00:08,016
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+412
+00:00:08,016 --> 00:00:08,033
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+413
+00:00:08,033 --> 00:00:08,050
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+414
+00:00:08,050 --> 00:00:08,066
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+415
+00:00:08,066 --> 00:00:08,083
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+416
+00:00:08,083 --> 00:00:08,100
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+417
+00:00:08,100 --> 00:00:08,116
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+418
+00:00:08,116 --> 00:00:08,133
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+419
+00:00:08,133 --> 00:00:08,150
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+420
+00:00:08,150 --> 00:00:08,166
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+421
+00:00:08,166 --> 00:00:08,183
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+422
+00:00:08,183 --> 00:00:08,200
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+423
+00:00:08,200 --> 00:00:08,216
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+424
+00:00:08,216 --> 00:00:08,233
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+425
+00:00:08,233 --> 00:00:08,250
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+426
+00:00:08,250 --> 00:00:08,266
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+427
+00:00:08,266 --> 00:00:08,283
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+428
+00:00:08,283 --> 00:00:08,300
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+429
+00:00:08,300 --> 00:00:08,316
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 62
+
+430
+00:00:08,316 --> 00:00:08,333
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+431
+00:00:08,333 --> 00:00:08,350
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+432
+00:00:08,350 --> 00:00:08,366
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+433
+00:00:08,366 --> 00:00:08,383
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+434
+00:00:08,383 --> 00:00:08,400
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+435
+00:00:08,400 --> 00:00:08,416
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+436
+00:00:08,416 --> 00:00:08,433
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+437
+00:00:08,433 --> 00:00:08,450
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+438
+00:00:08,450 --> 00:00:08,466
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+439
+00:00:08,466 --> 00:00:08,483
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+440
+00:00:08,483 --> 00:00:08,500
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    19m STYMode:1 AirTemp: 46 GndTemp: 62
+
+441
+00:00:08,500 --> 00:00:08,516
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+442
+00:00:08,516 --> 00:00:08,533
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+443
+00:00:08,533 --> 00:00:08,550
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+444
+00:00:08,550 --> 00:00:08,566
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+445
+00:00:08,566 --> 00:00:08,583
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+446
+00:00:08,583 --> 00:00:08,600
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+447
+00:00:08,600 --> 00:00:08,616
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+448
+00:00:08,616 --> 00:00:08,633
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+449
+00:00:08,633 --> 00:00:08,650
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+450
+00:00:08,650 --> 00:00:08,666
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+451
+00:00:08,666 --> 00:00:08,683
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+452
+00:00:08,683 --> 00:00:08,700
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+453
+00:00:08,700 --> 00:00:08,716
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+454
+00:00:08,716 --> 00:00:08,733
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+455
+00:00:08,733 --> 00:00:08,750
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+456
+00:00:08,750 --> 00:00:08,766
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+457
+00:00:08,766 --> 00:00:08,783
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+458
+00:00:08,783 --> 00:00:08,800
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+459
+00:00:08,800 --> 00:00:08,816
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+460
+00:00:08,816 --> 00:00:08,833
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+461
+00:00:08,833 --> 00:00:08,850
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+462
+00:00:08,850 --> 00:00:08,866
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+463
+00:00:08,866 --> 00:00:08,883
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+464
+00:00:08,883 --> 00:00:08,900
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+465
+00:00:08,900 --> 00:00:08,916
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+466
+00:00:08,916 --> 00:00:08,933
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+467
+00:00:08,933 --> 00:00:08,950
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+468
+00:00:08,950 --> 00:00:08,966
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+469
+00:00:08,966 --> 00:00:08,983
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+470
+00:00:08,983 --> 00:00:09,000
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+471
+00:00:09,000 --> 00:00:09,016
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+472
+00:00:09,016 --> 00:00:09,033
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+473
+00:00:09,033 --> 00:00:09,050
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+474
+00:00:09,050 --> 00:00:09,066
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+475
+00:00:09,066 --> 00:00:09,083
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+476
+00:00:09,083 --> 00:00:09,100
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+477
+00:00:09,100 --> 00:00:09,116
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    22m STYMode:1 AirTemp: 46 GndTemp: 63
+
+478
+00:00:09,116 --> 00:00:09,133
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+479
+00:00:09,133 --> 00:00:09,150
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+480
+00:00:09,150 --> 00:00:09,166
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+481
+00:00:09,166 --> 00:00:09,183
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+482
+00:00:09,183 --> 00:00:09,200
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+483
+00:00:09,200 --> 00:00:09,216
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+484
+00:00:09,216 --> 00:00:09,233
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+485
+00:00:09,233 --> 00:00:09,250
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+486
+00:00:09,250 --> 00:00:09,266
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+487
+00:00:09,266 --> 00:00:09,283
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+488
+00:00:09,283 --> 00:00:09,299
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+489
+00:00:09,299 --> 00:00:09,316
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+490
+00:00:09,316 --> 00:00:09,333
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+491
+00:00:09,333 --> 00:00:09,350
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+492
+00:00:09,350 --> 00:00:09,366
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+493
+00:00:09,366 --> 00:00:09,383
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.86 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 46 GndTemp: 63
+
+494
+00:00:09,383 --> 00:00:09,400
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 46 GndTemp: 63
+
+495
+00:00:09,400 --> 00:00:09,416
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 46 GndTemp: 63
+
+496
+00:00:09,416 --> 00:00:09,433
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 46 GndTemp: 63
+
+497
+00:00:09,433 --> 00:00:09,450
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 46 GndTemp: 63
+
+498
+00:00:09,450 --> 00:00:09,466
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 46 GndTemp: 63
+
+499
+00:00:09,466 --> 00:00:09,483
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 46 GndTemp: 63
+
+500
+00:00:09,483 --> 00:00:09,500
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+501
+00:00:09,500 --> 00:00:09,516
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+502
+00:00:09,516 --> 00:00:09,533
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+503
+00:00:09,533 --> 00:00:09,550
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+504
+00:00:09,550 --> 00:00:09,566
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+505
+00:00:09,566 --> 00:00:09,583
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+506
+00:00:09,583 --> 00:00:09,600
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+507
+00:00:09,600 --> 00:00:09,616
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+508
+00:00:09,616 --> 00:00:09,633
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+509
+00:00:09,633 --> 00:00:09,650
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+510
+00:00:09,650 --> 00:00:09,666
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+511
+00:00:09,666 --> 00:00:09,683
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+512
+00:00:09,683 --> 00:00:09,700
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+513
+00:00:09,700 --> 00:00:09,716
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+514
+00:00:09,716 --> 00:00:09,733
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+515
+00:00:09,733 --> 00:00:09,750
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+516
+00:00:09,750 --> 00:00:09,766
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+517
+00:00:09,766 --> 00:00:09,783
+Signal:2 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 46 GndTemp: 63
+
+518
+00:00:09,783 --> 00:00:09,800
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+519
+00:00:09,800 --> 00:00:09,816
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+520
+00:00:09,816 --> 00:00:09,833
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+521
+00:00:09,833 --> 00:00:09,850
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+522
+00:00:09,850 --> 00:00:09,866
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+523
+00:00:09,866 --> 00:00:09,883
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+524
+00:00:09,883 --> 00:00:09,900
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+525
+00:00:09,900 --> 00:00:09,916
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+526
+00:00:09,916 --> 00:00:09,933
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+527
+00:00:09,933 --> 00:00:09,950
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+528
+00:00:09,950 --> 00:00:09,966
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+529
+00:00:09,966 --> 00:00:09,983
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+530
+00:00:09,983 --> 00:00:10,000
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+531
+00:00:10,000 --> 00:00:10,016
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+532
+00:00:10,016 --> 00:00:10,033
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+533
+00:00:10,033 --> 00:00:10,050
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+534
+00:00:10,050 --> 00:00:10,066
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+535
+00:00:10,066 --> 00:00:10,083
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+536
+00:00:10,083 --> 00:00:10,100
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+537
+00:00:10,100 --> 00:00:10,116
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+538
+00:00:10,116 --> 00:00:10,133
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+539
+00:00:10,133 --> 00:00:10,150
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+540
+00:00:10,150 --> 00:00:10,166
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+541
+00:00:10,166 --> 00:00:10,183
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+542
+00:00:10,183 --> 00:00:10,200
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+543
+00:00:10,200 --> 00:00:10,216
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+544
+00:00:10,216 --> 00:00:10,233
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+545
+00:00:10,233 --> 00:00:10,250
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+546
+00:00:10,250 --> 00:00:10,266
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+547
+00:00:10,266 --> 00:00:10,283
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+548
+00:00:10,283 --> 00:00:10,300
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+549
+00:00:10,300 --> 00:00:10,316
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+550
+00:00:10,316 --> 00:00:10,333
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    12m STYMode:1 AirTemp: 47 GndTemp: 63
+
+551
+00:00:10,333 --> 00:00:10,350
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+552
+00:00:10,350 --> 00:00:10,366
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+553
+00:00:10,366 --> 00:00:10,383
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+554
+00:00:10,383 --> 00:00:10,400
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+555
+00:00:10,400 --> 00:00:10,416
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+556
+00:00:10,416 --> 00:00:10,433
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+557
+00:00:10,433 --> 00:00:10,450
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+558
+00:00:10,450 --> 00:00:10,466
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+559
+00:00:10,466 --> 00:00:10,483
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+560
+00:00:10,483 --> 00:00:10,500
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+561
+00:00:10,500 --> 00:00:10,516
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+562
+00:00:10,516 --> 00:00:10,533
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+563
+00:00:10,533 --> 00:00:10,550
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+564
+00:00:10,550 --> 00:00:10,566
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+565
+00:00:10,566 --> 00:00:10,583
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+566
+00:00:10,583 --> 00:00:10,600
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+567
+00:00:10,600 --> 00:00:10,616
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+568
+00:00:10,616 --> 00:00:10,633
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+569
+00:00:10,633 --> 00:00:10,649
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+570
+00:00:10,649 --> 00:00:10,666
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+571
+00:00:10,666 --> 00:00:10,683
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+572
+00:00:10,683 --> 00:00:10,700
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+573
+00:00:10,700 --> 00:00:10,716
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+574
+00:00:10,716 --> 00:00:10,733
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+575
+00:00:10,733 --> 00:00:10,750
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+576
+00:00:10,750 --> 00:00:10,766
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+577
+00:00:10,766 --> 00:00:10,783
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+578
+00:00:10,783 --> 00:00:10,800
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+579
+00:00:10,800 --> 00:00:10,816
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+580
+00:00:10,816 --> 00:00:10,833
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+581
+00:00:10,833 --> 00:00:10,850
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+582
+00:00:10,850 --> 00:00:10,866
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+583
+00:00:10,866 --> 00:00:10,883
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+584
+00:00:10,883 --> 00:00:10,900
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+585
+00:00:10,900 --> 00:00:10,916
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+586
+00:00:10,916 --> 00:00:10,933
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+587
+00:00:10,933 --> 00:00:10,950
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+588
+00:00:10,950 --> 00:00:10,966
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+589
+00:00:10,966 --> 00:00:10,983
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+590
+00:00:10,983 --> 00:00:11,000
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+591
+00:00:11,000 --> 00:00:11,016
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+592
+00:00:11,016 --> 00:00:11,033
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+593
+00:00:11,033 --> 00:00:11,050
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+594
+00:00:11,050 --> 00:00:11,066
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+595
+00:00:11,066 --> 00:00:11,083
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+596
+00:00:11,083 --> 00:00:11,100
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+597
+00:00:11,100 --> 00:00:11,116
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+598
+00:00:11,116 --> 00:00:11,133
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+599
+00:00:11,133 --> 00:00:11,150
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+600
+00:00:11,150 --> 00:00:11,166
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+601
+00:00:11,166 --> 00:00:11,183
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+602
+00:00:11,183 --> 00:00:11,200
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+603
+00:00:11,200 --> 00:00:11,216
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+604
+00:00:11,216 --> 00:00:11,233
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+605
+00:00:11,233 --> 00:00:11,250
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+606
+00:00:11,250 --> 00:00:11,266
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+607
+00:00:11,266 --> 00:00:11,283
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+608
+00:00:11,283 --> 00:00:11,300
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+609
+00:00:11,300 --> 00:00:11,316
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+610
+00:00:11,316 --> 00:00:11,333
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+611
+00:00:11,333 --> 00:00:11,350
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+612
+00:00:11,350 --> 00:00:11,366
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+613
+00:00:11,366 --> 00:00:11,383
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+614
+00:00:11,383 --> 00:00:11,399
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+615
+00:00:11,399 --> 00:00:11,416
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+616
+00:00:11,416 --> 00:00:11,433
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+617
+00:00:11,433 --> 00:00:11,450
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+618
+00:00:11,450 --> 00:00:11,466
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+619
+00:00:11,466 --> 00:00:11,483
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+620
+00:00:11,483 --> 00:00:11,500
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 1Mbps Distance:    21m STYMode:1 AirTemp: 47 GndTemp: 63
+
+621
+00:00:11,500 --> 00:00:11,516
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    18m STYMode:1 AirTemp: 47 GndTemp: 63
+
+622
+00:00:11,516 --> 00:00:11,533
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+623
+00:00:11,533 --> 00:00:11,549
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+624
+00:00:11,549 --> 00:00:11,566
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+625
+00:00:11,566 --> 00:00:11,583
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+626
+00:00:11,583 --> 00:00:11,599
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+627
+00:00:11,599 --> 00:00:11,616
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+628
+00:00:11,616 --> 00:00:11,633
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+629
+00:00:11,633 --> 00:00:11,650
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+630
+00:00:11,650 --> 00:00:11,666
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+631
+00:00:11,666 --> 00:00:11,683
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+632
+00:00:11,683 --> 00:00:11,700
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+633
+00:00:11,700 --> 00:00:11,716
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+634
+00:00:11,716 --> 00:00:11,733
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+635
+00:00:11,733 --> 00:00:11,750
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+636
+00:00:11,750 --> 00:00:11,766
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+637
+00:00:11,766 --> 00:00:11,783
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+638
+00:00:11,783 --> 00:00:11,800
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+639
+00:00:11,800 --> 00:00:11,816
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+640
+00:00:11,816 --> 00:00:11,833
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+641
+00:00:11,833 --> 00:00:11,850
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+642
+00:00:11,850 --> 00:00:11,866
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+643
+00:00:11,866 --> 00:00:11,883
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+644
+00:00:11,883 --> 00:00:11,900
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+645
+00:00:11,900 --> 00:00:11,916
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+646
+00:00:11,916 --> 00:00:11,933
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+647
+00:00:11,933 --> 00:00:11,950
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+648
+00:00:11,950 --> 00:00:11,966
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+649
+00:00:11,966 --> 00:00:11,983
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+650
+00:00:11,983 --> 00:00:12,000
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+651
+00:00:12,000 --> 00:00:12,016
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+652
+00:00:12,016 --> 00:00:12,033
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+653
+00:00:12,033 --> 00:00:12,050
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+654
+00:00:12,050 --> 00:00:12,066
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+655
+00:00:12,066 --> 00:00:12,083
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+656
+00:00:12,083 --> 00:00:12,100
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+657
+00:00:12,100 --> 00:00:12,116
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    15m STYMode:1 AirTemp: 47 GndTemp: 63
+
+658
+00:00:12,116 --> 00:00:12,133
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+659
+00:00:12,133 --> 00:00:12,149
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+660
+00:00:12,149 --> 00:00:12,166
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+661
+00:00:12,166 --> 00:00:12,183
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+662
+00:00:12,183 --> 00:00:12,200
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+663
+00:00:12,200 --> 00:00:12,216
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+664
+00:00:12,216 --> 00:00:12,233
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+665
+00:00:12,233 --> 00:00:12,250
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+666
+00:00:12,250 --> 00:00:12,266
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+667
+00:00:12,266 --> 00:00:12,283
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+668
+00:00:12,283 --> 00:00:12,300
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+669
+00:00:12,300 --> 00:00:12,316
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+670
+00:00:12,316 --> 00:00:12,333
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+671
+00:00:12,333 --> 00:00:12,350
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+672
+00:00:12,350 --> 00:00:12,366
+Signal:3 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 1Mbps Distance:    16m STYMode:1 AirTemp: 47 GndTemp: 63
+
+673
+00:00:12,366 --> 00:00:12,383
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+674
+00:00:12,383 --> 00:00:12,400
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+675
+00:00:12,400 --> 00:00:12,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+676
+00:00:12,416 --> 00:00:12,433
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+677
+00:00:12,433 --> 00:00:12,450
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+678
+00:00:12,450 --> 00:00:12,466
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+679
+00:00:12,466 --> 00:00:12,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+680
+00:00:12,483 --> 00:00:12,499
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+681
+00:00:12,499 --> 00:00:12,516
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.90 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+682
+00:00:12,516 --> 00:00:12,533
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+683
+00:00:12,533 --> 00:00:12,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+684
+00:00:12,550 --> 00:00:12,566
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+685
+00:00:12,566 --> 00:00:12,583
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+686
+00:00:12,583 --> 00:00:12,600
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+687
+00:00:12,600 --> 00:00:12,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+688
+00:00:12,616 --> 00:00:12,633
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+689
+00:00:12,633 --> 00:00:12,650
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+690
+00:00:12,650 --> 00:00:12,666
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+691
+00:00:12,666 --> 00:00:12,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+692
+00:00:12,683 --> 00:00:12,700
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+693
+00:00:12,700 --> 00:00:12,716
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+694
+00:00:12,716 --> 00:00:12,733
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+695
+00:00:12,733 --> 00:00:12,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+696
+00:00:12,750 --> 00:00:12,766
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+697
+00:00:12,766 --> 00:00:12,783
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    13m STYMode:1 AirTemp: 47 GndTemp: 63
+
+698
+00:00:12,783 --> 00:00:12,800
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+699
+00:00:12,800 --> 00:00:12,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+700
+00:00:12,816 --> 00:00:12,833
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+701
+00:00:12,833 --> 00:00:12,850
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+702
+00:00:12,850 --> 00:00:12,866
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+703
+00:00:12,866 --> 00:00:12,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+704
+00:00:12,883 --> 00:00:12,900
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+705
+00:00:12,900 --> 00:00:12,916
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+706
+00:00:12,916 --> 00:00:12,933
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+707
+00:00:12,933 --> 00:00:12,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:    10m STYMode:1 AirTemp: 48 GndTemp: 63
+
+708
+00:00:12,950 --> 00:00:12,966
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+709
+00:00:12,966 --> 00:00:12,983
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+710
+00:00:12,983 --> 00:00:13,000
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+711
+00:00:13,000 --> 00:00:13,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+712
+00:00:13,016 --> 00:00:13,033
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+713
+00:00:13,033 --> 00:00:13,050
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+714
+00:00:13,050 --> 00:00:13,066
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+715
+00:00:13,066 --> 00:00:13,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+716
+00:00:13,083 --> 00:00:13,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+717
+00:00:13,150 --> 00:00:13,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+718
+00:00:13,216 --> 00:00:13,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+719
+00:00:13,283 --> 00:00:13,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+720
+00:00:13,350 --> 00:00:13,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+721
+00:00:13,416 --> 00:00:13,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+722
+00:00:13,483 --> 00:00:13,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+723
+00:00:13,550 --> 00:00:13,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+724
+00:00:13,616 --> 00:00:13,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+725
+00:00:13,683 --> 00:00:13,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+726
+00:00:13,750 --> 00:00:13,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 48 GndTemp: 63
+
+727
+00:00:13,816 --> 00:00:13,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 63
+
+728
+00:00:13,883 --> 00:00:13,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 63
+
+729
+00:00:13,950 --> 00:00:14,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 2Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 63
+
+730
+00:00:14,016 --> 00:00:14,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+731
+00:00:14,083 --> 00:00:14,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+732
+00:00:14,150 --> 00:00:14,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+733
+00:00:14,216 --> 00:00:14,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+734
+00:00:14,283 --> 00:00:14,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+735
+00:00:14,350 --> 00:00:14,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+736
+00:00:14,416 --> 00:00:14,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+737
+00:00:14,483 --> 00:00:14,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+738
+00:00:14,550 --> 00:00:14,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+739
+00:00:14,616 --> 00:00:14,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+740
+00:00:14,683 --> 00:00:14,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 47 GndTemp: 62
+
+741
+00:00:14,750 --> 00:00:14,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+742
+00:00:14,816 --> 00:00:14,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+743
+00:00:14,883 --> 00:00:14,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+744
+00:00:14,950 --> 00:00:15,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+745
+00:00:15,016 --> 00:00:15,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.99 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+746
+00:00:15,083 --> 00:00:15,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+747
+00:00:15,150 --> 00:00:15,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+748
+00:00:15,216 --> 00:00:15,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+749
+00:00:15,283 --> 00:00:15,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+750
+00:00:15,350 --> 00:00:15,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+751
+00:00:15,416 --> 00:00:15,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+752
+00:00:15,483 --> 00:00:15,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+753
+00:00:15,550 --> 00:00:15,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+754
+00:00:15,616 --> 00:00:15,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+755
+00:00:15,683 --> 00:00:15,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.09 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+756
+00:00:15,750 --> 00:00:15,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+757
+00:00:15,816 --> 00:00:15,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+758
+00:00:15,883 --> 00:00:15,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+759
+00:00:15,950 --> 00:00:16,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+760
+00:00:16,016 --> 00:00:16,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+761
+00:00:16,083 --> 00:00:16,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+762
+00:00:16,150 --> 00:00:16,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+763
+00:00:16,216 --> 00:00:16,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+764
+00:00:16,350 --> 00:00:16,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+765
+00:00:16,416 --> 00:00:16,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+766
+00:00:16,483 --> 00:00:16,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 3Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+767
+00:00:16,550 --> 00:00:16,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+768
+00:00:16,616 --> 00:00:16,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+769
+00:00:16,683 --> 00:00:16,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+770
+00:00:16,750 --> 00:00:16,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+771
+00:00:16,816 --> 00:00:16,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+772
+00:00:16,883 --> 00:00:16,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+773
+00:00:16,950 --> 00:00:17,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+774
+00:00:17,016 --> 00:00:17,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+775
+00:00:17,083 --> 00:00:17,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+776
+00:00:17,150 --> 00:00:17,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+777
+00:00:17,216 --> 00:00:17,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+778
+00:00:17,283 --> 00:00:17,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+779
+00:00:17,350 --> 00:00:17,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+780
+00:00:17,416 --> 00:00:17,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+781
+00:00:17,483 --> 00:00:17,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+782
+00:00:17,550 --> 00:00:17,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+783
+00:00:17,616 --> 00:00:17,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+784
+00:00:17,683 --> 00:00:17,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+785
+00:00:17,750 --> 00:00:17,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+786
+00:00:17,816 --> 00:00:17,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+787
+00:00:17,883 --> 00:00:17,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+788
+00:00:17,950 --> 00:00:18,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+789
+00:00:18,016 --> 00:00:18,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+790
+00:00:18,083 --> 00:00:18,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+791
+00:00:18,150 --> 00:00:18,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+792
+00:00:18,216 --> 00:00:18,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+793
+00:00:18,283 --> 00:00:18,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+794
+00:00:18,350 --> 00:00:18,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+795
+00:00:18,416 --> 00:00:18,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+796
+00:00:18,483 --> 00:00:18,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+797
+00:00:18,550 --> 00:00:18,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+798
+00:00:18,616 --> 00:00:18,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+799
+00:00:18,683 --> 00:00:18,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+800
+00:00:18,750 --> 00:00:18,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+801
+00:00:18,816 --> 00:00:18,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+802
+00:00:18,883 --> 00:00:18,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+803
+00:00:18,950 --> 00:00:19,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 46 GndTemp: 62
+
+804
+00:00:19,016 --> 00:00:19,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 62
+
+805
+00:00:19,083 --> 00:00:19,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+806
+00:00:19,150 --> 00:00:19,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+807
+00:00:19,216 --> 00:00:19,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+808
+00:00:19,283 --> 00:00:19,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+809
+00:00:19,350 --> 00:00:19,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+810
+00:00:19,416 --> 00:00:19,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+811
+00:00:19,483 --> 00:00:19,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+812
+00:00:19,550 --> 00:00:19,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+813
+00:00:19,616 --> 00:00:19,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+814
+00:00:19,683 --> 00:00:19,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+815
+00:00:19,750 --> 00:00:19,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+816
+00:00:19,816 --> 00:00:19,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+817
+00:00:19,883 --> 00:00:19,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+818
+00:00:19,950 --> 00:00:20,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+819
+00:00:20,016 --> 00:00:20,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+820
+00:00:20,083 --> 00:00:20,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+821
+00:00:20,150 --> 00:00:20,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+822
+00:00:20,216 --> 00:00:20,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+823
+00:00:20,283 --> 00:00:20,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+824
+00:00:20,350 --> 00:00:20,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+825
+00:00:20,416 --> 00:00:20,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+826
+00:00:20,483 --> 00:00:20,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+827
+00:00:20,550 --> 00:00:20,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+828
+00:00:20,616 --> 00:00:20,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+829
+00:00:20,683 --> 00:00:20,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.11 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+830
+00:00:20,750 --> 00:00:20,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+831
+00:00:20,816 --> 00:00:20,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+832
+00:00:20,883 --> 00:00:20,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+833
+00:00:20,950 --> 00:00:21,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+834
+00:00:21,016 --> 00:00:21,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+835
+00:00:21,083 --> 00:00:21,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+836
+00:00:21,150 --> 00:00:21,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+837
+00:00:21,216 --> 00:00:21,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+838
+00:00:21,283 --> 00:00:21,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+839
+00:00:21,350 --> 00:00:21,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+840
+00:00:21,416 --> 00:00:21,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+841
+00:00:21,483 --> 00:00:21,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+842
+00:00:21,550 --> 00:00:21,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+843
+00:00:21,616 --> 00:00:21,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+844
+00:00:21,683 --> 00:00:21,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+845
+00:00:21,750 --> 00:00:21,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+846
+00:00:21,816 --> 00:00:21,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+847
+00:00:21,883 --> 00:00:21,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+848
+00:00:21,950 --> 00:00:22,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+849
+00:00:22,016 --> 00:00:22,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.94 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+850
+00:00:22,083 --> 00:00:22,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+851
+00:00:22,150 --> 00:00:22,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+852
+00:00:22,216 --> 00:00:22,283
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+853
+00:00:22,283 --> 00:00:22,350
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+854
+00:00:22,350 --> 00:00:22,416
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+855
+00:00:22,416 --> 00:00:22,483
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+856
+00:00:22,483 --> 00:00:22,550
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+857
+00:00:22,550 --> 00:00:22,616
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+858
+00:00:22,616 --> 00:00:22,683
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+859
+00:00:22,683 --> 00:00:22,750
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+860
+00:00:22,750 --> 00:00:22,816
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+861
+00:00:22,816 --> 00:00:22,883
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+862
+00:00:22,883 --> 00:00:22,950
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+863
+00:00:22,950 --> 00:00:23,016
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+864
+00:00:23,016 --> 00:00:23,083
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+865
+00:00:23,083 --> 00:00:23,150
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+
+866
+00:00:23,150 --> 00:00:23,216
+Signal:4 CH: 1 FlightTime:   0 SBat:15.13 GBat: 6.99 Bitrate: 4Mbps Distance:     0m STYMode:1 AirTemp: 45 GndTemp: 61
+

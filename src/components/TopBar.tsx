@@ -21,6 +21,7 @@ interface TopBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   hasVideo: boolean;
+  hasLoadedFiles: boolean;
   hasCustomFont: boolean;
   onOpenMp4: () => void;
   onOpenOsd: () => void;
@@ -57,6 +58,7 @@ export function TopBar({
   theme,
   onToggleTheme,
   hasVideo,
+  hasLoadedFiles,
   hasCustomFont,
   onOpenMp4,
   onOpenOsd,
@@ -71,7 +73,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="w-full shrink-0 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#11151B]/95 backdrop-blur-sm px-3 py-2 z-20">
-      <div className="flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Left: Brand & Firmware Selector */}
         <div className="flex items-center gap-3 shrink-0">
           <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
@@ -100,7 +102,7 @@ export function TopBar({
         </div>
 
         {/* Center / Actions */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" onClick={onOpenMp4} className={btnPrimary}>
             <FileVideo className="w-3.5 h-3.5" />
             <span>Open MP4 file</span>
@@ -125,7 +127,7 @@ export function TopBar({
             type="button"
             onClick={onResetFont}
             disabled={!hasCustomFont}
-            title="Restore built-in Walksnail default font"
+            title="Restore built-in P1 default font"
             className={btnNeutral}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -159,9 +161,15 @@ export function TopBar({
             <span>render video</span>
           </button>
 
-          <button type="button" onClick={onResetFiles} className={btnNeutral}>
+          <button
+            type="button"
+            onClick={onResetFiles}
+            disabled={!hasLoadedFiles}
+            title="Clear all loaded files (MP4, OSD, SRT)"
+            className={btnNeutral}
+          >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>reset files</span>
+            <span>reset</span>
           </button>
 
           <button type="button" onClick={onOpenCredits} className={btnNeutral}>

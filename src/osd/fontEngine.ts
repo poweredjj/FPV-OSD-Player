@@ -12,6 +12,11 @@ export interface FontAtlasGeometry {
 
 export const BUILTIN_FONT_PRESETS: Array<{ id: FontPresetId; label: string; description: string }> = [
   {
+    id: 'ascent-p1',
+    label: 'BetaFPV P1 / Ascent Clean (Default)',
+    description: 'Tuned spacing and crisp stroke for ArtLynk / Ascent',
+  },
+  {
     id: 'auto-walksnail-avatar',
     label: 'Auto (Walksnail Avatar)',
     description: 'Matches 1080p (36×54) or 720p (24×36) automatically',
@@ -30,11 +35,6 @@ export const BUILTIN_FONT_PRESETS: Array<{ id: FontPresetId; label: string; desc
     id: 'betaflight-mono',
     label: 'Classic Betaflight / INAV Mono',
     description: 'High-contrast white-on-black monochrome glyphs',
-  },
-  {
-    id: 'ascent-p1',
-    label: 'BetaFPV P1 / Ascent Clean',
-    description: 'Tuned spacing and crisp stroke for ArtLynk / Ascent',
   },
 ];
 

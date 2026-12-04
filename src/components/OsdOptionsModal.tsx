@@ -48,6 +48,9 @@ export function OsdOptionsModal({
     'Delay',
     'Bitrate',
     'Distance',
+    'STYMode',
+    'AirTemp',
+    'GndTemp',
   ];
 
   return (
@@ -296,6 +299,7 @@ export function OsdOptionsModal({
                 ...options,
                 offsetX: 0,
                 offsetY: 0,
+                fontPreset: 'ascent-p1',
                 hiddenSrtFields: [],
                 srtPosition: 'bottom',
                 srtScale: 1,

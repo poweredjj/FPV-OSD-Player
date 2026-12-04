@@ -3,6 +3,7 @@ import type { FirmwareType, OsdOptions, RenderOptions, ThemeMode } from '../type
 const THEME_KEY = 'fpv-osd-theme';
 const FIRMWARE_KEY = 'fpv-osd-firmware';
 const OPTIONS_KEY = 'fpv-osd-options';
+const DEFAULT_FONT_MIGRATION_KEY = 'fpv-osd-default-font-p1-v1';
 const RENDER_KEY = 'fpv-osd-render';
 
 const DB_NAME = 'fpv-osd-player-cache';
@@ -13,7 +14,7 @@ const CUSTOM_FONT_RECORD_KEY = 'activeCustomFont';
 export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   offsetX: 0,
   offsetY: 0,
-  fontPreset: 'auto-walksnail-avatar',
+  fontPreset: 'ascent-p1',
   srtEnabled: true,
   hiddenSrtFields: [],
   srtPosition: 'bottom',
@@ -84,17 +85,29 @@ export function saveFirmwareChoice(fw: FirmwareType): void {
 export function loadOsdOptions(): OsdOptions {
   try {
     const raw = localStorage.getItem(OPTIONS_KEY);
+    const migrated = localStorage.getItem(DEFAULT_FONT_MIGRATION_KEY) === '1';
+    if (!migrated) {
+      localStorage.setItem(DEFAULT_FONT_MIGRATION_KEY, '1');
+    }
     if (!raw) return DEFAULT_OSD_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<OsdOptions>;
-    return {
+    let fontPreset = parsed.fontPreset ?? 'ascent-p1';
+    if (!migrated && fontPreset === 'auto-walksnail-avatar') {
+      fontPreset = 'ascent-p1';
+    }
+    const next: OsdOptions = {
       offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
       offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
-      fontPreset: parsed.fontPreset ?? 'auto-walksnail-avatar',
+      fontPreset,
       srtEnabled: typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : true,
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',
       srtScale: typeof parsed.srtScale === 'number' ? parsed.srtScale : 1,
     };
+    if (!migrated) {
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
+    }
+    return next;
   } catch {
     return DEFAULT_OSD_OPTIONS;
   }

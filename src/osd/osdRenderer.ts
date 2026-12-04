@@ -1,4 +1,4 @@
-import { formatVisibleSrtText } from '../parsers/srtParser';
+import { extractSrtSignalAndText } from '../parsers/srtParser';
 import type {
   FirmwareType,
   LoadedFontAsset,
@@ -108,38 +108,108 @@ export function renderOsdAndSrtOverlay({
 
   // 2. Render SRT Telemetry Bar (if enabled and active cue exists)
   if (options.srtEnabled && srtCue) {
-    const visibleText = formatVisibleSrtText(srtCue, options.hiddenSrtFields);
-    if (!visibleText) return;
+    const { signalLevel, text } = extractSrtSignalAndText(srtCue, options.hiddenSrtFields);
+    if (signalLevel === null && !text) return;
 
     const basePx = Math.round((canvasHeight / 1080) * 20 * (options.srtScale || 1));
     const fontSize = Math.max(12, Math.min(48, basePx));
     ctx.save();
     ctx.font = `600 ${fontSize}px "JetBrains Mono", ui-monospace, monospace`;
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const marginY = Math.round(canvasHeight * 0.045);
     const y = options.srtPosition === 'top' ? marginY : canvasHeight - marginY;
-    const x = canvasWidth / 2;
+    const centerX = canvasWidth / 2;
 
-    const metrics = ctx.measureText(visibleText);
     const padX = Math.round(fontSize * 0.75);
     const padY = Math.round(fontSize * 0.45);
-    const boxW = Math.min(canvasWidth - 32, metrics.width + padX * 2);
-    const boxH = fontSize + padY * 2;
+    const maxContentW = Math.max(64, canvasWidth - 32 - padX * 2);
 
-    // Subtle dark scrim behind SRT telemetry for guaranteed contrast on bright sky
-    ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
-    roundRect(ctx, x - boxW / 2, y - boxH / 2, boxW, boxH, 6);
-    ctx.fill();
-
+    const strokeW = Math.max(2, Math.round(fontSize * 0.15));
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(2, Math.round(fontSize * 0.15));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
-    ctx.strokeText(visibleText, x, y, canvasWidth - 48);
 
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(visibleText, x, y, canvasWidth - 48);
+    if (signalLevel !== null) {
+      const barCount = 4;
+      const barW = Math.max(3, Math.round(fontSize * 0.22));
+      const barGap = Math.max(2, Math.round(fontSize * 0.12));
+      const meterW = barCount * barW + (barCount - 1) * barGap;
+      const maxBarH = Math.round(fontSize * 0.9);
+      const minBarH = Math.max(4, Math.round(maxBarH * 0.28));
+
+      const signalLabel = 'Signal';
+      const signalLabelW = ctx.measureText(signalLabel).width;
+      const labelToBarsGap = Math.round(fontSize * 0.34);
+      const signalGroupW = signalLabelW + labelToBarsGap + meterW;
+      const groupToTextGap = text ? Math.round(fontSize * 0.75) : 0;
+      const rawTextW = text ? ctx.measureText(text).width : 0;
+      const availableTextW = Math.max(0, maxContentW - signalGroupW - groupToTextGap);
+      const renderedTextW = text ? Math.min(rawTextW, availableTextW) : 0;
+      const totalContentW = signalGroupW + (text ? groupToTextGap + renderedTextW : 0);
+
+      const boxW = Math.min(canvasWidth - 32, totalContentW + padX * 2);
+      const boxH = fontSize + padY * 2;
+
+      ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
+      roundRect(ctx, centerX - boxW / 2, y - boxH / 2, boxW, boxH, 6);
+      ctx.fill();
+
+      const startX = centerX - totalContentW / 2;
+      ctx.textAlign = 'left';
+
+      // "Signal" label
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+      ctx.strokeText(signalLabel, startX, y);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(signalLabel, startX, y);
+
+      // 4 ascending vertical signal bars (shortest left -> tallest right)
+      const barsStartX = startX + signalLabelW + labelToBarsGap;
+      const barBottomY = y + maxBarH * 0.44;
+      const activeColor =
+        signalLevel >= 3 ? '#4ADE80' : signalLevel === 2 ? '#FBBF24' : '#EF4444';
+
+      for (let i = 0; i < barCount; i++) {
+        const barH = Math.round(minBarH + ((maxBarH - minBarH) * i) / (barCount - 1));
+        const bx = Math.round(barsStartX + i * (barW + barGap));
+        const by = Math.round(barBottomY - barH);
+        const isLit = i < signalLevel;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        roundRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 1.5);
+        ctx.fill();
+
+        ctx.fillStyle = isLit ? activeColor : 'rgba(255, 255, 255, 0.22)';
+        roundRect(ctx, bx, by, barW, barH, 1);
+        ctx.fill();
+      }
+
+      if (text && availableTextW > 12) {
+        const textX = startX + signalGroupW + groupToTextGap;
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+        ctx.strokeText(text, textX, y, availableTextW);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(text, textX, y, availableTextW);
+      }
+    } else {
+      ctx.textAlign = 'center';
+      const metrics = ctx.measureText(text);
+      const boxW = Math.min(canvasWidth - 32, metrics.width + padX * 2);
+      const boxH = fontSize + padY * 2;
+
+      ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
+      roundRect(ctx, centerX - boxW / 2, y - boxH / 2, boxW, boxH, 6);
+      ctx.fill();
+
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+      ctx.strokeText(text, centerX, y, maxContentW);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(text, centerX, y, maxContentW);
+    }
+
     ctx.restore();
   }
 }

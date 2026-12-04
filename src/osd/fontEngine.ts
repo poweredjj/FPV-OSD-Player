@@ -10,67 +10,19 @@ export interface FontAtlasGeometry {
   colorMode: '4-color' | '2-color' | 'mono';
 }
 
-export const BUILTIN_FONT_PRESETS: Array<{ id: FontPresetId; label: string; description: string }> = [
-  {
-    id: 'europa',
-    label: 'Europa — SNEAKY_FPV (Default)',
-    description: 'Clean legible HD font with Betaflight / INAV / ArduPilot / Quicksilver support',
-  },
-  {
-    id: 'ascent',
-    label: 'Ascent — SNEAKY_FPV',
-    description: '4-color Betaflight HD font tuned for Ascent / ArtLynk / Walksnail',
-  },
-  {
-    id: 'blinder',
-    label: 'Blinder — SNEAKY_FPV',
-    description: 'Bold condensed 4-color HD OSD font',
-  },
-  {
-    id: 'clash',
-    label: 'Clash — SNEAKY_FPV',
-    description: 'Geometric high-contrast 4-color HD OSD font',
-  },
-  {
-    id: 'conthrax',
-    label: 'Conthrax — SNEAKY_FPV',
-    description: 'Technical futuristic 4-color HD OSD font',
-  },
-  {
-    id: 'dji',
-    label: 'DJI Style — SNEAKY_FPV',
-    description: 'Classic DJI-inspired 4-color HD OSD font',
-  },
-  {
-    id: 'hemi',
-    label: 'Hemi — SNEAKY_FPV',
-    description: 'Sport italic-styled 4-color HD OSD font',
-  },
-  {
-    id: 'neue',
-    label: 'Neue — SNEAKY_FPV',
-    description: 'Crisp single-page minimalist HD OSD font',
-  },
-  {
-    id: 'nexus',
-    label: 'Nexus — SNEAKY_FPV',
-    description: 'Sharp angular 4-color HD OSD font',
-  },
-  {
-    id: 'scribble',
-    label: 'Scribble — SNEAKY_FPV',
-    description: 'Handwritten-style 4-color HD OSD font',
-  },
-  {
-    id: 'sphere',
-    label: 'Sphere — SNEAKY_FPV',
-    description: 'Rounded wide-visibility 4-color HD OSD font',
-  },
-  {
-    id: 'betaflight-mono',
-    label: 'Classic Mono (Procedural Fallback)',
-    description: 'Built-in offline monochrome bitmap glyph fallback',
-  },
+export const BUILTIN_FONT_PRESETS: Array<{ id: FontPresetId; label: string }> = [
+  { id: 'europa', label: 'Europa (Default)' },
+  { id: 'ascent', label: 'Ascent' },
+  { id: 'blinder', label: 'Blinder' },
+  { id: 'clash', label: 'Clash' },
+  { id: 'conthrax', label: 'Conthrax' },
+  { id: 'dji', label: 'DJI' },
+  { id: 'hemi', label: 'Hemi' },
+  { id: 'neue', label: 'Neue' },
+  { id: 'nexus', label: 'Nexus' },
+  { id: 'scribble', label: 'Scribble' },
+  { id: 'sphere', label: 'Sphere' },
+  { id: 'betaflight-mono', label: 'Classic Mono' },
 ];
 
 export const FIRMWARE_LABELS: Record<FirmwareType, string> = {
@@ -328,12 +280,13 @@ export async function generateBuiltInFontAsset(
           rawBitmap.close();
         }
         const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
-        const presetLabel =
-          BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa — SNEAKY_FPV';
+        const rawLabel =
+          BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
+        const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
         const variantSuffix = variant === 'night' ? ' · Night' : '';
         return {
           id: `${preset}-${variant}-${firmware}`,
-          name: `${presetLabel}${variantSuffix} (${FIRMWARE_LABELS[firmware]})`,
+          name: `${cleanLabel}${variantSuffix}`,
           isCustom: false,
           imageBitmap,
           imageWidth: imageBitmap.width,
@@ -411,7 +364,7 @@ async function generateProceduralMonoFont(
   }
   return {
     id: `betaflight-mono-${variant}-${firmware}`,
-    name: `Classic Mono${variant === 'night' ? ' · Night' : ''} (${FIRMWARE_LABELS[firmware]})`,
+    name: `Classic Mono${variant === 'night' ? ' · Night' : ''}`,
     isCustom: false,
     imageBitmap,
     imageWidth: canvas.width,

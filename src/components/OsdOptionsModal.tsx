@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Moon, Sun, X } from 'lucide-react';
 import { BUILTIN_FONT_PRESETS } from '../osd/fontEngine';
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
@@ -113,6 +113,27 @@ export function OsdOptionsModal({
   srtTimeline,
 }: OsdOptionsModalProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bgImagesRef = useRef<{ day?: HTMLImageElement; night?: HTMLImageElement }>({});
+  const [bgReadyVersion, setBgReadyVersion] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const load = (key: 'day' | 'night', src: string) => {
+      if (bgImagesRef.current[key]) return;
+      const img = new Image();
+      img.onload = () => {
+        bgImagesRef.current[key] = img;
+        if (active) setBgReadyVersion((v) => v + 1);
+      };
+      img.src = src;
+    };
+    load('day', '/preview/fpv-day.jpg');
+    load('night', '/preview/fpv-night.jpg');
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -125,28 +146,39 @@ export function OsdOptionsModal({
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle simulated FPV dusk sky-to-terrain backdrop so both Regular and Night fonts stay crisp
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    if (options.fontVariant === 'night' && !hasCustomFont) {
-      sky.addColorStop(0, '#05080F');
-      sky.addColorStop(0.55, '#09101B');
-      sky.addColorStop(1, '#070B11');
-    } else {
-      sky.addColorStop(0, '#0F1B2E');
-      sky.addColorStop(0.54, '#1B2D45');
-      sky.addColorStop(0.56, '#141B22');
-      sky.addColorStop(1, '#0C1015');
-    }
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
+    const isNightMode = !hasCustomFont && options.fontVariant === 'night';
+    const bg = isNightMode ? bgImagesRef.current.night : bgImagesRef.current.day;
 
-    // Subtle horizon reference line
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(h * 0.55));
-    ctx.lineTo(w, Math.round(h * 0.55));
-    ctx.stroke();
+    if (bg && bg.complete && bg.naturalWidth > 0 && bg.naturalHeight > 0) {
+      const imgRatio = bg.naturalWidth / bg.naturalHeight;
+      const boxRatio = w / h;
+      let sx = 0;
+      let sy = 0;
+      let sw = bg.naturalWidth;
+      let sh = bg.naturalHeight;
+      if (imgRatio > boxRatio) {
+        sw = bg.naturalHeight * boxRatio;
+        sx = (bg.naturalWidth - sw) / 2;
+      } else {
+        sh = bg.naturalWidth / boxRatio;
+        sy = (bg.naturalHeight - sh) / 2;
+      }
+      ctx.drawImage(bg, sx, sy, sw, sh, 0, 0, w, h);
+    } else {
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      if (isNightMode) {
+        sky.addColorStop(0, '#05080F');
+        sky.addColorStop(0.55, '#09101B');
+        sky.addColorStop(1, '#070B11');
+      } else {
+        sky.addColorStop(0, '#0F1B2E');
+        sky.addColorStop(0.54, '#1B2D45');
+        sky.addColorStop(0.56, '#141B22');
+        sky.addColorStop(1, '#0C1015');
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     if (activeFont) {
       const sampleFrame = buildFontPreviewFrame(activeFont);
@@ -166,7 +198,7 @@ export function OsdOptionsModal({
         },
       });
     }
-  }, [activeFont, firmware, hasCustomFont, open, options]);
+  }, [activeFont, bgReadyVersion, firmware, hasCustomFont, open, options]);
 
   if (!open) return null;
 
@@ -254,7 +286,7 @@ export function OsdOptionsModal({
             >
               {BUILTIN_FONT_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
-                  {preset.label} — {preset.description}
+                  {preset.label}
                 </option>
               ))}
             </select>

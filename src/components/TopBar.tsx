@@ -16,12 +16,9 @@ import {
   Plus,
   Loader2,
 } from 'lucide-react';
-import { FIRMWARE_LABELS } from '../osd/fontEngine';
-import type { FirmwareType, ThemeMode } from '../types/osd';
+import type { ThemeMode } from '../types/osd';
 
 interface TopBarProps {
-  firmware: FirmwareType;
-  onFirmwareChange: (fw: FirmwareType) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   hasVideo: boolean;
@@ -51,32 +48,16 @@ interface TopBarProps {
   onOpenCredits: () => void;
 }
 
-const FIRMWARE_LIST: FirmwareType[] = [
-  'betaflight',
-  'inav',
-  'ardupilot',
-  'kiss',
-  'quicksilver',
-];
-
 const btnBase =
   'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
 const btnNeutral =
   `${btnBase} border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]`;
 
-const btnToggleActive =
-  `${btnBase} border-emerald-500/70 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 font-semibold`;
-
-const btnMaskActive =
-  `${btnBase} border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold`;
-
 const btnPrimary =
   `${btnBase} border-amber-600/80 dark:border-amber-500/80 bg-amber-500 text-slate-950 font-semibold hover:bg-amber-400`;
 
 export function TopBar({
-  firmware,
-  onFirmwareChange,
   theme,
   onToggleTheme,
   hasVideo,
@@ -108,31 +89,11 @@ export function TopBar({
   return (
     <header className="w-full shrink-0 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#11151B]/95 backdrop-blur-sm px-3 py-2 z-20">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Left: Brand & Firmware Selector */}
+        {/* Left: Brand */}
         <div className="flex items-center gap-3 shrink-0">
           <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
             FPV OSD Player
           </span>
-
-          <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
-
-          <label className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              FC App
-            </span>
-            <select
-              aria-label="Flight controller firmware"
-              value={firmware}
-              onChange={(e) => onFirmwareChange(e.target.value as FirmwareType)}
-              className="px-2 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] text-slate-800 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer"
-            >
-              {FIRMWARE_LIST.map((fw) => (
-                <option key={fw} value={fw}>
-                  {FIRMWARE_LABELS[fw]}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
 
         {/* Center / Actions */}
@@ -173,59 +134,103 @@ export function TopBar({
           {/* OSD & SRT Visibility Toggles */}
           <button
             type="button"
-            aria-pressed={osdEnabled}
+            role="switch"
+            aria-checked={osdEnabled}
             onClick={onToggleOsd}
             title="Toggle OSD overlay visibility during playback and render"
-            className={osdEnabled ? btnToggleActive : btnNeutral}
+            className={`${btnNeutral} gap-2`}
           >
-            <span>osd</span>
+            <span className={osdEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>
+              osd
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+                osdEnabled
+                  ? 'bg-orange-500 border-orange-400'
+                  : 'bg-neutral-950 border-orange-500/35'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-3 w-3 rounded-full transition-transform duration-150 ${
+                  osdEnabled
+                    ? 'translate-x-[17px] bg-neutral-950'
+                    : 'translate-x-[2px] bg-neutral-400'
+                }`}
+              />
+            </span>
           </button>
 
           <button
             type="button"
-            aria-pressed={srtEnabled}
+            role="switch"
+            aria-checked={srtEnabled}
             onClick={onToggleSrt}
             title="Toggle SRT telemetry visibility during playback and render"
-            className={srtEnabled ? btnToggleActive : btnNeutral}
+            className={`${btnNeutral} gap-2`}
           >
-            <span>srt</span>
+            <span className={srtEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>
+              srt
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+                srtEnabled
+                  ? 'bg-orange-500 border-orange-400'
+                  : 'bg-neutral-950 border-orange-500/35'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-3 w-3 rounded-full transition-transform duration-150 ${
+                  srtEnabled
+                    ? 'translate-x-[17px] bg-neutral-950'
+                    : 'translate-x-[2px] bg-neutral-400'
+                }`}
+              />
+            </span>
           </button>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
           {/* OSD Mask Controls */}
-          <button
-            type="button"
-            disabled={!hasVideo}
-            aria-pressed={addingMask}
-            onClick={onToggleAddingMask}
-            title="Draw a rectangular mask over the video to hide overlapping OSD glyphs"
-            className={addingMask ? btnMaskActive : btnNeutral}
-          >
-            <SquarePlus className="w-3.5 h-3.5" />
-            <span>add mask</span>
-          </button>
+          <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <button
+              type="button"
+              disabled={!hasVideo}
+              aria-pressed={addingMask}
+              onClick={onToggleAddingMask}
+              title="Draw a rectangular mask over the video to hide overlapping OSD glyphs"
+              className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                addingMask
+                  ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
+                  : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
+              }`}
+            >
+              <SquarePlus className="w-3 h-3" />
+              <span>add mask</span>
+            </button>
 
-          <label className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap shrink-0">
-            <input
-              type="checkbox"
-              checked={showMasks}
-              onChange={onToggleShowMasks}
-              className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
-            />
-            <span>show masks</span>
-          </label>
+            <label className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer select-none whitespace-nowrap shrink-0">
+              <input
+                type="checkbox"
+                checked={showMasks}
+                onChange={onToggleShowMasks}
+                className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+              />
+              <span>show masks</span>
+            </label>
 
-          <button
-            type="button"
-            disabled={maskCount === 0}
-            onClick={onRemoveAllMasks}
-            title="Delete all OSD masks"
-            className={btnNeutral}
-          >
-            <Eraser className="w-3.5 h-3.5" />
-            <span>remove all masks</span>
-          </button>
+            <button
+              type="button"
+              disabled={maskCount === 0}
+              onClick={onRemoveAllMasks}
+              title="Delete all OSD masks"
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Eraser className="w-3 h-3" />
+              <span>remove all masks</span>
+            </button>
+          </div>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
@@ -247,7 +252,7 @@ export function TopBar({
           {/* Batch Queue Group */}
           <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F]">
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              queue
+              render queue
             </span>
             <button
               type="button"

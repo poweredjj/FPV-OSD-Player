@@ -618,8 +618,6 @@ export default function App() {
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
       <TopBar
-        firmware={firmware}
-        onFirmwareChange={setFirmware}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         hasVideo={Boolean(videoFile)}

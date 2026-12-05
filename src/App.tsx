@@ -751,6 +751,7 @@ export default function App() {
       />
 
       <PlayerViewport
+        videoFile={videoFile}
         videoUrl={videoUrl}
         videoInfo={videoInfo}
         osdTimeline={osdTimeline}

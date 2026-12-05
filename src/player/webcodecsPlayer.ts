@@ -1,0 +1,1313 @@
+import {
+  createFile,
+  DataStream,
+  Endianness,
+  MP4BoxBuffer,
+  type ISOFile,
+  type Movie,
+} from 'mp4box';
+import { readTopLevelBoxes } from '../parsers/mp4Parser';
+
+interface VideoSampleMeta {
+  index: number;
+  offset: number;
+  size: number;
+  ctsUs: number;
+  durationUs: number;
+  isSync: boolean;
+}
+
+interface AudioSampleMeta {
+  index: number;
+  offset: number;
+  size: number;
+  ctsUs: number;
+  durationUs: number;
+}
+
+interface QueuedVideoFrame {
+  frame: VideoFrame;
+  timestampUs: number;
+}
+
+export interface WebCodecsPlayerCallbacks {
+  onReady: (meta: {
+    width: number;
+    height: number;
+    durationSec: number;
+    hasAudio: boolean;
+  }) => void;
+  onFrame: (frame: VideoFrame, timestampMs: number) => void;
+  onTimeUpdate: (timeSec: number) => void;
+  onPlayStateChange: (isPlaying: boolean) => void;
+  onEnded: () => void;
+  onFallbackRequired: (reason: string) => void;
+}
+
+class RollingFileSampleReader {
+  private readonly file: File;
+  private windowStart = 0;
+  private windowBytes: Uint8Array | null = null;
+  private pendingRead: Promise<void> | null = null;
+
+  constructor(file: File) {
+    this.file = file;
+  }
+
+  async readSample(offset: number, size: number, sequentialHint: boolean): Promise<Uint8Array> {
+    if (size <= 0 || offset < 0 || offset + size > this.file.size) {
+      return new Uint8Array(0);
+    }
+
+    if (
+      this.windowBytes &&
+      offset >= this.windowStart &&
+      offset + size <= this.windowStart + this.windowBytes.byteLength
+    ) {
+      const rel = offset - this.windowStart;
+      return this.windowBytes.subarray(rel, rel + size);
+    }
+
+    if (this.pendingRead) {
+      await this.pendingRead;
+      if (
+        this.windowBytes &&
+        offset >= this.windowStart &&
+        offset + size <= this.windowStart + this.windowBytes.byteLength
+      ) {
+        const rel = offset - this.windowStart;
+        return this.windowBytes.subarray(rel, rel + size);
+      }
+    }
+
+    const windowSize = Math.max(size, sequentialHint ? 2 * 1024 * 1024 : 512 * 1024);
+    const readEnd = Math.min(this.file.size, offset + windowSize);
+    const readPromise = this.file
+      .slice(offset, readEnd)
+      .arrayBuffer()
+      .then((ab) => {
+        this.windowStart = offset;
+        this.windowBytes = new Uint8Array(ab);
+      });
+
+    this.pendingRead = readPromise;
+    try {
+      await readPromise;
+    } finally {
+      if (this.pendingRead === readPromise) {
+        this.pendingRead = null;
+      }
+    }
+
+    if (!this.windowBytes) return new Uint8Array(0);
+    const rel = offset - this.windowStart;
+    if (rel < 0 || rel + size > this.windowBytes.byteLength) {
+      return new Uint8Array(0);
+    }
+    return this.windowBytes.subarray(rel, rel + size);
+  }
+
+  clear(): void {
+    this.windowBytes = null;
+    this.windowStart = 0;
+  }
+}
+
+function extractVideoDecoderDescription(mp4file: ISOFile, trackId: number): Uint8Array | undefined {
+  try {
+    const trak = mp4file.getTrackById(trackId) as unknown as {
+      mdia?: {
+        minf?: {
+          stbl?: {
+            stsd?: {
+              entries?: Array<{
+                avcC?: { write: (s: DataStream) => void };
+                hvcC?: { write: (s: DataStream) => void };
+                av1C?: { write: (s: DataStream) => void };
+                vpcC?: { write: (s: DataStream) => void };
+              }>;
+            };
+          };
+        };
+      };
+    };
+    const entry = trak?.mdia?.minf?.stbl?.stsd?.entries?.[0];
+    const cfgBox = entry?.avcC ?? entry?.hvcC ?? entry?.av1C ?? entry?.vpcC;
+    if (!cfgBox) return undefined;
+
+    const stream = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
+    cfgBox.write(stream);
+    const totalLen = stream.getPosition();
+    if (totalLen <= 8) return undefined;
+    return new Uint8Array(stream.buffer.slice(8, totalLen));
+  } catch {
+    return undefined;
+  }
+}
+
+const AAC_SAMPLE_RATES = [
+  96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+];
+
+function buildFallbackAacConfig(sampleRate: number, channels: number): Uint8Array {
+  let idx = AAC_SAMPLE_RATES.indexOf(sampleRate);
+  if (idx < 0) idx = 3; // 48kHz fallback
+  const ch = Math.max(1, Math.min(7, channels || 2));
+  const val = (2 << 11) | (idx << 7) | (ch << 3);
+  return new Uint8Array([(val >> 8) & 0xff, val & 0xff]);
+}
+
+function parseDescriptorLen(bytes: Uint8Array, pos: number): { len: number; nextPos: number } {
+  let len = 0;
+  let count = 0;
+  let p = pos;
+  while (p < bytes.length && count < 4) {
+    const b = bytes[p++];
+    len = (len << 7) | (b & 0x7f);
+    count++;
+    if ((b & 0x80) === 0) break;
+  }
+  return { len, nextPos: p };
+}
+
+function extractAudioSpecificConfig(
+  mp4file: ISOFile,
+  trackId: number,
+  sampleRate: number,
+  channels: number
+): Uint8Array {
+  try {
+    const trak = mp4file.getTrackById(trackId) as unknown as {
+      mdia?: {
+        minf?: {
+          stbl?: {
+            stsd?: {
+              entries?: Array<{
+                esds?: { write: (s: DataStream) => void };
+              }>;
+            };
+          };
+        };
+      };
+    };
+    const esds = trak?.mdia?.minf?.stbl?.stsd?.entries?.[0]?.esds;
+    if (esds) {
+      const stream = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
+      esds.write(stream);
+      const totalLen = stream.getPosition();
+      if (totalLen > 12) {
+        // FullBox header (size:4 + 'esds':4 + version/flags:4 = 12)
+        const bytes = new Uint8Array(stream.buffer.slice(12, totalLen));
+        let pos = 0;
+        while (pos + 2 < bytes.length) {
+          const tag = bytes[pos++];
+          const { len, nextPos } = parseDescriptorLen(bytes, pos);
+          pos = nextPos;
+          if (tag === 0x05 && len > 0 && pos + len <= bytes.length) {
+            return bytes.slice(pos, pos + len);
+          }
+          if (tag === 0x03) {
+            if (pos + 3 > bytes.length) break;
+            const flags = bytes[pos + 2];
+            pos += 3;
+            if (flags & 0x80) pos += 2;
+            if (flags & 0x40 && pos < bytes.length) {
+              pos += 1 + bytes[pos];
+            }
+            if (flags & 0x20) pos += 2;
+            continue;
+          }
+          if (tag === 0x04) {
+            pos += 13;
+            continue;
+          }
+          pos += len;
+        }
+      }
+    }
+  } catch {
+    // use fallback
+  }
+  return buildFallbackAacConfig(sampleRate, channels);
+}
+
+function findLastSyncBefore(
+  samples: VideoSampleMeta[],
+  syncIndices: number[],
+  targetUs: number
+): number {
+  if (syncIndices.length === 0) return 0;
+  let lo = 0;
+  let hi = syncIndices.length - 1;
+  let best = syncIndices[0];
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const idx = syncIndices[mid];
+    if (samples[idx].ctsUs <= targetUs) {
+      best = idx;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+function findFirstSampleNearTime(samples: VideoSampleMeta[], targetUs: number): number {
+  if (samples.length === 0) return 0;
+  // Walk/scan near target cleanly (B-frame CTS can jitter slightly vs DTS)
+  let lo = 0;
+  let hi = samples.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid].ctsUs < targetUs) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+function findAudioSampleNearTime(samples: AudioSampleMeta[], targetUs: number): number {
+  if (samples.length === 0) return 0;
+  let lo = 0;
+  let hi = samples.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid].ctsUs < targetUs) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+export class WebCodecsVideoPlayer {
+  private readonly file: File;
+  private readonly cb: WebCodecsPlayerCallbacks;
+
+  private destroyed = false;
+  private ready = false;
+
+  private videoSamples: VideoSampleMeta[] = [];
+  private syncIndices: number[] = [];
+  private audioSamples: AudioSampleMeta[] = [];
+
+  private width = 0;
+  private height = 0;
+  private durationSec = 0;
+  private hasAudio = false;
+
+  private videoDecoder: VideoDecoder | null = null;
+  private videoConfig: VideoDecoderConfig | null = null;
+  private videoReader: RollingFileSampleReader;
+
+  private audioDecoder: AudioDecoder | null = null;
+  private audioConfig: AudioDecoderConfig | null = null;
+  private audioReader: RollingFileSampleReader;
+  private audioCtx: AudioContext | null = null;
+  private gainNode: GainNode | null = null;
+  private activeAudioSources = new Set<AudioBufferSourceNode>();
+  private audioCursor = 0;
+  private nextAudioCtxTime = 0;
+  private pumpingAudio = false;
+
+  private isPlaying = false;
+  private playbackSpeed = 1;
+  private volume = 1;
+  private muted = false;
+
+  private anchorMediaSec = 0;
+  private anchorWallMs = 0;
+  private pausedMediaSec = 0;
+  private lastEmittedTimeSec = -1;
+  private lastUiTimeEmitMs = 0;
+
+  private decodeCursor = 0;
+  private decodeEpoch = 0;
+  private needsKeyframe = true;
+  private decoderFlushed = false;
+  private minPresentPtsUs = 0;
+  private pumpingVideo = false;
+  private decodedQueue: QueuedVideoFrame[] = [];
+  private hasDisplayedInitialFrame = false;
+
+  private rafId = 0;
+  private seekSeq = 0;
+  private isSeeking = false;
+  private pendingSeek: { timeSec: number; exact: boolean } | null = null;
+
+  constructor(
+    file: File,
+    initialOpts: { speed: number; volume: number; muted: boolean },
+    callbacks: WebCodecsPlayerCallbacks
+  ) {
+    this.file = file;
+    this.playbackSpeed = initialOpts.speed;
+    this.volume = initialOpts.volume;
+    this.muted = initialOpts.muted;
+    this.cb = callbacks;
+    this.videoReader = new RollingFileSampleReader(file);
+    this.audioReader = new RollingFileSampleReader(file);
+
+    void this.init();
+  }
+
+  private async init(): Promise<void> {
+    if (typeof VideoDecoder === 'undefined') {
+      this.cb.onFallbackRequired('WebCodecs VideoDecoder is not supported in this browser.');
+      return;
+    }
+
+    try {
+      const topBoxes = await readTopLevelBoxes(this.file);
+      if (this.destroyed) return;
+
+      const metadataBoxes = topBoxes.filter(
+        (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
+      );
+      if (metadataBoxes.length === 0) {
+        this.cb.onFallbackRequired('Could not locate MP4 container metadata boxes.');
+        return;
+      }
+
+      const mp4file: ISOFile = createFile();
+      let movieInfo: Movie | null = null;
+      const readyPromise = new Promise<Movie | null>((resolve) => {
+        mp4file.onReady = (info: Movie) => {
+          movieInfo = info;
+          resolve(info);
+        };
+        window.setTimeout(() => resolve(movieInfo), 3500);
+      });
+
+      let virtualCursor = 0;
+      for (let i = 0; i < metadataBoxes.length; i++) {
+        const box = metadataBoxes[i];
+        const ab = await this.file.slice(box.offset, box.offset + box.size).arrayBuffer();
+        if (this.destroyed) return;
+        const buf = MP4BoxBuffer.fromArrayBuffer(ab, virtualCursor);
+        virtualCursor += ab.byteLength;
+        mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
+      }
+      mp4file.flush();
+
+      const info = await readyPromise;
+      if (this.destroyed) return;
+
+      const vTrack = info?.videoTracks?.[0];
+      if (!vTrack) {
+        this.cb.onFallbackRequired('No video track found in MP4 metadata.');
+        return;
+      }
+
+      const rawTrak = mp4file.getTrackById(vTrack.id) as unknown as {
+        samples?: Array<{
+          offset: number;
+          size: number;
+          cts: number;
+          dts: number;
+          duration: number;
+          timescale: number;
+          is_sync: boolean;
+        }>;
+      };
+      const rawSamples = rawTrak?.samples;
+      if (!rawSamples || rawSamples.length === 0) {
+        this.cb.onFallbackRequired('MP4 uses fragmented or unindexed video samples.');
+        return;
+      }
+
+      const vTimescale = vTrack.timescale || rawSamples[0]?.timescale || 90000;
+      let minCts = Number.POSITIVE_INFINITY;
+      const probeLimit = Math.min(rawSamples.length, 64);
+      for (let i = 0; i < probeLimit; i++) {
+        if (rawSamples[i].cts < minCts) minCts = rawSamples[i].cts;
+      }
+      const baseCts =
+        Number.isFinite(minCts) && (minCts < 0 || minCts < 0.5 * vTimescale) ? minCts : 0;
+
+      const videoSamples: VideoSampleMeta[] = new Array(rawSamples.length);
+      const syncIndices: number[] = [];
+      let maxEndUs = 0;
+
+      for (let i = 0; i < rawSamples.length; i++) {
+        const s = rawSamples[i];
+        const ts = s.timescale || vTimescale;
+        const ctsUs = Math.max(0, Math.round(((s.cts - baseCts) / ts) * 1_000_000));
+        const durationUs = Math.max(1, Math.round((s.duration / ts) * 1_000_000));
+        const isSync = Boolean(s.is_sync);
+        if (isSync) syncIndices.push(i);
+        if (ctsUs + durationUs > maxEndUs) maxEndUs = ctsUs + durationUs;
+        videoSamples[i] = {
+          index: i,
+          offset: s.offset,
+          size: s.size,
+          ctsUs,
+          durationUs,
+          isSync,
+        };
+      }
+
+      if (syncIndices.length === 0 && videoSamples.length > 0) {
+        videoSamples[0].isSync = true;
+        syncIndices.push(0);
+      }
+
+      this.videoSamples = videoSamples;
+      this.syncIndices = syncIndices;
+
+      this.width = vTrack.video?.width || vTrack.track_width || 1920;
+      this.height = vTrack.video?.height || vTrack.track_height || 1080;
+      const trackDurSec =
+        vTrack.timescale > 0 && vTrack.duration > 0 ? vTrack.duration / vTrack.timescale : 0;
+      const movieDurSec =
+        info && info.timescale > 0 && info.duration > 0 ? info.duration / info.timescale : 0;
+      this.durationSec = Math.max(trackDurSec, movieDurSec, maxEndUs / 1_000_000);
+
+      const description = extractVideoDecoderDescription(mp4file, vTrack.id);
+      const candidates: VideoDecoderConfig[] = [
+        {
+          codec: vTrack.codec,
+          codedWidth: this.width,
+          codedHeight: this.height,
+          description,
+          hardwareAcceleration: 'prefer-hardware',
+        },
+        {
+          codec: vTrack.codec,
+          codedWidth: this.width,
+          codedHeight: this.height,
+          description,
+          hardwareAcceleration: 'no-preference',
+        },
+        {
+          codec: vTrack.codec,
+          description,
+          hardwareAcceleration: 'no-preference',
+        },
+      ];
+
+      let supportedConfig: VideoDecoderConfig | null = null;
+      for (const cfg of candidates) {
+        try {
+          const check = await VideoDecoder.isConfigSupported(cfg);
+          if (check.supported) {
+            supportedConfig = cfg;
+            break;
+          }
+        } catch {
+          // try next
+        }
+      }
+
+      if (this.destroyed) return;
+      if (!supportedConfig) {
+        this.cb.onFallbackRequired(`WebCodecs cannot decode "${vTrack.codec}".`);
+        return;
+      }
+
+      this.videoConfig = supportedConfig;
+      this.createVideoDecoder();
+
+      // Optional non-blocking AAC audio setup
+      const aTrack = info?.audioTracks?.[0];
+      if (aTrack) {
+        this.hasAudio = true;
+        if (
+          aTrack.codec?.toLowerCase().startsWith('mp4a') &&
+          typeof AudioDecoder !== 'undefined'
+        ) {
+          const rawAudioTrak = mp4file.getTrackById(aTrack.id) as unknown as {
+            samples?: Array<{
+              offset: number;
+              size: number;
+              cts: number;
+              duration: number;
+              timescale: number;
+            }>;
+          };
+          const rawAudioSamples = rawAudioTrak?.samples;
+          if (rawAudioSamples && rawAudioSamples.length > 0) {
+            const sampleRate = aTrack.audio?.sample_rate || 48000;
+            const numberOfChannels = aTrack.audio?.channel_count || 2;
+            const asc = extractAudioSpecificConfig(mp4file, aTrack.id, sampleRate, numberOfChannels);
+            const aCfg: AudioDecoderConfig = {
+              codec: aTrack.codec,
+              sampleRate,
+              numberOfChannels,
+              description: asc,
+            };
+            try {
+              const aCheck = await AudioDecoder.isConfigSupported(aCfg);
+              if (aCheck.supported && !this.destroyed) {
+                this.audioConfig = aCfg;
+                const aTs = aTrack.timescale || sampleRate;
+                this.audioSamples = rawAudioSamples.map((s, index) => ({
+                  index,
+                  offset: s.offset,
+                  size: s.size,
+                  ctsUs: Math.max(0, Math.round((s.cts / (s.timescale || aTs)) * 1_000_000)),
+                  durationUs: Math.max(1, Math.round((s.duration / (s.timescale || aTs)) * 1_000_000)),
+                }));
+              }
+            } catch {
+              // ignore unsupported audio decoder; video plays cleanly without audio
+            }
+          }
+        }
+      }
+
+      if (this.destroyed) return;
+      this.ready = true;
+      this.cb.onReady({
+        width: this.width,
+        height: this.height,
+        durationSec: this.durationSec,
+        hasAudio: this.hasAudio,
+      });
+
+      // Render initial frame 0 and start playback immediately
+      await this.decodeSingleInitialFrame();
+      if (!this.destroyed) {
+        this.play();
+      }
+    } catch (err) {
+      if (!this.destroyed) {
+        this.cb.onFallbackRequired(err instanceof Error ? err.message : 'WebCodecs init failed.');
+      }
+    }
+  }
+
+  private createVideoDecoder(): void {
+    if (this.videoDecoder) {
+      try {
+        this.videoDecoder.close();
+      } catch {
+        // ignore
+      }
+    }
+
+    const epochSnapshot = () => this.decodeEpoch;
+
+    this.videoDecoder = new VideoDecoder({
+      output: (frame) => {
+        if (this.destroyed) {
+          frame.close();
+          return;
+        }
+        const timestampUs = frame.timestamp ?? 0;
+
+        if (!this.hasDisplayedInitialFrame) {
+          this.hasDisplayedInitialFrame = true;
+          this.cb.onFrame(frame, timestampUs / 1000);
+          frame.close();
+          return;
+        }
+
+        const item: QueuedVideoFrame = { frame, timestampUs };
+        const q = this.decodedQueue;
+        if (q.length === 0 || timestampUs >= q[q.length - 1].timestampUs) {
+          q.push(item);
+        } else {
+          // Maintain PTS ordering when B-frames reorder slightly
+          let idx = q.length;
+          while (idx > 0 && q[idx - 1].timestampUs > timestampUs) {
+            idx--;
+          }
+          q.splice(idx, 0, item);
+        }
+
+        // Hard cap queue memory so decoded frames never accumulate unboundedly
+        while (q.length > 24) {
+          const dropped = q.shift();
+          dropped?.frame.close();
+        }
+      },
+      error: () => {
+        if (this.destroyed) return;
+        const curEpoch = epochSnapshot();
+        if (curEpoch !== this.decodeEpoch) return;
+        this.recoverDecoderToNextSync();
+      },
+    });
+
+    if (this.videoConfig) {
+      this.videoDecoder.configure(this.videoConfig);
+    }
+    this.videoDecoder.ondequeue = () => {
+      if (this.isPlaying && !this.destroyed && (this.videoDecoder?.decodeQueueSize ?? 99) < 6) {
+        void this.pumpVideoDecoder();
+      }
+    };
+    this.needsKeyframe = true;
+    this.decoderFlushed = false;
+  }
+
+  private recoverDecoderToNextSync(): void {
+    if (!this.videoDecoder || !this.videoConfig || this.destroyed) return;
+    this.decodeEpoch++;
+    this.clearDecodedQueue();
+    try {
+      this.videoDecoder.reset();
+      this.videoDecoder.configure(this.videoConfig);
+    } catch {
+      this.createVideoDecoder();
+    }
+    const targetUs = this.getCurrentTimeSec() * 1_000_000;
+    const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, targetUs);
+    this.decodeCursor = syncIdx;
+    this.needsKeyframe = true;
+    this.decoderFlushed = false;
+  }
+
+  private clearDecodedQueue(): void {
+    for (let i = 0; i < this.decodedQueue.length; i++) {
+      this.decodedQueue[i].frame.close();
+    }
+    this.decodedQueue.length = 0;
+  }
+
+  private async decodeSingleInitialFrame(): Promise<void> {
+    if (!this.videoDecoder || !this.videoConfig || this.videoSamples.length === 0) return;
+    const first = this.videoSamples[0];
+    const bytes = await this.videoReader.readSample(first.offset, first.size, true);
+    if (this.destroyed || bytes.byteLength === 0) return;
+    this.videoDecoder.decode(
+      new EncodedVideoChunk({
+        type: 'key',
+        timestamp: first.ctsUs,
+        duration: first.durationUs,
+        data: bytes,
+      })
+    );
+    this.decodeCursor = 1;
+    this.needsKeyframe = false;
+  }
+
+  public getCurrentTimeSec(): number {
+    if (!this.isPlaying) {
+      return this.pausedMediaSec;
+    }
+    const elapsedSec = Math.max(0, (performance.now() - this.anchorWallMs) / 1000);
+    return Math.min(this.durationSec, Math.max(0, this.anchorMediaSec + elapsedSec * this.playbackSpeed));
+  }
+
+  public play(): void {
+    if (this.destroyed || !this.ready || this.isPlaying) return;
+
+    if (this.durationSec > 0 && this.pausedMediaSec >= this.durationSec - 0.02) {
+      this.pausedMediaSec = 0;
+    }
+
+    const startSec = this.pausedMediaSec;
+    this.anchorMediaSec = startSec;
+    this.anchorWallMs = performance.now();
+    this.isPlaying = true;
+    this.cb.onPlayStateChange(true);
+
+    const startUs = startSec * 1_000_000;
+    const curSampleCts =
+      this.decodeCursor < this.videoSamples.length
+        ? this.videoSamples[this.decodeCursor].ctsUs
+        : Number.POSITIVE_INFINITY;
+
+    // If resuming after a flushed seek/pause or far from decode cursor, reset cleanly to nearest keyframe
+    if (
+      this.decoderFlushed ||
+      this.needsKeyframe ||
+      Math.abs(curSampleCts - startUs) > 2_000_000 ||
+      curSampleCts > startUs + 500_000
+    ) {
+      this.resetDecodePipelineForTime(startSec);
+    } else {
+      this.minPresentPtsUs = Math.max(0, startUs - 25_000);
+    }
+
+    this.prepareAudioForPlay(startSec);
+    this.startLoop();
+  }
+
+  public pause(): void {
+    if (!this.isPlaying) return;
+    this.pausedMediaSec = this.getCurrentTimeSec();
+    this.isPlaying = false;
+    this.stopAudioPlayback();
+    this.stopLoop();
+    this.cb.onPlayStateChange(false);
+    this.cb.onTimeUpdate(this.pausedMediaSec);
+  }
+
+  public setSpeed(speed: number): void {
+    const safeSpeed = Math.max(0.1, Math.min(16, speed));
+    if (safeSpeed === this.playbackSpeed) return;
+
+    if (this.isPlaying) {
+      const nowSec = this.getCurrentTimeSec();
+      this.anchorMediaSec = nowSec;
+      this.anchorWallMs = performance.now();
+      this.playbackSpeed = safeSpeed;
+      this.resyncAudioPlayback(nowSec);
+    } else {
+      this.playbackSpeed = safeSpeed;
+    }
+  }
+
+  public setVolume(volume: number, muted: boolean): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.muted = muted;
+    if (this.gainNode && this.audioCtx) {
+      this.gainNode.gain.setValueAtTime(
+        this.muted ? 0 : this.volume,
+        this.audioCtx.currentTime
+      );
+    }
+    if (this.muted || this.volume === 0) {
+      this.stopAudioPlayback();
+    } else if (this.isPlaying && this.playbackSpeed <= 4) {
+      this.prepareAudioForPlay(this.getCurrentTimeSec());
+    }
+  }
+
+  public unlockAudio(): void {
+    if (this.destroyed || !this.hasAudio || !this.audioConfig || this.muted || this.volume <= 0) {
+      return;
+    }
+    const wasSuspended = !this.audioCtx || this.audioCtx.state === 'suspended';
+    this.ensureAudioContext();
+    if (wasSuspended && this.isPlaying && this.playbackSpeed <= 4) {
+      this.resyncAudioPlayback(this.getCurrentTimeSec());
+    }
+  }
+
+  public seek(targetSec: number, exact = true): void {
+    if (this.destroyed || !this.ready || this.videoSamples.length === 0) return;
+    const clamped = Math.max(0, Math.min(this.durationSec || 0, targetSec));
+
+    if (this.isPlaying) {
+      this.anchorMediaSec = clamped;
+      this.anchorWallMs = performance.now();
+      this.pausedMediaSec = clamped;
+      this.resetDecodePipelineForTime(clamped);
+      this.resyncAudioPlayback(clamped);
+      this.emitTimeNow(clamped);
+      void this.pumpVideoDecoder();
+      return;
+    }
+
+    this.pausedMediaSec = clamped;
+    this.emitTimeNow(clamped);
+
+    if (this.isSeeking) {
+      this.pendingSeek = { timeSec: clamped, exact };
+      return;
+    }
+
+    void this.runPausedSeek(clamped, exact);
+  }
+
+  private async runPausedSeek(targetSec: number, exact: boolean): Promise<void> {
+    this.isSeeking = true;
+    let curTarget = targetSec;
+    let curExact = exact;
+
+    try {
+      while (!this.destroyed && !this.isPlaying) {
+        const mySeq = ++this.seekSeq;
+        await this.decodeSingleFrameAtTime(curTarget, curExact, mySeq);
+        if (this.pendingSeek && !this.destroyed && !this.isPlaying) {
+          curTarget = this.pendingSeek.timeSec;
+          curExact = this.pendingSeek.exact;
+          this.pendingSeek = null;
+        } else {
+          break;
+        }
+      }
+    } finally {
+      this.isSeeking = false;
+    }
+  }
+
+  private async decodeSingleFrameAtTime(
+    targetSec: number,
+    exact: boolean,
+    mySeq: number
+  ): Promise<void> {
+    if (!this.videoDecoder || !this.videoConfig || this.videoSamples.length === 0) return;
+
+    const targetUs = targetSec * 1_000_000;
+    const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, targetUs);
+    const approxIdx = findFirstSampleNearTime(this.videoSamples, targetUs);
+    const endIdx =
+      !exact && approxIdx - syncIdx > 10
+        ? syncIdx
+        : Math.min(this.videoSamples.length - 1, Math.max(syncIdx, approxIdx + 2));
+
+    this.decodeEpoch++;
+    this.clearDecodedQueue();
+
+    const seekFrames: QueuedVideoFrame[] = [];
+    let seekDone = false;
+
+    const tempDecoder = new VideoDecoder({
+      output: (frame) => {
+        if (this.destroyed || seekDone || mySeq !== this.seekSeq) {
+          frame.close();
+          return;
+        }
+        seekFrames.push({ frame, timestampUs: frame.timestamp ?? 0 });
+      },
+      error: () => {
+        // ignore transient scrub decode errors
+      },
+    });
+
+    try {
+      tempDecoder.configure(this.videoConfig);
+      for (let i = syncIdx; i <= endIdx; i++) {
+        if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
+          seekDone = true;
+          return;
+        }
+        const s = this.videoSamples[i];
+        const bytes = await this.videoReader.readSample(s.offset, s.size, i > syncIdx);
+        if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
+          seekDone = true;
+          return;
+        }
+        if (bytes.byteLength === 0) continue;
+        tempDecoder.decode(
+          new EncodedVideoChunk({
+            type: s.isSync ? 'key' : 'delta',
+            timestamp: s.ctsUs,
+            duration: s.durationUs,
+            data: bytes,
+          })
+        );
+      }
+
+      await tempDecoder.flush();
+      if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) return;
+
+      if (seekFrames.length > 0) {
+        seekFrames.sort((a, b) => a.timestampUs - b.timestampUs);
+        let best = seekFrames[0];
+        for (let i = 0; i < seekFrames.length; i++) {
+          if (seekFrames[i].timestampUs <= targetUs + 8_000) {
+            best = seekFrames[i];
+          }
+        }
+        this.hasDisplayedInitialFrame = true;
+        this.cb.onFrame(best.frame, best.timestampUs / 1000);
+      }
+    } catch {
+      // ignore seek failure if superseded
+    } finally {
+      seekDone = true;
+      for (let i = 0; i < seekFrames.length; i++) {
+        seekFrames[i].frame.close();
+      }
+      try {
+        tempDecoder.close();
+      } catch {
+        // ignore
+      }
+      if (!this.isPlaying) {
+        this.decoderFlushed = true;
+      }
+    }
+  }
+
+  private resetDecodePipelineForTime(targetSec: number): void {
+    if (!this.videoDecoder || !this.videoConfig || this.videoSamples.length === 0) return;
+    const targetUs = targetSec * 1_000_000;
+    const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, targetUs);
+
+    this.decodeEpoch++;
+    this.clearDecodedQueue();
+
+    try {
+      this.videoDecoder.reset();
+      this.videoDecoder.configure(this.videoConfig);
+    } catch {
+      this.createVideoDecoder();
+    }
+
+    this.decodeCursor = syncIdx;
+    this.needsKeyframe = true;
+    this.decoderFlushed = false;
+    this.minPresentPtsUs = Math.max(0, targetUs - 25_000);
+  }
+
+  private startLoop(): void {
+    this.stopLoop();
+    const tick = () => {
+      if (this.destroyed || !this.isPlaying) return;
+
+      const nowSec = this.getCurrentTimeSec();
+      const nowUs = nowSec * 1_000_000;
+
+      // Throttle React state updates (~20fps) while video & OSD paint at full display Hz
+      const wallNow = performance.now();
+      if (wallNow - this.lastUiTimeEmitMs >= 45 || Math.abs(nowSec - this.lastEmittedTimeSec) >= 0.08) {
+        this.emitTimeNow(nowSec);
+      }
+
+      // Drop already-passed intermediate frames and pick the exact frame for nowUs
+      const q = this.decodedQueue;
+      while (q.length > 0 && q[0].timestampUs < this.minPresentPtsUs) {
+        const preRoll = q.shift()!;
+        preRoll.frame.close();
+      }
+      while (q.length >= 2 && q[1].timestampUs <= nowUs + 4_000) {
+        const skipped = q.shift()!;
+        skipped.frame.close();
+      }
+      if (q.length >= 1 && q[0].timestampUs <= nowUs + 12_000) {
+        const next = q.shift()!;
+        this.minPresentPtsUs = 0;
+        this.hasDisplayedInitialFrame = true;
+        this.cb.onFrame(next.frame, next.timestampUs / 1000);
+        next.frame.close();
+      }
+
+      void this.pumpVideoDecoder();
+      void this.pumpAudioDecoder(nowSec);
+
+      if (this.durationSec > 0 && nowSec >= this.durationSec) {
+        this.pausedMediaSec = this.durationSec;
+        this.isPlaying = false;
+        this.stopAudioPlayback();
+        this.emitTimeNow(this.durationSec);
+        this.cb.onPlayStateChange(false);
+        this.cb.onEnded();
+        return;
+      }
+
+      this.rafId = requestAnimationFrame(tick);
+    };
+
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== 0) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+
+  private emitTimeNow(sec: number): void {
+    this.lastEmittedTimeSec = sec;
+    this.lastUiTimeEmitMs = performance.now();
+    this.cb.onTimeUpdate(sec);
+  }
+
+  private async pumpVideoDecoder(): Promise<void> {
+    if (
+      this.pumpingVideo ||
+      this.destroyed ||
+      !this.isPlaying ||
+      !this.videoDecoder ||
+      !this.videoConfig
+    ) {
+      return;
+    }
+
+    this.pumpingVideo = true;
+    try {
+      while (!this.destroyed && this.isPlaying && this.videoDecoder) {
+        if (this.decodeCursor >= this.videoSamples.length) break;
+
+        const nowUs = this.getCurrentTimeSec() * 1_000_000;
+        const nextSample = this.videoSamples[this.decodeCursor];
+
+        // If playback clock overtook a newer IDR keyframe ahead of our decode cursor,
+        // jump cleanly to that keyframe instead of decoding obsolete past frames!
+        if (nowUs - nextSample.ctsUs > 65_000) {
+          const newerSyncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, nowUs);
+          if (newerSyncIdx > this.decodeCursor) {
+            this.decodeEpoch++;
+            try {
+              this.videoDecoder.reset();
+              this.videoDecoder.configure(this.videoConfig);
+            } catch {
+              this.createVideoDecoder();
+            }
+            const syncCtsUs = this.videoSamples[newerSyncIdx].ctsUs;
+            while (
+              this.decodedQueue.length > 0 &&
+              this.decodedQueue[0].timestampUs < syncCtsUs - 20_000
+            ) {
+              this.decodedQueue.shift()?.frame.close();
+            }
+            this.decodeCursor = newerSyncIdx;
+            this.needsKeyframe = true;
+            this.minPresentPtsUs = 0;
+            continue;
+          }
+        }
+
+        const lookaheadUs = Math.min(2_000_000, Math.max(300_000, 350_000 * this.playbackSpeed));
+        if (nextSample.ctsUs > nowUs + lookaheadUs) {
+          break;
+        }
+        if (this.videoDecoder.decodeQueueSize >= 10 || this.decodedQueue.length >= 16) {
+          break;
+        }
+
+        const s = this.videoSamples[this.decodeCursor];
+        if (this.needsKeyframe && !s.isSync) {
+          const nextSync = this.syncIndices.find((idx) => idx >= this.decodeCursor);
+          if (nextSync === undefined) break;
+          this.decodeCursor = nextSync;
+          continue;
+        }
+
+        const epochAtRead = this.decodeEpoch;
+        const bytes = await this.videoReader.readSample(s.offset, s.size, true);
+        if (
+          this.destroyed ||
+          !this.isPlaying ||
+          !this.videoDecoder ||
+          epochAtRead !== this.decodeEpoch
+        ) {
+          break;
+        }
+
+        if (bytes.byteLength > 0) {
+          try {
+            this.videoDecoder.decode(
+              new EncodedVideoChunk({
+                type: s.isSync ? 'key' : 'delta',
+                timestamp: s.ctsUs,
+                duration: s.durationUs,
+                data: bytes,
+              })
+            );
+            this.needsKeyframe = false;
+          } catch {
+            this.recoverDecoderToNextSync();
+            break;
+          }
+        }
+        this.decodeCursor++;
+      }
+    } finally {
+      this.pumpingVideo = false;
+    }
+  }
+
+  private ensureAudioContext(): void {
+    if (!this.audioConfig || this.audioSamples.length === 0) return;
+    if (!this.audioCtx) {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      this.audioCtx = new Ctx();
+      this.gainNode = this.audioCtx.createGain();
+      this.gainNode.gain.value = this.muted ? 0 : this.volume;
+      this.gainNode.connect(this.audioCtx.destination);
+    }
+    if (this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
+    }
+  }
+
+  private prepareAudioForPlay(mediaSec: number): void {
+    if (!this.audioConfig || this.audioSamples.length === 0) return;
+    if (this.muted || this.volume <= 0 || this.playbackSpeed > 4 || this.playbackSpeed < 0.25) {
+      return;
+    }
+    this.ensureAudioContext();
+    this.resyncAudioPlayback(mediaSec);
+  }
+
+  private resyncAudioPlayback(mediaSec: number): void {
+    this.stopAudioPlayback();
+    if (!this.audioConfig || this.audioSamples.length === 0) return;
+    if (this.muted || this.volume <= 0 || this.playbackSpeed > 4 || this.playbackSpeed < 0.25) {
+      return;
+    }
+    this.ensureAudioContext();
+    if (!this.audioCtx) return;
+
+    this.audioCursor = findAudioSampleNearTime(this.audioSamples, mediaSec * 1_000_000);
+    this.nextAudioCtxTime = this.audioCtx.currentTime + 0.03;
+
+    if (!this.audioDecoder) {
+      this.audioDecoder = new AudioDecoder({
+        output: (audioData) => {
+          this.scheduleDecodedAudio(audioData);
+          audioData.close();
+        },
+        error: () => {
+          // Audio never blocks or breaks video playback
+        },
+      });
+      try {
+        this.audioDecoder.configure(this.audioConfig);
+      } catch {
+        this.audioDecoder = null;
+      }
+    } else {
+      try {
+        this.audioDecoder.reset();
+        this.audioDecoder.configure(this.audioConfig);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private scheduleDecodedAudio(audioData: AudioData): void {
+    if (
+      this.destroyed ||
+      !this.isPlaying ||
+      !this.audioCtx ||
+      !this.gainNode ||
+      this.muted ||
+      this.volume <= 0 ||
+      this.playbackSpeed > 4
+    ) {
+      return;
+    }
+
+    const numFrames = audioData.numberOfFrames;
+    const numChannels = audioData.numberOfChannels;
+    const sampleRate = audioData.sampleRate;
+    if (numFrames <= 0 || numChannels <= 0 || sampleRate <= 0) return;
+
+    const buffer = this.audioCtx.createBuffer(numChannels, numFrames, sampleRate);
+    for (let ch = 0; ch < numChannels; ch++) {
+      const channelData = buffer.getChannelData(ch);
+      audioData.copyTo(channelData, { planeIndex: ch, format: 'f32-planar' });
+    }
+
+    const src = this.audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = this.playbackSpeed;
+    src.connect(this.gainNode);
+
+    const nowCtx = this.audioCtx.currentTime;
+    if (this.nextAudioCtxTime < nowCtx) {
+      this.nextAudioCtxTime = nowCtx + 0.02;
+    }
+    src.start(this.nextAudioCtxTime);
+    const playedDuration = buffer.duration / this.playbackSpeed;
+    this.nextAudioCtxTime += playedDuration;
+
+    this.activeAudioSources.add(src);
+    src.onended = () => {
+      this.activeAudioSources.delete(src);
+    };
+  }
+
+  private async pumpAudioDecoder(mediaSec: number): Promise<void> {
+    if (
+      this.pumpingAudio ||
+      this.destroyed ||
+      !this.isPlaying ||
+      !this.audioDecoder ||
+      !this.audioConfig ||
+      !this.audioCtx ||
+      this.muted ||
+      this.volume <= 0 ||
+      this.playbackSpeed > 4 ||
+      this.playbackSpeed < 0.25 ||
+      this.audioSamples.length === 0
+    ) {
+      return;
+    }
+
+    if (this.audioCtx.state === 'suspended') {
+      return;
+    }
+
+    this.pumpingAudio = true;
+    try {
+      const targetUs = mediaSec * 1_000_000;
+      const horizonUs = targetUs + 450_000 * this.playbackSpeed;
+
+      while (
+        !this.destroyed &&
+        this.isPlaying &&
+        this.audioDecoder &&
+        this.audioCursor < this.audioSamples.length &&
+        this.audioDecoder.decodeQueueSize < 16
+      ) {
+        const s = this.audioSamples[this.audioCursor];
+        if (s.ctsUs > horizonUs) break;
+        const bytes = await this.audioReader.readSample(s.offset, s.size, true);
+        if (this.destroyed || !this.isPlaying || !this.audioDecoder) break;
+        if (bytes.byteLength > 0) {
+          try {
+            this.audioDecoder.decode(
+              new EncodedAudioChunk({
+                type: 'key',
+                timestamp: s.ctsUs,
+                duration: s.durationUs,
+                data: bytes,
+              })
+            );
+          } catch {
+            break;
+          }
+        }
+        this.audioCursor++;
+      }
+    } finally {
+      this.pumpingAudio = false;
+    }
+  }
+
+  private stopAudioPlayback(): void {
+    for (const src of this.activeAudioSources) {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeAudioSources.clear();
+  }
+
+  public destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.isPlaying = false;
+    this.stopLoop();
+    this.stopAudioPlayback();
+    this.clearDecodedQueue();
+    this.videoReader.clear();
+    this.audioReader.clear();
+
+    if (this.videoDecoder) {
+      try {
+        this.videoDecoder.close();
+      } catch {
+        // ignore
+      }
+      this.videoDecoder = null;
+    }
+
+    if (this.audioDecoder) {
+      try {
+        this.audioDecoder.close();
+      } catch {
+        // ignore
+      }
+      this.audioDecoder = null;
+    }
+
+    if (this.audioCtx) {
+      this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
+      this.gainNode = null;
+    }
+  }
+}

@@ -19,6 +19,7 @@ import {
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
+import { WebCodecsVideoPlayer } from '../player/webcodecsPlayer';
 import {
   loadAudioPrefs,
   PLAYBACK_SPEED_OPTIONS,
@@ -27,14 +28,17 @@ import {
 import type {
   FirmwareType,
   LoadedFontAsset,
+  OsdFrame,
   OsdMask,
   OsdOptions,
   OsdTimeline,
+  SrtCue,
   SrtTimeline,
   VideoInfo,
 } from '../types/osd';
 
 interface PlayerViewportProps {
+  videoFile: File | null;
   videoUrl: string | null;
   videoInfo: VideoInfo | null;
   osdTimeline: OsdTimeline | null;
@@ -78,6 +82,7 @@ function formatTimecode(sec: number): string {
 }
 
 export function PlayerViewport({
+  videoFile,
   videoUrl,
   videoInfo,
   osdTimeline,
@@ -99,19 +104,25 @@ export function PlayerViewport({
 }: PlayerViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrubTrackRef = useRef<HTMLDivElement | null>(null);
   const maskLayerRef = useRef<HTMLDivElement | null>(null);
+
+  const wcPlayerRef = useRef<WebCodecsVideoPlayer | null>(null);
+  const mediaDimsRef = useRef({ width: 0, height: 0 });
+  const latestMediaMsRef = useRef(0);
 
   const hideTimerRef = useRef<number | null>(null);
   const isScrubbingRef = useRef(false);
   const wasPlayingBeforeScrubRef = useRef(false);
 
-  // Playback freeze/stall watchdog refs
-  const lastObservedMediaTimeRef = useRef(0);
-  const lastProgressWallRef = useRef(performance.now());
-  const stallRetryCountRef = useRef(0);
+  // Overlay incremental-redraw cache refs
+  const lastDrawnOsdRef = useRef<OsdFrame | null>(null);
+  const lastDrawnSrtRef = useRef<SrtCue | null>(null);
+  const overlayDirtyRef = useRef(true);
 
+  const [useFallbackVideo, setUseFallbackVideo] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragDepthRef = useRef(0);
 
@@ -128,10 +139,14 @@ export function PlayerViewport({
   const [draftMask, setDraftMask] = useState<OsdMask | null>(null);
   const maskDragRef = useRef<MaskDragState | null>(null);
 
+  const [canvasRect, setCanvasRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
+
   useEffect(() => {
     if (resetVersion <= 0) return;
     setVolume(1);
     setMuted(false);
+    wcPlayerRef.current?.setVolume(1, false);
+    wcPlayerRef.current?.setSpeed(1);
     if (videoRef.current) {
       videoRef.current.volume = 1;
       videoRef.current.muted = false;
@@ -139,75 +154,116 @@ export function PlayerViewport({
     }
   }, [resetVersion]);
 
-  // Apply playback speed whenever changed
+  // Apply playback speed dynamically without interrupting playback
   useEffect(() => {
+    wcPlayerRef.current?.setSpeed(playbackSpeed);
     const v = videoRef.current;
     if (v) {
       v.playbackRate = playbackSpeed;
+      v.preservesPitch = false;
     }
   }, [playbackSpeed, videoUrl]);
 
-  const [canvasRect, setCanvasRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  // Apply volume & mute dynamically
+  useEffect(() => {
+    wcPlayerRef.current?.setVolume(volume, muted);
+    const v = videoRef.current;
+    if (v) {
+      v.volume = volume;
+      v.muted = muted;
+    }
+  }, [muted, volume]);
 
   // Sync canvas dimensions accurately over the video's rendered letterbox/pillarbox bounds
-  const updateCanvasBounds = useCallback(() => {
-    const container = containerRef.current;
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !video || !canvas) return;
+  const updateCanvasBounds = useCallback(
+    (explicitW?: number, explicitH?: number) => {
+      const container = containerRef.current;
+      const canvas = canvasRef.current;
+      if (!container || !canvas) return;
 
-    const cw = container.clientWidth;
-    const ch = container.clientHeight;
-    const vw = video.videoWidth || videoInfo?.width || 1920;
-    const vh = video.videoHeight || videoInfo?.height || 1080;
+      const video = videoRef.current;
+      const cw = container.clientWidth;
+      const ch = container.clientHeight;
+      const vw =
+        explicitW ||
+        mediaDimsRef.current.width ||
+        video?.videoWidth ||
+        videoInfo?.width ||
+        1920;
+      const vh =
+        explicitH ||
+        mediaDimsRef.current.height ||
+        video?.videoHeight ||
+        videoInfo?.height ||
+        1080;
 
-    if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) return;
+      if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) return;
 
-    const containerRatio = cw / ch;
-    const videoRatio = vw / vh;
+      const containerRatio = cw / ch;
+      const videoRatio = vw / vh;
 
-    let drawW = cw;
-    let drawH = ch;
-    let left = 0;
-    let top = 0;
+      let drawW = cw;
+      let drawH = ch;
+      let left = 0;
+      let top = 0;
 
-    if (containerRatio > videoRatio) {
-      drawH = ch;
-      drawW = ch * videoRatio;
-      left = (cw - drawW) / 2;
-    } else {
-      drawW = cw;
-      drawH = cw / videoRatio;
-      top = (ch - drawH) / 2;
-    }
+      if (containerRatio > videoRatio) {
+        drawH = ch;
+        drawW = ch * videoRatio;
+        left = (cw - drawW) / 2;
+      } else {
+        drawW = cw;
+        drawH = cw / videoRatio;
+        top = (ch - drawH) / 2;
+      }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.max(1, Math.round(drawW * dpr));
-    const targetH = Math.max(1, Math.round(drawH * dpr));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(drawW * dpr));
+      const targetH = Math.max(1, Math.round(drawH * dpr));
 
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        overlayDirtyRef.current = true;
+      }
 
-    setCanvasRect({ left, top, width: drawW, height: drawH });
-  }, [videoInfo?.height, videoInfo?.width]);
+      setCanvasRect({ left, top, width: drawW, height: drawH });
+    },
+    [videoInfo?.height, videoInfo?.width]
+  );
 
   const drawCurrentOverlay = useCallback(
-    (mediaTimeSec?: number) => {
+    (mediaTimeSec?: number, skipIfUnchanged = false) => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
       const timeMs =
-        (typeof mediaTimeSec === 'number' ? mediaTimeSec : video?.currentTime ?? 0) * 1000;
+        typeof mediaTimeSec === 'number'
+          ? mediaTimeSec * 1000
+          : !useFallbackVideo && wcPlayerRef.current
+            ? latestMediaMsRef.current
+            : (video?.currentTime ?? 0) * 1000;
+
       const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
       const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
 
+      if (
+        skipIfUnchanged &&
+        !overlayDirtyRef.current &&
+        osdFrame === lastDrawnOsdRef.current &&
+        srtCue === lastDrawnSrtRef.current
+      ) {
+        return;
+      }
+
+      lastDrawnOsdRef.current = osdFrame;
+      lastDrawnSrtRef.current = srtCue;
+      overlayDirtyRef.current = false;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       renderOsdAndSrtOverlay({
         ctx,
         canvasWidth: canvas.width,
@@ -219,8 +275,19 @@ export function PlayerViewport({
         options: osdOptions,
       });
     },
-    [activeFont, firmware, osdOptions, osdTimeline, srtTimeline]
+    [activeFont, firmware, osdOptions, osdTimeline, srtTimeline, useFallbackVideo]
   );
+
+  const drawCurrentOverlayRef = useRef(drawCurrentOverlay);
+  drawCurrentOverlayRef.current = drawCurrentOverlay;
+  const updateCanvasBoundsRef = useRef(updateCanvasBounds);
+  updateCanvasBoundsRef.current = updateCanvasBounds;
+  const onVideoMetadataRef = useRef(onVideoMetadata);
+  onVideoMetadataRef.current = onVideoMetadata;
+  const latestAudioRef = useRef({ volume, muted, speed: playbackSpeed });
+  latestAudioRef.current = { volume, muted, speed: playbackSpeed };
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
 
   // ResizeObserver for responsive viewport tracking
   useEffect(() => {
@@ -234,14 +301,131 @@ export function PlayerViewport({
     return () => ro.disconnect();
   }, [drawCurrentOverlay, updateCanvasBounds]);
 
-  // Redraw immediately when OSD, SRT, font, firmware, masks, or offset options change
+  // Redraw overlay immediately when OSD, SRT, font, firmware, masks, or offset options change
   useEffect(() => {
+    overlayDirtyRef.current = true;
     updateCanvasBounds();
     drawCurrentOverlay();
   }, [drawCurrentOverlay, updateCanvasBounds, videoUrl]);
 
-  // Frame-accurate synchronization loop using requestVideoFrameCallback with rAF fallback
+  // Auto-hide controls (strictly 1s on fullscreen enter, 3s on fullscreen click/tap)
+  const clearHideTimer = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleFullscreenHide = useCallback(
+    (delayMs: number) => {
+      clearHideTimer();
+      hideTimerRef.current = window.setTimeout(() => {
+        setControlsVisible(false);
+        setHoveringControls(false);
+      }, delayMs);
+    },
+    [clearHideTimer]
+  );
+
+  // Primary WebCodecs playback engine for dropped/loaded MP4 files
   useEffect(() => {
+    if (wcPlayerRef.current) {
+      wcPlayerRef.current.destroy();
+      wcPlayerRef.current = null;
+    }
+
+    mediaDimsRef.current = { width: 0, height: 0 };
+    latestMediaMsRef.current = 0;
+    overlayDirtyRef.current = true;
+    setUseFallbackVideo(false);
+    setPlaybackError(null);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+
+    if (!videoFile || !videoUrl) {
+      if (videoUrl && !videoFile) {
+        setUseFallbackVideo(true);
+      }
+      return;
+    }
+
+    const { speed, volume: initVol, muted: initMuted } = latestAudioRef.current;
+    const player = new WebCodecsVideoPlayer(
+      videoFile,
+      { speed, volume: initVol, muted: initMuted },
+      {
+        onReady: (meta) => {
+          mediaDimsRef.current = { width: meta.width, height: meta.height };
+          setDuration(meta.durationSec);
+          onVideoMetadataRef.current({
+            width: meta.width,
+            height: meta.height,
+            durationSec: meta.durationSec,
+          });
+          updateCanvasBoundsRef.current(meta.width, meta.height);
+        },
+        onFrame: (frame, timestampMs) => {
+          const vc = videoCanvasRef.current;
+          if (vc) {
+            const fw = frame.displayWidth || mediaDimsRef.current.width || 1920;
+            const fh = frame.displayHeight || mediaDimsRef.current.height || 1080;
+            if (vc.width !== fw || vc.height !== fh) {
+              vc.width = fw;
+              vc.height = fh;
+              if (fw !== mediaDimsRef.current.width || fh !== mediaDimsRef.current.height) {
+                mediaDimsRef.current = { width: fw, height: fh };
+                updateCanvasBoundsRef.current(fw, fh);
+              }
+            }
+            const vctx = vc.getContext('2d', { alpha: false });
+            if (vctx) {
+              vctx.drawImage(frame, 0, 0, fw, fh);
+            }
+          }
+          latestMediaMsRef.current = timestampMs;
+          drawCurrentOverlayRef.current(timestampMs / 1000, true);
+        },
+        onTimeUpdate: (timeSec) => {
+          if (!isScrubbingRef.current) {
+            setCurrentTime(timeSec);
+          }
+        },
+        onPlayStateChange: (playing) => {
+          setIsPlaying(playing);
+          if (!playing && !isFullscreenRef.current) {
+            setControlsVisible(true);
+          }
+        },
+        onEnded: () => {
+          setIsPlaying(false);
+          if (isFullscreenRef.current) {
+            setControlsVisible(true);
+            scheduleFullscreenHide(3000);
+          } else {
+            setControlsVisible(true);
+          }
+        },
+        onFallbackRequired: () => {
+          wcPlayerRef.current = null;
+          setUseFallbackVideo(true);
+        },
+      }
+    );
+
+    wcPlayerRef.current = player;
+
+    return () => {
+      player.destroy();
+      if (wcPlayerRef.current === player) {
+        wcPlayerRef.current = null;
+      }
+    };
+  }, [scheduleFullscreenHide, videoFile, videoUrl]);
+
+  // Clean HTML5 <video> fallback sync (only active when WebCodecs cannot decode an exotic codec)
+  useEffect(() => {
+    if (!useFallbackVideo) return;
     const video = videoRef.current;
     if (!video || !videoUrl) return;
 
@@ -263,7 +447,8 @@ export function PlayerViewport({
 
       const onVideoFrame = (_now: number, metadata: { mediaTime: number }) => {
         if (cancelled) return;
-        drawCurrentOverlay(metadata.mediaTime);
+        latestMediaMsRef.current = metadata.mediaTime * 1000;
+        drawCurrentOverlay(metadata.mediaTime, true);
         vfcId = rvfcVideo.requestVideoFrameCallback(onVideoFrame);
       };
 
@@ -276,7 +461,8 @@ export function PlayerViewport({
 
     const tick = () => {
       if (cancelled) return;
-      drawCurrentOverlay();
+      latestMediaMsRef.current = video.currentTime * 1000;
+      drawCurrentOverlay(video.currentTime, true);
       if (!video.paused && !video.ended) {
         rafId = requestAnimationFrame(tick);
       }
@@ -292,26 +478,19 @@ export function PlayerViewport({
       cancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [drawCurrentOverlay, isPlaying, videoUrl]);
+  }, [drawCurrentOverlay, isPlaying, useFallbackVideo, videoUrl]);
 
-  // Auto-play newly dropped/loaded MP4 file
+  // Auto-play fallback <video> if active
   useEffect(() => {
+    if (!useFallbackVideo) return;
     const video = videoRef.current;
-    if (!video || !videoUrl) {
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setDuration(0);
-      setPlaybackError(null);
-      return;
-    }
+    if (!video || !videoUrl) return;
 
     setPlaybackError(null);
     video.volume = volume;
     video.muted = muted;
     video.playbackRate = playbackSpeed;
-    lastObservedMediaTimeRef.current = 0;
-    lastProgressWallRef.current = performance.now();
-    stallRetryCountRef.current = 0;
+    video.preservesPitch = false;
 
     const playAttempt = video.play();
     if (playAttempt && typeof playAttempt.catch === 'function') {
@@ -321,67 +500,10 @@ export function PlayerViewport({
         video.play().catch(() => {});
       });
     }
-  }, [videoUrl]);
-
-  // Active playback stall watchdog: detects Chromium decoder/compositor stalls (around 3-4s)
-  // where `paused === false` but `currentTime` stops advancing, and recovers automatically.
-  useEffect(() => {
-    if (!videoUrl || !isPlaying) return;
-
-    const timer = window.setInterval(() => {
-      const video = videoRef.current;
-      if (!video || isScrubbingRef.current || video.paused || video.ended) return;
-
-      const cur = video.currentTime;
-      if (Math.abs(cur - lastObservedMediaTimeRef.current) > 0.004) {
-        lastObservedMediaTimeRef.current = cur;
-        lastProgressWallRef.current = performance.now();
-        stallRetryCountRef.current = 0;
-        return;
-      }
-
-      const stalledForMs = performance.now() - lastProgressWallRef.current;
-      if (stalledForMs > 650 && (video.duration <= 0 || cur < video.duration - 0.12)) {
-        stallRetryCountRef.current += 1;
-        const maxSafe = video.duration > 0 ? Math.max(0, video.duration - 0.05) : cur + 1;
-        const step = stallRetryCountRef.current >= 3 ? 0.07 : 0.03;
-        const nextT = Math.min(maxSafe, cur + step);
-
-        if (stallRetryCountRef.current >= 3) {
-          // Hard decoder flush equivalent to tab switch / seek unblock
-          video.pause();
-        }
-        video.currentTime = nextT;
-        video.playbackRate = playbackSpeed;
-        video.play().catch(() => {});
-        lastProgressWallRef.current = performance.now();
-      }
-    }, 300);
-
-    return () => window.clearInterval(timer);
-  }, [isPlaying, playbackSpeed, videoUrl]);
-
-  // Auto-hide controls (strictly 1s on fullscreen enter, 3s on fullscreen click/tap)
-  const clearHideTimer = useCallback(() => {
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleFullscreenHide = useCallback(
-    (delayMs: number) => {
-      clearHideTimer();
-      hideTimerRef.current = window.setTimeout(() => {
-        setControlsVisible(false);
-        setHoveringControls(false);
-      }, delayMs);
-    },
-    [clearHideTimer]
-  );
+  }, [muted, playbackSpeed, useFallbackVideo, videoUrl, volume]);
 
   const resetDesktopHideTimer = useCallback(() => {
-    if (isFullscreen) return; // Fullscreen must NOT wake on mouse movement
+    if (isFullscreen) return;
     setControlsVisible(true);
     clearHideTimer();
     if (isPlaying && !hoveringControls && !isScrubbingRef.current) {
@@ -420,57 +542,39 @@ export function PlayerViewport({
   }, [clearHideTimer, drawCurrentOverlay, scheduleFullscreenHide, updateCanvasBounds]);
 
   const togglePlay = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || !videoUrl) return;
+    if (!videoUrl) return;
 
-    const isStalledWhilePlaying =
-      !video.paused &&
-      !video.ended &&
-      performance.now() - lastProgressWallRef.current > 450;
-
-    if (video.paused || video.ended || isStalledWhilePlaying) {
-      if (isStalledWhilePlaying) {
-        const maxSafe =
-          video.duration > 0 ? Math.max(0, video.duration - 0.05) : video.currentTime + 1;
-        video.pause();
-        video.currentTime = Math.min(maxSafe, video.currentTime + 0.04);
+    if (!useFallbackVideo && wcPlayerRef.current) {
+      wcPlayerRef.current.unlockAudio();
+      if (isPlaying) {
+        wcPlayerRef.current.pause();
+      } else {
+        wcPlayerRef.current.play();
       }
-      const startTime = video.currentTime;
-      lastObservedMediaTimeRef.current = startTime;
-      lastProgressWallRef.current = performance.now();
-      video.playbackRate = playbackSpeed;
-      video.play().catch(() => {});
+      return;
+    }
 
-      // Immediate post-play verification: if browser froze on same timestamp, seek-nudge to unblock
-      window.setTimeout(() => {
-        const curVideo = videoRef.current;
-        if (
-          curVideo &&
-          !curVideo.paused &&
-          !curVideo.ended &&
-          Math.abs(curVideo.currentTime - startTime) < 0.002 &&
-          (curVideo.duration <= 0 || startTime < curVideo.duration - 0.1)
-        ) {
-          curVideo.currentTime = startTime + 0.03;
-          curVideo.play().catch(() => {});
-        }
-      }, 280);
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused || video.ended) {
+      video.playbackRate = playbackSpeed;
+      video.preservesPitch = false;
+      video.play().catch(() => {});
     } else {
       video.pause();
     }
-  }, [playbackSpeed, videoUrl]);
+  }, [isPlaying, playbackSpeed, useFallbackVideo, videoUrl]);
 
   const handleVideoSurfaceClick = useCallback(() => {
     if (addingMask) return;
+    wcPlayerRef.current?.unlockAudio();
 
     if (isFullscreen) {
       if (!controlsVisible) {
-        // First click/tap wakes controls & bottom darkening for 3 seconds cleanly
         setControlsVisible(true);
         scheduleFullscreenHide(3000);
         return;
       }
-      // Controls already visible -> toggle play and keep visible for 3s
       togglePlay();
       scheduleFullscreenHide(3000);
       return;
@@ -488,12 +592,17 @@ export function PlayerViewport({
   ]);
 
   const toggleMute = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
     const nextMuted = !muted;
-    video.muted = nextMuted;
     setMuted(nextMuted);
     saveAudioPrefs({ volume, muted: nextMuted });
+    wcPlayerRef.current?.setVolume(volume, nextMuted);
+    if (!nextMuted) {
+      wcPlayerRef.current?.unlockAudio();
+    }
+    const video = videoRef.current;
+    if (video) {
+      video.muted = nextMuted;
+    }
   }, [muted, volume]);
 
   const toggleFullscreen = useCallback(() => {
@@ -506,6 +615,28 @@ export function PlayerViewport({
     }
   }, []);
 
+  const seekToTime = useCallback(
+    (nextTimeSec: number, exact = true) => {
+      const clamped = Math.max(0, Math.min(duration || 0, nextTimeSec));
+      latestMediaMsRef.current = clamped * 1000;
+      setCurrentTime(clamped);
+      overlayDirtyRef.current = true;
+
+      if (!useFallbackVideo && wcPlayerRef.current) {
+        wcPlayerRef.current.seek(clamped, exact);
+        drawCurrentOverlay(clamped);
+        return;
+      }
+
+      const video = videoRef.current;
+      if (video) {
+        video.currentTime = clamped;
+        drawCurrentOverlay(clamped);
+      }
+    },
+    [drawCurrentOverlay, duration, useFallbackVideo]
+  );
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -514,17 +645,17 @@ export function PlayerViewport({
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
         return;
       }
-      const video = videoRef.current;
-      if (!video) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
-        video.currentTime = Math.max(0, video.currentTime - 5);
-        setCurrentTime(video.currentTime);
-        drawCurrentOverlay(video.currentTime);
+        const cur =
+          !useFallbackVideo && wcPlayerRef.current
+            ? wcPlayerRef.current.getCurrentTimeSec()
+            : videoRef.current?.currentTime ?? currentTime;
+        seekToTime(cur - 5, true);
         if (isFullscreen) {
           setControlsVisible(true);
           scheduleFullscreenHide(3000);
@@ -533,9 +664,11 @@ export function PlayerViewport({
         }
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
-        video.currentTime = Math.min(video.duration || 0, video.currentTime + 5);
-        setCurrentTime(video.currentTime);
-        drawCurrentOverlay(video.currentTime);
+        const cur =
+          !useFallbackVideo && wcPlayerRef.current
+            ? wcPlayerRef.current.getCurrentTimeSec()
+            : videoRef.current?.currentTime ?? currentTime;
+        seekToTime(cur + 5, true);
         if (isFullscreen) {
           setControlsVisible(true);
           scheduleFullscreenHide(3000);
@@ -554,50 +687,58 @@ export function PlayerViewport({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    drawCurrentOverlay,
+    currentTime,
     hasActiveModal,
     isFullscreen,
     resetDesktopHideTimer,
     scheduleFullscreenHide,
+    seekToTime,
     toggleFullscreen,
     toggleMute,
     togglePlay,
+    useFallbackVideo,
     videoUrl,
   ]);
 
   // Custom PointerEvents scrub bar handlers: click anywhere to jump + smooth paused live scrub + resume
   const seekFromClientX = useCallback(
-    (clientX: number) => {
+    (clientX: number, exact: boolean) => {
       const track = scrubTrackRef.current;
-      const video = videoRef.current;
-      if (!track || !video) return;
-      const maxDur = video.duration || duration || 0;
+      if (!track) return;
+      const maxDur =
+        duration > 0
+          ? duration
+          : videoRef.current?.duration || 0;
       if (maxDur <= 0) return;
 
       const rect = track.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-      const nextTime = ratio * maxDur;
-      video.currentTime = nextTime;
-      lastObservedMediaTimeRef.current = nextTime;
-      lastProgressWallRef.current = performance.now();
-      setCurrentTime(nextTime);
-      drawCurrentOverlay(nextTime);
+      seekToTime(ratio * maxDur, exact);
     },
-    [drawCurrentOverlay, duration]
+    [duration, seekToTime]
   );
 
   const handleScrubPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    const video = videoRef.current;
-    if (!video) return;
+    if (!videoUrl) return;
+    wcPlayerRef.current?.unlockAudio();
 
     e.currentTarget.setPointerCapture(e.pointerId);
     isScrubbingRef.current = true;
-    wasPlayingBeforeScrubRef.current = !video.paused && !video.ended;
-    if (wasPlayingBeforeScrubRef.current) {
-      video.pause();
+
+    if (!useFallbackVideo && wcPlayerRef.current) {
+      wasPlayingBeforeScrubRef.current = isPlaying;
+      if (isPlaying) {
+        wcPlayerRef.current.pause();
+      }
+    } else if (videoRef.current) {
+      wasPlayingBeforeScrubRef.current = !videoRef.current.paused && !videoRef.current.ended;
+      if (wasPlayingBeforeScrubRef.current) {
+        videoRef.current.pause();
+      }
     }
-    seekFromClientX(e.clientX);
+
+    seekFromClientX(e.clientX, false);
 
     if (isFullscreen) {
       clearHideTimer();
@@ -608,7 +749,7 @@ export function PlayerViewport({
   const handleScrubPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isScrubbingRef.current) return;
     e.stopPropagation();
-    seekFromClientX(e.clientX);
+    seekFromClientX(e.clientX, false);
   };
 
   const finishScrub = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -622,12 +763,16 @@ export function PlayerViewport({
       // ignore
     }
     isScrubbingRef.current = false;
-    seekFromClientX(e.clientX);
+    seekFromClientX(e.clientX, true);
 
-    const video = videoRef.current;
-    if (video && wasPlayingBeforeScrubRef.current) {
-      video.playbackRate = playbackSpeed;
-      video.play().catch(() => {});
+    if (!useFallbackVideo && wcPlayerRef.current) {
+      if (wasPlayingBeforeScrubRef.current) {
+        wcPlayerRef.current.play();
+      }
+    } else if (videoRef.current && wasPlayingBeforeScrubRef.current) {
+      videoRef.current.playbackRate = playbackSpeed;
+      videoRef.current.preservesPitch = false;
+      videoRef.current.play().catch(() => {});
     }
     wasPlayingBeforeScrubRef.current = false;
 
@@ -821,7 +966,8 @@ export function PlayerViewport({
     }
   };
 
-  const showBottomBar = Boolean(videoUrl) &&
+  const showBottomBar =
+    Boolean(videoUrl) &&
     (isFullscreen ? controlsVisible : controlsVisible || !isPlaying || hoveringControls);
 
   const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
@@ -886,79 +1032,95 @@ export function PlayerViewport({
         </div>
       )}
 
-      {/* Active Video & Synchronized GPU OSD Canvas */}
+      {/* Active Video Stage & Synchronized GPU OSD Canvas */}
       {videoUrl && (
         <>
-          <video
-            ref={videoRef}
-            src={videoUrl}
-            playsInline
-            onClick={handleVideoSurfaceClick}
-            onLoadedMetadata={(e) => {
-              const v = e.currentTarget;
-              const dur = Number.isFinite(v.duration) ? v.duration : 0;
-              setDuration(dur);
-              v.playbackRate = playbackSpeed;
-              onVideoMetadata({
-                width: v.videoWidth || 0,
-                height: v.videoHeight || 0,
-                durationSec: dur,
-              });
-              updateCanvasBounds();
-              drawCurrentOverlay(0);
-            }}
-            onTimeUpdate={(e) => {
-              const v = e.currentTarget;
-              if (!isScrubbingRef.current) {
-                setCurrentTime(v.currentTime);
-              }
-              if (Math.abs(v.currentTime - lastObservedMediaTimeRef.current) > 0.002) {
-                lastObservedMediaTimeRef.current = v.currentTime;
-                lastProgressWallRef.current = performance.now();
-                stallRetryCountRef.current = 0;
-              }
-              if (v.paused) drawCurrentOverlay(v.currentTime);
-            }}
-            onSeeked={(e) => {
-              lastObservedMediaTimeRef.current = e.currentTarget.currentTime;
-              lastProgressWallRef.current = performance.now();
-              drawCurrentOverlay(e.currentTarget.currentTime);
-            }}
-            onWaiting={() => {
-              lastProgressWallRef.current = performance.now();
-            }}
-            onStalled={() => {
-              lastProgressWallRef.current = performance.now();
-            }}
-            onPlay={(e) => {
-              e.currentTarget.playbackRate = playbackSpeed;
-              lastProgressWallRef.current = performance.now();
-              setIsPlaying(true);
-            }}
-            onPause={() => {
-              setIsPlaying(false);
-              if (!isFullscreen) {
-                setControlsVisible(true);
-              }
-            }}
-            onEnded={() => {
-              setIsPlaying(false);
-              if (isFullscreen) {
-                setControlsVisible(true);
-                scheduleFullscreenHide(3000);
-              } else {
-                setControlsVisible(true);
-              }
-            }}
-            onError={() => {
-              setPlaybackError(
-                'Browser video element could not decode this MP4 codec natively (e.g. HEVC in an unsupported browser).'
-              );
-            }}
-            className={`w-full h-full object-contain bg-black ${
-              isFullscreen && !showBottomBar ? 'cursor-none' : 'cursor-pointer'
-            }`}
-          />
+          {!useFallbackVideo ? (
+            <div
+              onClick={handleVideoSurfaceClick}
+              className={`relative w-full h-full bg-black ${
+                isFullscreen && !showBottomBar ? 'cursor-none' : 'cursor-pointer'
+              }`}
+            >
+              <canvas
+                ref={videoCanvasRef}
+                style={{
+                  left: `${canvasRect.left}px`,
+                  top: `${canvasRect.top}px`,
+                  width: `${canvasRect.width}px`,
+                  height: `${canvasRect.height}px`,
+                }}
+                className="absolute pointer-events-none"
+              />
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              playsInline
+              onClick={handleVideoSurfaceClick}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                const dur = Number.isFinite(v.duration) ? v.duration : 0;
+                mediaDimsRef.current = {
+                  width: v.videoWidth || 0,
+                  height: v.videoHeight || 0,
+                };
+                setDuration(dur);
+                v.playbackRate = playbackSpeed;
+                v.preservesPitch = false;
+                onVideoMetadata({
+                  width: v.videoWidth || 0,
+                  height: v.videoHeight || 0,
+                  durationSec: dur,
+                });
+                updateCanvasBounds(v.videoWidth || 0, v.videoHeight || 0);
+                drawCurrentOverlay(0);
+              }}
+              onTimeUpdate={(e) => {
+                const v = e.currentTarget;
+                if (!isScrubbingRef.current) {
+                  setCurrentTime(v.currentTime);
+                }
+                if (v.paused) {
+                  latestMediaMsRef.current = v.currentTime * 1000;
+                  drawCurrentOverlay(v.currentTime, true);
+                }
+              }}
+              onSeeked={(e) => {
+                latestMediaMsRef.current = e.currentTarget.currentTime * 1000;
+                drawCurrentOverlay(e.currentTarget.currentTime);
+              }}
+              onPlay={(e) => {
+                e.currentTarget.playbackRate = playbackSpeed;
+                e.currentTarget.preservesPitch = false;
+                setIsPlaying(true);
+              }}
+              onPause={() => {
+                setIsPlaying(false);
+                if (!isFullscreen) {
+                  setControlsVisible(true);
+                }
+              }}
+              onEnded={() => {
+                setIsPlaying(false);
+                if (isFullscreen) {
+                  setControlsVisible(true);
+                  scheduleFullscreenHide(3000);
+                } else {
+                  setControlsVisible(true);
+                }
+              }}
+              onError={() => {
+                setPlaybackError(
+                  'Browser video element could not decode this MP4 codec natively (e.g. HEVC in an unsupported browser).'
+                );
+              }}
+              className={`w-full h-full object-contain bg-black ${
+                isFullscreen && !showBottomBar ? 'cursor-none' : 'cursor-pointer'
+              }`}
+            />
+          )}
 
           <canvas
             ref={canvasRef}
@@ -1083,6 +1245,7 @@ export function PlayerViewport({
               if (!isFullscreen) setHoveringControls(false);
             }}
             onPointerDown={() => {
+              wcPlayerRef.current?.unlockAudio();
               if (isFullscreen) {
                 setControlsVisible(true);
                 scheduleFullscreenHide(3000);
@@ -1195,6 +1358,10 @@ export function PlayerViewport({
                           setVolume(val);
                           setMuted(val === 0);
                           saveAudioPrefs({ volume: val, muted: val === 0 });
+                          wcPlayerRef.current?.setVolume(val, val === 0);
+                          if (val > 0) {
+                            wcPlayerRef.current?.unlockAudio();
+                          }
                           if (videoRef.current) {
                             videoRef.current.volume = val;
                             videoRef.current.muted = val === 0;

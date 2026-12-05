@@ -9,7 +9,7 @@ export interface Mp4InspectionResult {
   embeddedSrt: SrtTimeline | null;
 }
 
-interface Mp4BoxSpan {
+export interface Mp4BoxSpan {
   type: string;
   offset: number;
   size: number;
@@ -64,7 +64,7 @@ function readUint64BE(view: DataView, offset: number): number {
 /**
  * Reads top-level ISO BMFF boxes using File.slice() without loading multi-GB files into RAM.
  */
-async function readTopLevelBoxes(file: File): Promise<Mp4BoxSpan[]> {
+export async function readTopLevelBoxes(file: File): Promise<Mp4BoxSpan[]> {
   const boxes: Mp4BoxSpan[] = [];
   let offset = 0;
   while (offset + 8 <= file.size) {

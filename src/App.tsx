@@ -634,7 +634,7 @@ export default function App() {
     });
   }, [triggerDownload]);
 
-  const hasActiveModal = infoOpen || optionsOpen || renderOpen || creditsOpen;
+  const hasActiveModal = infoOpen || renderOpen || creditsOpen;
   const canResetFont =
     hasCustomFont ||
     osdOptions.fontPreset !== 'europa' ||

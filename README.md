@@ -38,7 +38,6 @@ npm run build
 - **[avsaase/walksnail-osd-tool](https://github.com/avsaase/walksnail-osd-tool)** — Original Walksnail OSD tool, `.osd`/`.srt` format parsing, and rendering methodology.
 - **[ksielick/walksnail-osd-tool](https://github.com/ksielick/walksnail-osd-tool)** — ArtLynk / BetaFPV P1 SEI OSD extraction logic (`artlynk.rs`) and multi-page font atlas geometry rules.
 - **[SNEAKY_FPV](https://sites.google.com/view/sneaky-fpv/)** (Shannon M Baker) — Built-in HD OSD font packs (`Europa` and variants, including Night and Moonlight 1440p/2160p editions).
-- **Font Preview Landscapes (CC0)**: Daytime mountain sunrise by **[Jingwei Ke](https://unsplash.com/@lenscapism)**; Night mountain vista by **[Aaron Lee](https://unsplash.com/@aaronhjlee)** via Wikimedia Commons.
 
 ---
 

@@ -100,36 +100,6 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
             </p>
           </div>
 
-          <div className="space-y-1.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
-            <div className="font-medium text-slate-800 dark:text-slate-100">
-              Font Preview Backdrop Photography (CC0)
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>Day mountain sunrise: Jingwei Ke (Sunrise at Roy&apos;s Peak)</span>
-              <a
-                href="https://unsplash.com/@lenscapism"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:underline shrink-0"
-              >
-                <span>@lenscapism</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>Night landscape: Aaron Lee (San Bruno Mountains at Night)</span>
-              <a
-                href="https://unsplash.com/@aaronhjlee"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:underline shrink-0"
-              >
-                <span>@aaronhjlee</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          </div>
-
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Application source code is licensed under{' '}
             <strong className="text-slate-700 dark:text-slate-200">

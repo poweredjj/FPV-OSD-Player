@@ -194,6 +194,9 @@ export function TopBar({
 
           {/* OSD Mask Controls */}
           <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              masks
+            </span>
             <button
               type="button"
               disabled={!hasVideo}
@@ -207,7 +210,7 @@ export function TopBar({
               }`}
             >
               <SquarePlus className="w-3 h-3" />
-              <span>add mask</span>
+              <span>add</span>
             </button>
 
             <label className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer select-none whitespace-nowrap shrink-0">
@@ -217,7 +220,7 @@ export function TopBar({
                 onChange={onToggleShowMasks}
                 className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
               />
-              <span>show masks</span>
+              <span>show</span>
             </label>
 
             <button
@@ -228,7 +231,7 @@ export function TopBar({
               className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
             >
               <Eraser className="w-3 h-3" />
-              <span>remove all masks</span>
+              <span>remove all</span>
             </button>
           </div>
 

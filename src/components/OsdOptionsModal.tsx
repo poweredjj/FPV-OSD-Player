@@ -437,6 +437,40 @@ export function OsdOptionsModal({
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label
+                  htmlFor="srt-margins-range"
+                  className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                >
+                  Margins
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                    {options.srtMargin} px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => update({ srtMargin: 28 })}
+                    className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <input
+                id="srt-margins-range"
+                type="range"
+                aria-label="Margins between SRT elements"
+                min={6}
+                max={64}
+                step={2}
+                value={options.srtMargin}
+                onChange={(e) => update({ srtMargin: Number(e.target.value) })}
+                className="w-full fpv-range rounded-full h-1"
+              />
+            </div>
+
             <div className="flex flex-col gap-1.5 pt-1">
               {allSrtFields.map((field) => {
                 const visible = !options.hiddenSrtFields.includes(field);
@@ -476,6 +510,7 @@ export function OsdOptionsModal({
                 hiddenSrtFields: [],
                 srtPosition: 'bottom',
                 srtScale: 1,
+                srtMargin: 28,
               })
             }
             className="text-xs font-medium text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] cursor-pointer"

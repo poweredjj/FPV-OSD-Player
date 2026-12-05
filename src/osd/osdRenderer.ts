@@ -256,12 +256,16 @@ export function renderOsdAndSrtOverlay({
 
     // Compute natural width; if wider than canvas margin, scale down proportionally so nothing overflows
     const maxBoxW = Math.max(120, canvasWidth - 28);
-    let layout = measureSrtTokensLayout(ctx, tokens, fontSize);
+    const srtMargin =
+      typeof options.srtMargin === 'number' && Number.isFinite(options.srtMargin)
+        ? options.srtMargin
+        : 28;
+    let layout = measureSrtTokensLayout(ctx, tokens, fontSize, srtMargin);
     if (layout.boxW > maxBoxW && layout.boxW > 0) {
       const shrink = Math.max(0.55, maxBoxW / layout.boxW);
       fontSize = Math.max(10, Math.floor(fontSize * shrink));
       setFontForSize(fontSize);
-      layout = measureSrtTokensLayout(ctx, tokens, fontSize);
+      layout = measureSrtTokensLayout(ctx, tokens, fontSize, srtMargin);
     }
 
     ctx.textBaseline = 'middle';
@@ -307,7 +311,8 @@ interface MeasuredToken {
 function measureSrtTokensLayout(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   tokens: SrtRenderToken[],
-  fontSize: number
+  fontSize: number,
+  srtMargin: number
 ): {
   items: MeasuredToken[];
   contentW: number;
@@ -315,7 +320,7 @@ function measureSrtTokensLayout(
   boxW: number;
   boxH: number;
 } {
-  const tokenGap = Math.round(fontSize * 0.78);
+  const tokenGap = Math.max(2, Math.round((fontSize / 20) * srtMargin));
   const iconGap = Math.round(fontSize * 0.28);
   const items: MeasuredToken[] = [];
 

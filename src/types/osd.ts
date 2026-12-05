@@ -88,6 +88,7 @@ export interface OsdOptions {
   hiddenSrtFields: string[];
   srtPosition: 'bottom' | 'top';
   srtScale: number;
+  srtMargin: number;
   masks: OsdMask[];
 }
 

@@ -22,6 +22,8 @@ interface TopBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   hasVideo: boolean;
+  hasOsd: boolean;
+  hasSrt: boolean;
   canResetFont: boolean;
   osdEnabled: boolean;
   onToggleOsd: () => void;
@@ -61,6 +63,8 @@ export function TopBar({
   theme,
   onToggleTheme,
   hasVideo,
+  hasOsd,
+  hasSrt,
   canResetFont,
   osdEnabled,
   onToggleOsd,
@@ -135,25 +139,34 @@ export function TopBar({
           <button
             type="button"
             role="switch"
-            aria-checked={osdEnabled}
+            disabled={!hasOsd}
+            aria-checked={hasOsd && osdEnabled}
             onClick={onToggleOsd}
-            title="Toggle OSD overlay visibility during playback and render"
+            title={
+              hasOsd
+                ? 'Toggle OSD overlay visibility during playback and render'
+                : 'Load an OSD file or MP4 with embedded OSD to enable'
+            }
             className={`${btnNeutral} gap-2`}
           >
-            <span className={osdEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>
+            <span
+              className={
+                hasOsd && osdEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
+              }
+            >
               osd
             </span>
             <span
               aria-hidden="true"
               className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors duration-150 ${
-                osdEnabled
+                hasOsd && osdEnabled
                   ? 'bg-orange-500 border-orange-400'
                   : 'bg-neutral-950 border-orange-500/35'
               }`}
             >
               <span
                 className={`pointer-events-none inline-block h-3 w-3 rounded-full transition-transform duration-150 ${
-                  osdEnabled
+                  hasOsd && osdEnabled
                     ? 'translate-x-[17px] bg-neutral-950'
                     : 'translate-x-[2px] bg-neutral-400'
                 }`}
@@ -164,25 +177,34 @@ export function TopBar({
           <button
             type="button"
             role="switch"
-            aria-checked={srtEnabled}
+            disabled={!hasSrt}
+            aria-checked={hasSrt && srtEnabled}
             onClick={onToggleSrt}
-            title="Toggle SRT telemetry visibility during playback and render"
+            title={
+              hasSrt
+                ? 'Toggle SRT telemetry visibility during playback and render'
+                : 'Load an SRT file or MP4 with embedded SRT to enable'
+            }
             className={`${btnNeutral} gap-2`}
           >
-            <span className={srtEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>
+            <span
+              className={
+                hasSrt && srtEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
+              }
+            >
               srt
             </span>
             <span
               aria-hidden="true"
               className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors duration-150 ${
-                srtEnabled
+                hasSrt && srtEnabled
                   ? 'bg-orange-500 border-orange-400'
                   : 'bg-neutral-950 border-orange-500/35'
               }`}
             >
               <span
                 className={`pointer-events-none inline-block h-3 w-3 rounded-full transition-transform duration-150 ${
-                  srtEnabled
+                  hasSrt && srtEnabled
                     ? 'translate-x-[17px] bg-neutral-950'
                     : 'translate-x-[2px] bg-neutral-400'
                 }`}

@@ -51,6 +51,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   hiddenSrtFields: [],
   srtPosition: 'bottom',
   srtScale: 1,
+  srtMargin: 28,
   masks: [],
 };
 
@@ -179,6 +180,10 @@ export function loadOsdOptions(): OsdOptions {
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',
       srtScale: typeof parsed.srtScale === 'number' ? parsed.srtScale : 1,
+      srtMargin:
+        typeof parsed.srtMargin === 'number' && Number.isFinite(parsed.srtMargin)
+          ? Math.max(6, Math.min(64, parsed.srtMargin))
+          : 28,
       masks: sanitizeMasks(parsed.masks),
     };
     if (!migrated) {

@@ -65,7 +65,11 @@ function cloneOsdOptions(opts: OsdOptions): OsdOptions {
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
-  const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => loadOsdOptions());
+  const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => ({
+    ...loadOsdOptions(),
+    osdEnabled: false,
+    srtEnabled: false,
+  }));
   const [renderOptions, setRenderOptions] = useState<RenderOptions>(() => loadRenderOptions());
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => loadPlaybackSpeed());
 
@@ -216,6 +220,7 @@ export default function App() {
       if (isDifferentMp4) {
         setOsdTimeline(null);
         setSrtTimeline(null);
+        setOsdOptions((prev) => ({ ...prev, osdEnabled: false, srtEnabled: false }));
       }
 
       const nextUrl = URL.createObjectURL(file);
@@ -621,15 +626,19 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         hasVideo={Boolean(videoFile)}
+        hasOsd={Boolean(osdTimeline)}
+        hasSrt={Boolean(srtTimeline)}
         canResetFont={canResetFont}
-        osdEnabled={osdOptions.osdEnabled}
-        onToggleOsd={() =>
-          setOsdOptions((prev) => ({ ...prev, osdEnabled: !prev.osdEnabled }))
-        }
-        srtEnabled={osdOptions.srtEnabled}
-        onToggleSrt={() =>
-          setOsdOptions((prev) => ({ ...prev, srtEnabled: !prev.srtEnabled }))
-        }
+        osdEnabled={Boolean(osdTimeline) && osdOptions.osdEnabled}
+        onToggleOsd={() => {
+          if (!osdTimeline) return;
+          setOsdOptions((prev) => ({ ...prev, osdEnabled: !prev.osdEnabled }));
+        }}
+        srtEnabled={Boolean(srtTimeline) && osdOptions.srtEnabled}
+        onToggleSrt={() => {
+          if (!srtTimeline) return;
+          setOsdOptions((prev) => ({ ...prev, srtEnabled: !prev.srtEnabled }));
+        }}
         addingMask={addingMask}
         onToggleAddingMask={() => setAddingMask((prev) => !prev)}
         showMasks={showMasks}

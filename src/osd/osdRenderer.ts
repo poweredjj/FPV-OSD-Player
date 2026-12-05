@@ -425,29 +425,7 @@ function drawSrtToken(
   const { token, iconW, iconGap, text } = item;
 
   if (token.kind === 'signal') {
-    const barCount = 4;
-    const barW = Math.max(3, Math.round(fontSize * 0.22));
-    const barGap = Math.max(2, Math.round(fontSize * 0.12));
-    const maxBarH = Math.round(fontSize * 0.95);
-    const minBarH = Math.max(4, Math.round(maxBarH * 0.28));
-    const barBottomY = cy + maxBarH * 0.44;
-    const activeColor =
-      token.level >= 3 ? '#4ADE80' : token.level === 2 ? '#FBBF24' : '#EF4444';
-
-    for (let i = 0; i < barCount; i++) {
-      const barH = Math.round(minBarH + ((maxBarH - minBarH) * i) / (barCount - 1));
-      const bx = Math.round(x + i * (barW + barGap));
-      const by = Math.round(barBottomY - barH);
-      const isLit = i < token.level;
-
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-      roundRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 1.5);
-      ctx.fill();
-
-      ctx.fillStyle = isLit ? activeColor : 'rgba(255, 255, 255, 0.22)';
-      roundRect(ctx, bx, by, barW, barH, 1);
-      ctx.fill();
-    }
+    drawSignalBarsIcon(ctx, x, cy, fontSize, token.level);
     return;
   }
 
@@ -711,6 +689,82 @@ function drawStackedDroneBatteryIcon(
   // Battery underneath
   drawMiniBatteryIcon(ctx, cx, cy + fontSize * 0.31, iconW * 0.72, Math.max(5, fontSize * 0.34));
   ctx.restore();
+}
+
+function drawSignalBarsIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  fontSize: number,
+  level: number
+): void {
+  const barCount = 4;
+  const barW = Math.max(2.5, Math.round(fontSize * 0.22));
+  const barGap = Math.max(1.5, Math.round(fontSize * 0.12));
+  const maxBarH = Math.round(fontSize * 0.95);
+  const minBarH = Math.max(4, Math.round(maxBarH * 0.28));
+  const barBottomY = cy + maxBarH * 0.44;
+  const activeColor = level >= 3 ? '#4ADE80' : level === 2 ? '#FBBF24' : '#EF4444';
+
+  for (let i = 0; i < barCount; i++) {
+    const barH = Math.round(minBarH + ((maxBarH - minBarH) * i) / (barCount - 1));
+    const bx = Math.round(x + i * (barW + barGap));
+    const by = Math.round(barBottomY - barH);
+    const isLit = i < level;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    roundRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 1.5);
+    ctx.fill();
+
+    ctx.fillStyle = isLit ? activeColor : 'rgba(255, 255, 255, 0.22)';
+    roundRect(ctx, bx, by, barW, barH, 1);
+    ctx.fill();
+  }
+}
+
+export function hasSrtFieldIcon(fieldName: string): boolean {
+  const key = fieldName.toLowerCase();
+  return (
+    key === 'signal' ||
+    key === 'flighttime' ||
+    key === 'distance' ||
+    key === 'gbat' ||
+    key === 'sbat'
+  );
+}
+
+/**
+ * Draws the exact renderer icon for a given SRT field name onto a small UI preview canvas.
+ */
+export function drawSrtFieldPreviewIcon(
+  ctx: CanvasRenderingContext2D,
+  fieldName: string,
+  width: number,
+  height: number
+): void {
+  ctx.clearRect(0, 0, width, height);
+  const key = fieldName.toLowerCase();
+  const fontSize = Math.round(height * 0.62);
+  const cy = height / 2;
+
+  if (key === 'signal') {
+    const barW = Math.max(2.5, Math.round(fontSize * 0.22));
+    const barGap = Math.max(1.5, Math.round(fontSize * 0.12));
+    const meterW = 4 * barW + 3 * barGap;
+    drawSignalBarsIcon(ctx, (width - meterW) / 2, cy, fontSize, 4);
+  } else if (key === 'flighttime') {
+    const iconW = Math.round(fontSize * 0.96);
+    drawStopwatchIcon(ctx, (width - iconW) / 2, cy, iconW);
+  } else if (key === 'distance') {
+    const iconW = Math.round(fontSize * 0.88);
+    drawHomePinIcon(ctx, (width - iconW) / 2, cy, iconW);
+  } else if (key === 'gbat') {
+    const iconW = Math.round(fontSize * 1.12);
+    drawStackedGogglesBatteryIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
+  } else if (key === 'sbat') {
+    const iconW = Math.round(fontSize * 1.12);
+    drawStackedDroneBatteryIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
+  }
 }
 
 function roundRect(

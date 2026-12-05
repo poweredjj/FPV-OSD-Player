@@ -4,7 +4,6 @@ import { InfoModal } from './components/InfoModal';
 import { OsdOptionsModal } from './components/OsdOptionsModal';
 import { PlayerViewport } from './components/PlayerViewport';
 import { QueueModal } from './components/QueueModal';
-import { RenderModal } from './components/RenderModal';
 import { TopBar } from './components/TopBar';
 import { exportVideoWithOsd } from './export/videoExporter';
 import { generateBuiltInFontAsset, loadCustomPngFont } from './osd/fontEngine';
@@ -83,17 +82,14 @@ export default function App() {
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [renderOpen, setRenderOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [toastError, setToastError] = useState<string | null>(null);
 
-  const [renderProgress, setRenderProgress] = useState<RenderProgress>(INITIAL_RENDER_PROGRESS);
   const [queueItems, setQueueItems] = useState<BatchQueueItem[]>([]);
   const [isBatchRendering, setIsBatchRendering] = useState(false);
 
   const [resetVersion, setResetVersion] = useState(0);
-  const renderAbortRef = useRef<AbortController | null>(null);
   const batchAbortRef = useRef<AbortController | null>(null);
   const queueItemsRef = useRef<BatchQueueItem[]>([]);
   queueItemsRef.current = queueItems;
@@ -229,12 +225,6 @@ export default function App() {
       });
       setVideoFile(file);
 
-      // Clear any previous single-video render output when switching videos
-      setRenderProgress((prev) => {
-        if (prev.outputUrl) URL.revokeObjectURL(prev.outputUrl);
-        return INITIAL_RENDER_PROGRESS;
-      });
-
       const inspected = await inspectMp4File(file);
       setVideoInfo(inspected.videoInfo);
 
@@ -354,10 +344,6 @@ export default function App() {
   }, [firmware]);
 
   const handleResetAll = useCallback(async () => {
-    if (renderAbortRef.current) {
-      renderAbortRef.current.abort();
-      renderAbortRef.current = null;
-    }
     if (batchAbortRef.current) {
       batchAbortRef.current.abort();
       batchAbortRef.current = null;
@@ -380,15 +366,10 @@ export default function App() {
     setVideoInfo(null);
     setOsdTimeline(null);
     setSrtTimeline(null);
-    setRenderProgress((prev) => {
-      if (prev.outputUrl) URL.revokeObjectURL(prev.outputUrl);
-      return INITIAL_RENDER_PROGRESS;
-    });
     setAddingMask(false);
     setShowMasks(false);
     setInfoOpen(false);
     setOptionsOpen(false);
-    setRenderOpen(false);
     setCreditsOpen(false);
     setQueueOpen(false);
     setToastError(null);
@@ -449,55 +430,6 @@ export default function App() {
       }
     };
 
-  const handleStartRender = useCallback(async () => {
-    if (!videoFile || !videoInfo) return;
-
-    if (renderProgress.outputUrl) {
-      URL.revokeObjectURL(renderProgress.outputUrl);
-    }
-
-    const controller = new AbortController();
-    renderAbortRef.current = controller;
-
-    try {
-      await exportVideoWithOsd({
-        file: videoFile,
-        videoInfo,
-        osdTimeline,
-        srtTimeline,
-        font: activeFont,
-        firmware,
-        osdOptions,
-        renderOptions,
-        signal: controller.signal,
-        onProgress: (p) => setRenderProgress(p),
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Video export failed.';
-      setRenderProgress((prev) => ({
-        ...prev,
-        status: controller.signal.aborted ? 'idle' : 'error',
-        errorMessage: controller.signal.aborted ? null : message,
-      }));
-    } finally {
-      renderAbortRef.current = null;
-    }
-  }, [
-    activeFont,
-    firmware,
-    osdOptions,
-    osdTimeline,
-    renderOptions,
-    renderProgress.outputUrl,
-    srtTimeline,
-    videoFile,
-    videoInfo,
-  ]);
-
-  const handleCancelRender = useCallback(() => {
-    renderAbortRef.current?.abort();
-  }, []);
-
   // Batch Queue Operations
   const handleAddToQueue = useCallback(() => {
     if (!videoFile || !videoInfo) return;
@@ -537,67 +469,98 @@ export default function App() {
     });
   }, []);
 
-  const handleStartBatchRender = useCallback(async () => {
-    if (isBatchRendering) return;
-    const controller = new AbortController();
-    batchAbortRef.current = controller;
-    setIsBatchRendering(true);
+  const runQueueItems = useCallback(
+    async (itemIds: string[], overrideRenderOptions?: RenderOptions) => {
+      if (isBatchRendering || itemIds.length === 0) return;
+      const controller = new AbortController();
+      batchAbortRef.current = controller;
+      setIsBatchRendering(true);
 
-    try {
-      const snapshotIds = queueItemsRef.current
-        .filter((it) => it.progress.status === 'idle' || it.progress.status === 'error')
-        .map((it) => it.id);
-
-      for (const itemId of snapshotIds) {
-        if (controller.signal.aborted) break;
-        const current = queueItemsRef.current.find((it) => it.id === itemId);
-        if (!current) continue;
-
-        if (current.progress.outputUrl) {
-          URL.revokeObjectURL(current.progress.outputUrl);
-        }
-
-        try {
-          await exportVideoWithOsd({
-            file: current.file,
-            videoInfo: current.videoInfo,
-            osdTimeline: current.osdTimeline,
-            srtTimeline: current.srtTimeline,
-            font: current.font,
-            firmware: current.firmware,
-            osdOptions: current.osdOptions,
-            renderOptions: current.renderOptions,
-            signal: controller.signal,
-            onProgress: (p) => {
-              setQueueItems((prev) =>
-                prev.map((it) => (it.id === itemId ? { ...it, progress: p } : it))
-              );
-            },
-          });
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Render failed.';
-          setQueueItems((prev) =>
-            prev.map((it) =>
-              it.id === itemId
-                ? {
-                    ...it,
-                    progress: {
-                      ...it.progress,
-                      status: controller.signal.aborted ? 'idle' : 'error',
-                      errorMessage: controller.signal.aborted ? null : msg,
-                    },
-                  }
-                : it
-            )
-          );
+      try {
+        for (const itemId of itemIds) {
           if (controller.signal.aborted) break;
+          const current = queueItemsRef.current.find((it) => it.id === itemId);
+          if (!current) continue;
+
+          if (current.progress.outputUrl) {
+            URL.revokeObjectURL(current.progress.outputUrl);
+          }
+
+          const effectiveRenderOptions = overrideRenderOptions
+            ? { ...overrideRenderOptions }
+            : current.renderOptions;
+
+          if (overrideRenderOptions) {
+            setQueueItems((prev) =>
+              prev.map((it) =>
+                it.id === itemId
+                  ? {
+                      ...it,
+                      renderOptions: effectiveRenderOptions,
+                      progress: { ...INITIAL_RENDER_PROGRESS },
+                    }
+                  : it
+              )
+            );
+          }
+
+          try {
+            await exportVideoWithOsd({
+              file: current.file,
+              videoInfo: current.videoInfo,
+              osdTimeline: current.osdTimeline,
+              srtTimeline: current.srtTimeline,
+              font: current.font,
+              firmware: current.firmware,
+              osdOptions: current.osdOptions,
+              renderOptions: effectiveRenderOptions,
+              signal: controller.signal,
+              onProgress: (p) => {
+                setQueueItems((prev) =>
+                  prev.map((it) => (it.id === itemId ? { ...it, progress: p } : it))
+                );
+              },
+            });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Render failed.';
+            setQueueItems((prev) =>
+              prev.map((it) =>
+                it.id === itemId
+                  ? {
+                      ...it,
+                      progress: {
+                        ...it.progress,
+                        status: controller.signal.aborted ? 'idle' : 'error',
+                        errorMessage: controller.signal.aborted ? null : msg,
+                      },
+                    }
+                  : it
+              )
+            );
+            if (controller.signal.aborted) break;
+          }
         }
+      } finally {
+        batchAbortRef.current = null;
+        setIsBatchRendering(false);
       }
-    } finally {
-      batchAbortRef.current = null;
-      setIsBatchRendering(false);
-    }
-  }, [isBatchRendering]);
+    },
+    [isBatchRendering]
+  );
+
+  const handleStartBatchRender = useCallback(() => {
+    const snapshotIds = queueItemsRef.current
+      .filter((it) => it.progress.status === 'idle' || it.progress.status === 'error')
+      .map((it) => it.id);
+    void runQueueItems(snapshotIds);
+  }, [runQueueItems]);
+
+  const handleStartSingleQueueRender = useCallback(
+    (itemId: string) => {
+      void runQueueItems([itemId], renderOptions);
+    },
+    [renderOptions, runQueueItems]
+  );
 
   const handleCancelBatchRender = useCallback(() => {
     batchAbortRef.current?.abort();
@@ -634,7 +597,18 @@ export default function App() {
     });
   }, [triggerDownload]);
 
-  const hasActiveModal = infoOpen || renderOpen || creditsOpen;
+  const handleChangeQueueRenderOptions = useCallback((next: RenderOptions) => {
+    setRenderOptions(next);
+    setQueueItems((prev) =>
+      prev.map((it) =>
+        it.progress.status === 'idle' || it.progress.status === 'error'
+          ? { ...it, renderOptions: { ...next } }
+          : it
+      )
+    );
+  }, []);
+
+  const hasActiveModal = infoOpen || creditsOpen;
   const canResetFont =
     hasCustomFont ||
     osdOptions.fontPreset !== 'europa' ||
@@ -678,7 +652,6 @@ export default function App() {
         onResetFont={handleResetToDefaultFont}
         onOpenInfo={() => setInfoOpen(true)}
         onOpenOptions={() => setOptionsOpen(true)}
-        onOpenRender={() => setRenderOpen(true)}
         onResetAll={handleResetAll}
         onOpenCredits={() => setCreditsOpen(true)}
       />
@@ -711,8 +684,11 @@ export default function App() {
         open={queueOpen}
         onClose={() => setQueueOpen(false)}
         items={queueItems}
+        renderOptions={renderOptions}
+        onChangeRenderOptions={handleChangeQueueRenderOptions}
         isBatchRendering={isBatchRendering}
         onRemoveItem={handleRemoveQueueItem}
+        onRenderItem={handleStartSingleQueueRender}
         onStartBatchRender={handleStartBatchRender}
         onCancelBatchRender={handleCancelBatchRender}
         onDownloadItem={handleDownloadQueueItem}
@@ -774,21 +750,11 @@ export default function App() {
         options={osdOptions}
         onChange={setOsdOptions}
         firmware={firmware}
+        onFirmwareChange={setFirmware}
         activeFont={activeFont}
         hasCustomFont={hasCustomFont}
         onResetCustomFont={handleClearCustomFont}
         srtTimeline={srtTimeline}
-      />
-
-      <RenderModal
-        open={renderOpen}
-        onClose={() => setRenderOpen(false)}
-        videoInfo={videoInfo}
-        renderOptions={renderOptions}
-        onChangeOptions={setRenderOptions}
-        progress={renderProgress}
-        onStartRender={handleStartRender}
-        onCancelRender={handleCancelRender}
       />
 
       <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />

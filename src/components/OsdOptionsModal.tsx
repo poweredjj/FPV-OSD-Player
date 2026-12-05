@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Moon, Sun, X } from 'lucide-react';
-import { BUILTIN_FONT_PRESETS, FONT_RESOLUTIONS } from '../osd/fontEngine';
+import {
+  BUILTIN_FONT_PRESETS,
+  FIRMWARE_LABELS,
+  FONT_RESOLUTIONS,
+} from '../osd/fontEngine';
+import { drawSrtFieldPreviewIcon, hasSrtFieldIcon } from '../osd/osdRenderer';
 import type {
   FirmwareType,
   FontPresetId,
@@ -16,10 +21,49 @@ interface OsdOptionsModalProps {
   options: OsdOptions;
   onChange: (next: OsdOptions) => void;
   firmware: FirmwareType;
+  onFirmwareChange: (fw: FirmwareType) => void;
   activeFont: LoadedFontAsset | null;
   hasCustomFont: boolean;
   onResetCustomFont: () => void;
   srtTimeline: SrtTimeline | null;
+}
+
+const FIRMWARE_LIST: FirmwareType[] = [
+  'betaflight',
+  'inav',
+  'ardupilot',
+  'kiss',
+  'quicksilver',
+];
+
+function SrtFieldIconSwatch({ field }: { field: string }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hasIcon = hasSrtFieldIcon(field);
+
+  useEffect(() => {
+    if (!hasIcon) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = 28;
+    const cssH = 22;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSrtFieldPreviewIcon(ctx, field, cssW, cssH);
+  }, [field, hasIcon]);
+
+  if (!hasIcon) {
+    return <span className="w-7 h-[22px] shrink-0" aria-hidden="true" />;
+  }
+
+  return (
+    <span className="w-7 h-[22px] shrink-0 rounded bg-[#0B0D10]/85 border border-white/10 inline-flex items-center justify-center">
+      <canvas ref={canvasRef} className="w-7 h-[22px] block" />
+    </span>
+  );
 }
 
 export function OsdOptionsModal({
@@ -27,6 +71,8 @@ export function OsdOptionsModal({
   onClose,
   options,
   onChange,
+  firmware,
+  onFirmwareChange,
   activeFont,
   hasCustomFont,
   onResetCustomFont,
@@ -92,31 +138,58 @@ export function OsdOptionsModal({
         role="dialog"
         aria-modal="false"
         aria-labelledby="osd-options-title"
-        className={`pointer-events-auto h-full w-full md:w-1/2 flex flex-col border-l border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#14181F]/95 backdrop-blur-md text-slate-900 dark:text-slate-100 shadow-2xl transform transition-transform duration-200 ease-out ${
+        className={`pointer-events-auto h-full w-full md:w-[30%] md:max-w-[30vw] min-w-0 flex flex-col border-l border-slate-300/60 dark:border-white/15 bg-white/30 dark:bg-[#14181F]/30 backdrop-blur-[2px] text-slate-900 dark:text-slate-100 shadow-2xl transform transition-transform duration-200 ease-out ${
           slideIn ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10 shrink-0">
-          <h2 id="osd-options-title" className="text-sm font-semibold">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200/70 dark:border-white/15 shrink-0">
+          <h2
+            id="osd-options-title"
+            className="text-sm font-semibold drop-shadow-[0_1px_2px_rgba(255,255,255,0.6)] dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+          >
             OSD Options
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close OSD options"
-            className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+            className="p-1 rounded-md text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white bg-white/50 dark:bg-black/30 hover:bg-white/80 dark:hover:bg-black/50 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-5 flex-1 overflow-y-auto">
+        <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+          {/* FC App Selection */}
+          <section className="space-y-1.5">
+            <label
+              htmlFor="options-fc-app-select"
+              className="block text-xs font-semibold text-slate-900 dark:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+            >
+              FC App
+            </label>
+            <select
+              id="options-fc-app-select"
+              value={firmware}
+              onChange={(e) => onFirmwareChange(e.target.value as FirmwareType)}
+              className="w-full px-3 py-2 text-xs rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 cursor-pointer"
+            >
+              {FIRMWARE_LIST.map((fw) => (
+                <option key={fw} value={fw}>
+                  {FIRMWARE_LABELS[fw]}
+                </option>
+              ))}
+            </select>
+          </section>
+
+          <div className="border-t border-slate-300/50 dark:border-white/10" />
+
           {/* Font Selection */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="builtin-font-select"
-                className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+                className="text-xs font-semibold text-slate-900 dark:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
               >
                 Font
               </label>
@@ -124,7 +197,7 @@ export function OsdOptionsModal({
                 <button
                   type="button"
                   onClick={onResetCustomFont}
-                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer truncate"
                 >
                   Clear custom PNG ({activeFont.name})
                 </button>
@@ -137,7 +210,7 @@ export function OsdOptionsModal({
                 value={options.fontPreset}
                 disabled={hasCustomFont}
                 onChange={(e) => update({ fontPreset: e.target.value as FontPresetId })}
-                className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] text-slate-900 dark:text-slate-100 disabled:opacity-50"
+                className="w-full min-w-0 px-3 py-2 text-xs rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 disabled:opacity-50"
               >
                 {BUILTIN_FONT_PRESETS.map((preset) => (
                   <option key={preset.id} value={preset.id}>
@@ -151,7 +224,7 @@ export function OsdOptionsModal({
                 value={options.fontResolution}
                 disabled={hasCustomFont}
                 onChange={(e) => update({ fontResolution: e.target.value as FontResolution })}
-                className="px-2.5 py-2 text-xs font-mono rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] text-slate-900 dark:text-slate-100 disabled:opacity-50 cursor-pointer"
+                className="px-2.5 py-2 text-xs font-mono rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 disabled:opacity-50 cursor-pointer"
               >
                 {FONT_RESOLUTIONS.map((res) => (
                   <option key={res.id} value={res.id}>
@@ -162,13 +235,13 @@ export function OsdOptionsModal({
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Font mode
               </span>
               <div
                 role="group"
                 aria-label="Font mode"
-                className={`inline-flex rounded-md border border-slate-200 dark:border-white/10 p-0.5 bg-slate-100 dark:bg-[#1A2029] ${
+                className={`inline-flex rounded-md border border-slate-300/80 dark:border-white/15 p-0.5 bg-white/70 dark:bg-[#1A2029]/80 ${
                   hasCustomFont ? 'opacity-50 pointer-events-none' : ''
                 }`}
               >
@@ -180,7 +253,7 @@ export function OsdOptionsModal({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
                     options.fontVariant === 'regular'
                       ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <Sun
@@ -198,7 +271,7 @@ export function OsdOptionsModal({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
                     options.fontVariant === 'night'
                       ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   <Moon
@@ -212,12 +285,12 @@ export function OsdOptionsModal({
             </div>
           </section>
 
-          <div className="border-t border-slate-100 dark:border-white/5" />
+          <div className="border-t border-slate-300/50 dark:border-white/10" />
 
           {/* Horizontal Offset */}
           <section className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-900 dark:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Horizontal offset
               </span>
               <div className="flex items-center gap-1.5">
@@ -229,20 +302,22 @@ export function OsdOptionsModal({
                   max={600}
                   step={1}
                   onChange={(e) => update({ offsetX: Number(e.target.value) || 0 })}
-                  className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029]"
+                  className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80"
                 />
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">px</span>
+                <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                  px
+                </span>
                 <button
                   type="button"
                   onClick={() => update({ offsetX: 0 })}
-                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
                 >
                   Center
                 </button>
                 <button
                   type="button"
                   onClick={() => update({ offsetX: 0 })}
-                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
                 >
                   Reset
                 </button>
@@ -262,8 +337,8 @@ export function OsdOptionsModal({
 
           {/* Vertical Offset */}
           <section className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-900 dark:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Vertical offset
               </span>
               <div className="flex items-center gap-1.5">
@@ -275,20 +350,22 @@ export function OsdOptionsModal({
                   max={600}
                   step={1}
                   onChange={(e) => update({ offsetY: Number(e.target.value) || 0 })}
-                  className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029]"
+                  className="w-16 px-2 py-1 text-xs font-mono tabular-nums text-right rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80"
                 />
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">px</span>
+                <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                  px
+                </span>
                 <button
                   type="button"
                   onClick={() => update({ offsetY: 0 })}
-                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
                 >
                   Center
                 </button>
                 <button
                   type="button"
                   onClick={() => update({ offsetY: 0 })}
-                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                  className="px-2 py-1 text-xs font-medium rounded-md border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
                 >
                   Reset
                 </button>
@@ -306,23 +383,25 @@ export function OsdOptionsModal({
             />
           </section>
 
-          <div className="border-t border-slate-100 dark:border-white/5" />
+          <div className="border-t border-slate-300/50 dark:border-white/10" />
 
-          {/* SRT Telemetry Controls */}
+          {/* SRT Telemetry Controls (1 option per row with matching renderer icons) */}
           <section className="space-y-3">
             <div>
-              <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <h3 className="text-xs font-semibold text-slate-900 dark:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 SRT Telemetry Overlay
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-slate-700 dark:text-slate-300 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Show or hide individual Walksnail SRT fields
               </p>
             </div>
 
-            <div className="flex items-center justify-between gap-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2">
-                <span className="text-slate-500 dark:text-slate-400">Position</span>
-                <div className="inline-flex rounded-md border border-slate-200 dark:border-white/10 p-0.5 bg-slate-100 dark:bg-[#1A2029]">
+                <span className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                  Position
+                </span>
+                <div className="inline-flex rounded-md border border-slate-300/80 dark:border-white/15 p-0.5 bg-white/70 dark:bg-[#1A2029]/80">
                   {(['bottom', 'top'] as const).map((pos) => (
                     <button
                       key={pos}
@@ -331,7 +410,7 @@ export function OsdOptionsModal({
                       className={`px-2.5 py-1 text-xs font-medium rounded capitalize cursor-pointer ${
                         options.srtPosition === pos
                           ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400'
+                          : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       {pos}
@@ -341,12 +420,14 @@ export function OsdOptionsModal({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-slate-500 dark:text-slate-400">Scale</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                  Scale
+                </span>
                 <select
                   aria-label="SRT text scale"
                   value={options.srtScale}
                   onChange={(e) => update({ srtScale: Number(e.target.value) })}
-                  className="px-2 py-1 text-xs font-mono rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029]"
+                  className="px-2 py-1 text-xs font-mono rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80"
                 >
                   <option value={0.8}>0.8×</option>
                   <option value={1}>1.0×</option>
@@ -356,21 +437,24 @@ export function OsdOptionsModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+            <div className="flex flex-col gap-1.5 pt-1">
               {allSrtFields.map((field) => {
                 const visible = !options.hiddenSrtFields.includes(field);
                 return (
                   <label
                     key={field}
-                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] text-xs font-mono cursor-pointer select-none"
+                    className="flex items-center gap-2.5 px-3 py-1.5 rounded-md border border-slate-300/70 dark:border-white/15 bg-white/75 dark:bg-[#1A2029]/75 text-xs font-mono cursor-pointer select-none hover:bg-white/90 dark:hover:bg-[#232A36]/85 transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={visible}
                       onChange={() => toggleSrtField(field)}
-                      className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+                      className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500 shrink-0"
                     />
-                    <span className="truncate">{field}</span>
+                    <SrtFieldIconSwatch field={field} />
+                    <span className="truncate font-medium text-slate-900 dark:text-slate-100">
+                      {field}
+                    </span>
                   </label>
                 );
               })}
@@ -378,7 +462,7 @@ export function OsdOptionsModal({
           </section>
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3 border-t border-slate-200 dark:border-white/10 shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200/70 dark:border-white/15 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -394,7 +478,7 @@ export function OsdOptionsModal({
                 srtScale: 1,
               })
             }
-            className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+            className="text-xs font-medium text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] cursor-pointer"
           >
             Reset all options
           </button>

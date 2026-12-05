@@ -151,7 +151,7 @@ export async function exportVideoWithOsd(params: ExportVideoJobParams): Promise<
   }
 
   const chosen: RenderEncoderOption =
-    params.renderOptions.encoder === 'webcodecs-h264' ? 'webcodecs-h264' : 'webcodecs-hevc';
+    params.renderOptions.encoder === 'webcodecs-hevc' ? 'webcodecs-hevc' : 'webcodecs-h264';
 
   if (chosen === 'webcodecs-hevc' && !caps.supportsHevc) {
     throw new Error(

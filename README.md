@@ -14,7 +14,7 @@ Repository: [https://github.com/poweredjj/FPV-OSD-Player](https://github.com/pow
 - **Multi-File Drag & Drop**: Drop `.mp4`, `.osd`, `.srt`, and `.png` font files together (picks the first alphabetically per type; switching to a different MP4 automatically clears stale OSD/SRT files).
 - **Firmware Profiles**: Switch between **Betaflight** (default), **INAV**, **ArduPilot**, **KISS**, and **Quicksilver** in the top bar.
 - **Built-in SNEAKY_FPV HD Fonts**: Ships with **Europa** as default alongside 10 additional SNEAKY_FPV variants (`Ascent`, `Blinder`, `Clash`, `Conthrax`, `DJI`, `Hemi`, `Neue`, `Nexus`, `Scribble`, `Sphere`) across `720p`, `1080p`, `1440p`, and `2160p` sheets (Regular & Night editions), plus custom `.png` font upload cached in IndexedDB and progressive mipmapped antialiasing.
-- **Local GPU Video Export & Batch Queue**: Hardware-accelerated **WebCodecs** (`H.265 / HEVC` default or `H.264 / AVC` MP4 with AAC audio passthrough via `mp4-muxer`), 1440p upscaling, interactive OSD cell masking, and a batch rendering queue with multi-file export.
+- **Local GPU Video Export & Batch Queue**: Hardware-accelerated **WebCodecs** (`H.264 / AVC` default or `H.265 / HEVC` MP4 with AAC audio passthrough via `mp4-muxer`), 1440p upscaling, interactive OSD cell masking, and a batch rendering queue with multi-file export.
 
 ---
 

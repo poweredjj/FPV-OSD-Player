@@ -13,6 +13,7 @@ const FIRMWARE_KEY = 'fpv-osd-firmware';
 const OPTIONS_KEY = 'fpv-osd-options';
 const TOGGLES_MIGRATION_KEY = 'fpv-osd-toggles-off-v3';
 const RENDER_KEY = 'fpv-osd-render';
+const ENCODER_H264_MIGRATION_KEY = 'fpv-osd-encoder-h264-v1';
 const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
 
@@ -54,7 +55,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
 };
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
-  encoder: 'webcodecs-hevc',
+  encoder: 'webcodecs-h264',
   bitrateMbps: 25,
   upscale1440p: false,
 };
@@ -200,15 +201,23 @@ export function saveOsdOptions(opts: OsdOptions): void {
 export function loadRenderOptions(): RenderOptions {
   try {
     const raw = localStorage.getItem(RENDER_KEY);
+    const migrated = localStorage.getItem(ENCODER_H264_MIGRATION_KEY) === '1';
+    if (!migrated) {
+      localStorage.setItem(ENCODER_H264_MIGRATION_KEY, '1');
+    }
     if (!raw) return DEFAULT_RENDER_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<RenderOptions>;
     const encoder =
-      parsed.encoder === 'webcodecs-h264' ? 'webcodecs-h264' : 'webcodecs-hevc';
-    return {
+      migrated && parsed.encoder === 'webcodecs-hevc' ? 'webcodecs-hevc' : 'webcodecs-h264';
+    const next: RenderOptions = {
       encoder,
       bitrateMbps: typeof parsed.bitrateMbps === 'number' ? parsed.bitrateMbps : 25,
       upscale1440p: Boolean(parsed.upscale1440p),
     };
+    if (!migrated) {
+      localStorage.setItem(RENDER_KEY, JSON.stringify(next));
+    }
+    return next;
   } catch {
     return DEFAULT_RENDER_OPTIONS;
   }

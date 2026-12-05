@@ -6,7 +6,6 @@ import {
   RotateCcw,
   Info,
   SlidersHorizontal,
-  Film,
   Trash2,
   HeartHandshake,
   Sun,
@@ -48,7 +47,6 @@ interface TopBarProps {
   onResetFont: () => void;
   onOpenInfo: () => void;
   onOpenOptions: () => void;
-  onOpenRender: () => void;
   onResetAll: () => void;
   onOpenCredits: () => void;
 }
@@ -104,7 +102,6 @@ export function TopBar({
   onResetFont,
   onOpenInfo,
   onOpenOptions,
-  onOpenRender,
   onResetAll,
   onOpenCredits,
 }: TopBarProps) {
@@ -245,16 +242,6 @@ export function TopBar({
           <button type="button" onClick={onOpenOptions} className={btnNeutral}>
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>OSD options</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenRender}
-            disabled={!hasVideo}
-            className={btnNeutral}
-          >
-            <Film className="w-3.5 h-3.5" />
-            <span>render video</span>
           </button>
 
           {/* Batch Queue Group */}

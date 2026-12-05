@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   Maximize2,
   Minimize2,
@@ -7,14 +14,20 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
-import { loadAudioPrefs, saveAudioPrefs } from '../storage/persistence';
+import {
+  loadAudioPrefs,
+  PLAYBACK_SPEED_OPTIONS,
+  saveAudioPrefs,
+} from '../storage/persistence';
 import type {
   FirmwareType,
   LoadedFontAsset,
+  OsdMask,
   OsdOptions,
   OsdTimeline,
   SrtTimeline,
@@ -29,10 +42,27 @@ interface PlayerViewportProps {
   activeFont: LoadedFontAsset | null;
   firmware: FirmwareType;
   osdOptions: OsdOptions;
+  onChangeOsdOptions: (next: OsdOptions | ((prev: OsdOptions) => OsdOptions)) => void;
+  addingMask: boolean;
+  onFinishAddingMask: () => void;
+  showMasks: boolean;
+  playbackSpeed: number;
+  onPlaybackSpeedChange: (speed: number) => void;
+  onVideoMetadata: (meta: { width: number; height: number; durationSec: number }) => void;
   hasActiveModal: boolean;
   resetVersion?: number;
   onOpenMp4: () => void;
   onFilesDropped: (files: FileList | File[]) => void;
+}
+
+type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+interface MaskDragState {
+  mode: 'create' | 'move' | HandleCorner;
+  maskId?: string;
+  startNormX: number;
+  startNormY: number;
+  origMask?: OsdMask;
 }
 
 function formatTimecode(sec: number): string {
@@ -55,6 +85,13 @@ export function PlayerViewport({
   activeFont,
   firmware,
   osdOptions,
+  onChangeOsdOptions,
+  addingMask,
+  onFinishAddingMask,
+  showMasks,
+  playbackSpeed,
+  onPlaybackSpeedChange,
+  onVideoMetadata,
   hasActiveModal,
   resetVersion = 0,
   onOpenMp4,
@@ -63,9 +100,19 @@ export function PlayerViewport({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const hideTimerRef = useRef<number | null>(null);
+  const scrubTrackRef = useRef<HTMLDivElement | null>(null);
+  const maskLayerRef = useRef<HTMLDivElement | null>(null);
 
-  const [isDragging, setIsDragging] = useState(false);
+  const hideTimerRef = useRef<number | null>(null);
+  const isScrubbingRef = useRef(false);
+  const wasPlayingBeforeScrubRef = useRef(false);
+
+  // Playback freeze/stall watchdog refs
+  const lastObservedMediaTimeRef = useRef(0);
+  const lastProgressWallRef = useRef(performance.now());
+  const stallRetryCountRef = useRef(0);
+
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragDepthRef = useRef(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -78,6 +125,9 @@ export function PlayerViewport({
   const [hoveringControls, setHoveringControls] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
 
+  const [draftMask, setDraftMask] = useState<OsdMask | null>(null);
+  const maskDragRef = useRef<MaskDragState | null>(null);
+
   useEffect(() => {
     if (resetVersion <= 0) return;
     setVolume(1);
@@ -85,8 +135,17 @@ export function PlayerViewport({
     if (videoRef.current) {
       videoRef.current.volume = 1;
       videoRef.current.muted = false;
+      videoRef.current.playbackRate = 1;
     }
   }, [resetVersion]);
+
+  // Apply playback speed whenever changed
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v) {
+      v.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoUrl]);
 
   const [canvasRect, setCanvasRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
 
@@ -146,8 +205,8 @@ export function PlayerViewport({
 
       const timeMs =
         (typeof mediaTimeSec === 'number' ? mediaTimeSec : video?.currentTime ?? 0) * 1000;
-      const osdFrame = findOsdFrameAtTime(osdTimeline, timeMs);
-      const srtCue = findSrtCueAtTime(srtTimeline, timeMs);
+      const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
+      const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
 
       renderOsdAndSrtOverlay({
         ctx,
@@ -175,7 +234,7 @@ export function PlayerViewport({
     return () => ro.disconnect();
   }, [drawCurrentOverlay, updateCanvasBounds]);
 
-  // Redraw immediately when OSD, SRT, font, firmware, or offset options change
+  // Redraw immediately when OSD, SRT, font, firmware, masks, or offset options change
   useEffect(() => {
     updateCanvasBounds();
     drawCurrentOverlay();
@@ -249,11 +308,14 @@ export function PlayerViewport({
     setPlaybackError(null);
     video.volume = volume;
     video.muted = muted;
+    video.playbackRate = playbackSpeed;
+    lastObservedMediaTimeRef.current = 0;
+    lastProgressWallRef.current = performance.now();
+    stallRetryCountRef.current = 0;
 
     const playAttempt = video.play();
     if (playAttempt && typeof playAttempt.catch === 'function') {
       playAttempt.catch(() => {
-        // Browser autoplay restriction with sound: try muted fallback so video starts cleanly
         video.muted = true;
         setMuted(true);
         video.play().catch(() => {});
@@ -261,49 +323,169 @@ export function PlayerViewport({
     }
   }, [videoUrl]);
 
-  // Auto-hide bottom playback controls during active playback
-  const resetHideTimer = useCallback(() => {
-    setControlsVisible(true);
+  // Active playback stall watchdog: detects Chromium decoder/compositor stalls (around 3-4s)
+  // where `paused === false` but `currentTime` stops advancing, and recovers automatically.
+  useEffect(() => {
+    if (!videoUrl || !isPlaying) return;
+
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || isScrubbingRef.current || video.paused || video.ended) return;
+
+      const cur = video.currentTime;
+      if (Math.abs(cur - lastObservedMediaTimeRef.current) > 0.004) {
+        lastObservedMediaTimeRef.current = cur;
+        lastProgressWallRef.current = performance.now();
+        stallRetryCountRef.current = 0;
+        return;
+      }
+
+      const stalledForMs = performance.now() - lastProgressWallRef.current;
+      if (stalledForMs > 650 && (video.duration <= 0 || cur < video.duration - 0.12)) {
+        stallRetryCountRef.current += 1;
+        const maxSafe = video.duration > 0 ? Math.max(0, video.duration - 0.05) : cur + 1;
+        const step = stallRetryCountRef.current >= 3 ? 0.07 : 0.03;
+        const nextT = Math.min(maxSafe, cur + step);
+
+        if (stallRetryCountRef.current >= 3) {
+          // Hard decoder flush equivalent to tab switch / seek unblock
+          video.pause();
+        }
+        video.currentTime = nextT;
+        video.playbackRate = playbackSpeed;
+        video.play().catch(() => {});
+        lastProgressWallRef.current = performance.now();
+      }
+    }, 300);
+
+    return () => window.clearInterval(timer);
+  }, [isPlaying, playbackSpeed, videoUrl]);
+
+  // Auto-hide controls (strictly 1s on fullscreen enter, 3s on fullscreen click/tap)
+  const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
-    if (isPlaying && !hoveringControls) {
+  }, []);
+
+  const scheduleFullscreenHide = useCallback(
+    (delayMs: number) => {
+      clearHideTimer();
+      hideTimerRef.current = window.setTimeout(() => {
+        setControlsVisible(false);
+        setHoveringControls(false);
+      }, delayMs);
+    },
+    [clearHideTimer]
+  );
+
+  const resetDesktopHideTimer = useCallback(() => {
+    if (isFullscreen) return; // Fullscreen must NOT wake on mouse movement
+    setControlsVisible(true);
+    clearHideTimer();
+    if (isPlaying && !hoveringControls && !isScrubbingRef.current) {
       hideTimerRef.current = window.setTimeout(() => {
         setControlsVisible(false);
       }, 2200);
     }
-  }, [hoveringControls, isPlaying]);
+  }, [clearHideTimer, hoveringControls, isFullscreen, isPlaying]);
 
   useEffect(() => {
-    resetHideTimer();
+    if (!isFullscreen) {
+      resetDesktopHideTimer();
+    }
     return () => {
-      if (hideTimerRef.current !== null) {
-        window.clearTimeout(hideTimerRef.current);
-      }
+      clearHideTimer();
     };
-  }, [resetHideTimer]);
+  }, [clearHideTimer, isFullscreen, resetDesktopHideTimer]);
 
-  // Fullscreen state listener
+  // Fullscreen state listener: hide bottom darkening & controls after 1000ms
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      clearHideTimer();
+      if (fs) {
+        setControlsVisible(true);
+        scheduleFullscreenHide(1000);
+      } else {
+        setControlsVisible(true);
+      }
       updateCanvasBounds();
       drawCurrentOverlay();
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, [drawCurrentOverlay, updateCanvasBounds]);
+  }, [clearHideTimer, drawCurrentOverlay, scheduleFullscreenHide, updateCanvasBounds]);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video || !videoUrl) return;
-    if (video.paused || video.ended) {
+
+    const isStalledWhilePlaying =
+      !video.paused &&
+      !video.ended &&
+      performance.now() - lastProgressWallRef.current > 450;
+
+    if (video.paused || video.ended || isStalledWhilePlaying) {
+      if (isStalledWhilePlaying) {
+        const maxSafe =
+          video.duration > 0 ? Math.max(0, video.duration - 0.05) : video.currentTime + 1;
+        video.pause();
+        video.currentTime = Math.min(maxSafe, video.currentTime + 0.04);
+      }
+      const startTime = video.currentTime;
+      lastObservedMediaTimeRef.current = startTime;
+      lastProgressWallRef.current = performance.now();
+      video.playbackRate = playbackSpeed;
       video.play().catch(() => {});
+
+      // Immediate post-play verification: if browser froze on same timestamp, seek-nudge to unblock
+      window.setTimeout(() => {
+        const curVideo = videoRef.current;
+        if (
+          curVideo &&
+          !curVideo.paused &&
+          !curVideo.ended &&
+          Math.abs(curVideo.currentTime - startTime) < 0.002 &&
+          (curVideo.duration <= 0 || startTime < curVideo.duration - 0.1)
+        ) {
+          curVideo.currentTime = startTime + 0.03;
+          curVideo.play().catch(() => {});
+        }
+      }, 280);
     } else {
       video.pause();
     }
-  }, [videoUrl]);
+  }, [playbackSpeed, videoUrl]);
+
+  const handleVideoSurfaceClick = useCallback(() => {
+    if (addingMask) return;
+
+    if (isFullscreen) {
+      if (!controlsVisible) {
+        // First click/tap wakes controls & bottom darkening for 3 seconds cleanly
+        setControlsVisible(true);
+        scheduleFullscreenHide(3000);
+        return;
+      }
+      // Controls already visible -> toggle play and keep visible for 3s
+      togglePlay();
+      scheduleFullscreenHide(3000);
+      return;
+    }
+
+    togglePlay();
+    resetDesktopHideTimer();
+  }, [
+    addingMask,
+    controlsVisible,
+    isFullscreen,
+    resetDesktopHideTimer,
+    scheduleFullscreenHide,
+    togglePlay,
+  ]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -341,13 +523,25 @@ export function PlayerViewport({
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         video.currentTime = Math.max(0, video.currentTime - 5);
+        setCurrentTime(video.currentTime);
         drawCurrentOverlay(video.currentTime);
-        resetHideTimer();
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
         video.currentTime = Math.min(video.duration || 0, video.currentTime + 5);
+        setCurrentTime(video.currentTime);
         drawCurrentOverlay(video.currentTime);
-        resetHideTimer();
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         toggleMute();
@@ -362,18 +556,245 @@ export function PlayerViewport({
   }, [
     drawCurrentOverlay,
     hasActiveModal,
-    resetHideTimer,
+    isFullscreen,
+    resetDesktopHideTimer,
+    scheduleFullscreenHide,
     toggleFullscreen,
     toggleMute,
     togglePlay,
     videoUrl,
   ]);
 
+  // Custom PointerEvents scrub bar handlers: click anywhere to jump + smooth paused live scrub + resume
+  const seekFromClientX = useCallback(
+    (clientX: number) => {
+      const track = scrubTrackRef.current;
+      const video = videoRef.current;
+      if (!track || !video) return;
+      const maxDur = video.duration || duration || 0;
+      if (maxDur <= 0) return;
+
+      const rect = track.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const nextTime = ratio * maxDur;
+      video.currentTime = nextTime;
+      lastObservedMediaTimeRef.current = nextTime;
+      lastProgressWallRef.current = performance.now();
+      setCurrentTime(nextTime);
+      drawCurrentOverlay(nextTime);
+    },
+    [drawCurrentOverlay, duration]
+  );
+
+  const handleScrubPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const video = videoRef.current;
+    if (!video) return;
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    isScrubbingRef.current = true;
+    wasPlayingBeforeScrubRef.current = !video.paused && !video.ended;
+    if (wasPlayingBeforeScrubRef.current) {
+      video.pause();
+    }
+    seekFromClientX(e.clientX);
+
+    if (isFullscreen) {
+      clearHideTimer();
+      setControlsVisible(true);
+    }
+  };
+
+  const handleScrubPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isScrubbingRef.current) return;
+    e.stopPropagation();
+    seekFromClientX(e.clientX);
+  };
+
+  const finishScrub = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isScrubbingRef.current) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    isScrubbingRef.current = false;
+    seekFromClientX(e.clientX);
+
+    const video = videoRef.current;
+    if (video && wasPlayingBeforeScrubRef.current) {
+      video.playbackRate = playbackSpeed;
+      video.play().catch(() => {});
+    }
+    wasPlayingBeforeScrubRef.current = false;
+
+    if (isFullscreen) {
+      scheduleFullscreenHide(3000);
+    } else {
+      resetDesktopHideTimer();
+    }
+  };
+
+  // Interactive OSD Mask drawing & corner resizing
+  const toNormCoords = (clientX: number, clientY: number): { nx: number; ny: number } => {
+    const layer = maskLayerRef.current;
+    if (!layer) return { nx: 0, ny: 0 };
+    const rect = layer.getBoundingClientRect();
+    return {
+      nx: Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width))),
+      ny: Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height))),
+    };
+  };
+
+  const handleMaskLayerPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!addingMask) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { nx, ny } = toNormCoords(e.clientX, e.clientY);
+    const created: OsdMask = {
+      id: `mask-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      x: nx,
+      y: ny,
+      width: 0,
+      height: 0,
+    };
+    maskDragRef.current = {
+      mode: 'create',
+      startNormX: nx,
+      startNormY: ny,
+    };
+    setDraftMask(created);
+  };
+
+  const startMaskBoxDrag = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    mask: OsdMask,
+    mode: 'move' | HandleCorner
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const layer = maskLayerRef.current;
+    if (!layer) return;
+    layer.setPointerCapture(e.pointerId);
+    const { nx, ny } = toNormCoords(e.clientX, e.clientY);
+    maskDragRef.current = {
+      mode,
+      maskId: mask.id,
+      startNormX: nx,
+      startNormY: ny,
+      origMask: { ...mask },
+    };
+  };
+
+  const handleMaskLayerPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = maskDragRef.current;
+    if (!drag) return;
+    e.stopPropagation();
+    const { nx, ny } = toNormCoords(e.clientX, e.clientY);
+
+    if (drag.mode === 'create') {
+      const x1 = Math.min(drag.startNormX, nx);
+      const y1 = Math.min(drag.startNormY, ny);
+      const x2 = Math.max(drag.startNormX, nx);
+      const y2 = Math.max(drag.startNormY, ny);
+      setDraftMask((prev) =>
+        prev
+          ? {
+              ...prev,
+              x: x1,
+              y: y1,
+              width: x2 - x1,
+              height: y2 - y1,
+            }
+          : null
+      );
+      return;
+    }
+
+    if (!drag.maskId || !drag.origMask) return;
+    const orig = drag.origMask;
+    const dx = nx - drag.startNormX;
+    const dy = ny - drag.startNormY;
+    const minSize = 0.015;
+
+    let nextX = orig.x;
+    let nextY = orig.y;
+    let nextW = orig.width;
+    let nextH = orig.height;
+
+    if (drag.mode === 'move') {
+      nextX = Math.max(0, Math.min(1 - orig.width, orig.x + dx));
+      nextY = Math.max(0, Math.min(1 - orig.height, orig.y + dy));
+    } else {
+      const origRight = orig.x + orig.width;
+      const origBottom = orig.y + orig.height;
+      if (drag.mode === 'nw') {
+        nextX = Math.max(0, Math.min(origRight - minSize, orig.x + dx));
+        nextY = Math.max(0, Math.min(origBottom - minSize, orig.y + dy));
+        nextW = origRight - nextX;
+        nextH = origBottom - nextY;
+      } else if (drag.mode === 'ne') {
+        const right = Math.min(1, Math.max(orig.x + minSize, origRight + dx));
+        nextY = Math.max(0, Math.min(origBottom - minSize, orig.y + dy));
+        nextW = right - orig.x;
+        nextH = origBottom - nextY;
+      } else if (drag.mode === 'sw') {
+        nextX = Math.max(0, Math.min(origRight - minSize, orig.x + dx));
+        const bottom = Math.min(1, Math.max(orig.y + minSize, origBottom + dy));
+        nextW = origRight - nextX;
+        nextH = bottom - orig.y;
+      } else if (drag.mode === 'se') {
+        const right = Math.min(1, Math.max(orig.x + minSize, origRight + dx));
+        const bottom = Math.min(1, Math.max(orig.y + minSize, origBottom + dy));
+        nextW = right - orig.x;
+        nextH = bottom - orig.y;
+      }
+    }
+
+    const maskId = drag.maskId;
+    onChangeOsdOptions((prev) => ({
+      ...prev,
+      masks: prev.masks.map((m) =>
+        m.id === maskId ? { ...m, x: nextX, y: nextY, width: nextW, height: nextH } : m
+      ),
+    }));
+  };
+
+  const handleMaskLayerPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = maskDragRef.current;
+    if (!drag) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (drag.mode === 'create' && draftMask) {
+      if (draftMask.width >= 0.01 && draftMask.height >= 0.01) {
+        onChangeOsdOptions((prev) => ({
+          ...prev,
+          masks: [...prev.masks, draftMask],
+        }));
+      }
+      setDraftMask(null);
+      onFinishAddingMask();
+    }
+
+    maskDragRef.current = null;
+  };
+
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current += 1;
-    setIsDragging(true);
+    setIsDraggingFiles(true);
   };
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -386,7 +807,7 @@ export function PlayerViewport({
     e.stopPropagation();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
-      setIsDragging(false);
+      setIsDraggingFiles(false);
     }
   };
 
@@ -394,13 +815,16 @@ export function PlayerViewport({
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current = 0;
-    setIsDragging(false);
+    setIsDraggingFiles(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       onFilesDropped(e.dataTransfer.files);
     }
   };
 
-  const showBottomBar = Boolean(videoUrl) && (controlsVisible || !isPlaying || hoveringControls);
+  const showBottomBar = Boolean(videoUrl) &&
+    (isFullscreen ? controlsVisible : controlsVisible || !isPlaying || hoveringControls);
+
+  const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
 
   return (
     <main
@@ -409,8 +833,10 @@ export function PlayerViewport({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      onMouseMove={resetHideTimer}
-      className="relative flex-1 w-full h-full overflow-hidden bg-slate-100 dark:bg-[#0B0D10] flex items-center justify-center select-none"
+      onMouseMove={resetDesktopHideTimer}
+      className={`relative flex-1 w-full h-full overflow-hidden bg-slate-100 dark:bg-[#0B0D10] flex items-center justify-center select-none ${
+        isFullscreen && !showBottomBar && !addingMask ? 'cursor-none' : ''
+      }`}
     >
       {/* Zero-State Dropzone */}
       {!videoUrl && (
@@ -464,36 +890,71 @@ export function PlayerViewport({
             ref={videoRef}
             src={videoUrl}
             playsInline
-            onClick={togglePlay}
+            onClick={handleVideoSurfaceClick}
             onLoadedMetadata={(e) => {
               const v = e.currentTarget;
-              setDuration(v.duration || 0);
+              const dur = Number.isFinite(v.duration) ? v.duration : 0;
+              setDuration(dur);
+              v.playbackRate = playbackSpeed;
+              onVideoMetadata({
+                width: v.videoWidth || 0,
+                height: v.videoHeight || 0,
+                durationSec: dur,
+              });
               updateCanvasBounds();
               drawCurrentOverlay(0);
             }}
             onTimeUpdate={(e) => {
               const v = e.currentTarget;
-              setCurrentTime(v.currentTime);
+              if (!isScrubbingRef.current) {
+                setCurrentTime(v.currentTime);
+              }
+              if (Math.abs(v.currentTime - lastObservedMediaTimeRef.current) > 0.002) {
+                lastObservedMediaTimeRef.current = v.currentTime;
+                lastProgressWallRef.current = performance.now();
+                stallRetryCountRef.current = 0;
+              }
               if (v.paused) drawCurrentOverlay(v.currentTime);
             }}
             onSeeked={(e) => {
+              lastObservedMediaTimeRef.current = e.currentTarget.currentTime;
+              lastProgressWallRef.current = performance.now();
               drawCurrentOverlay(e.currentTarget.currentTime);
             }}
-            onPlay={() => setIsPlaying(true)}
+            onWaiting={() => {
+              lastProgressWallRef.current = performance.now();
+            }}
+            onStalled={() => {
+              lastProgressWallRef.current = performance.now();
+            }}
+            onPlay={(e) => {
+              e.currentTarget.playbackRate = playbackSpeed;
+              lastProgressWallRef.current = performance.now();
+              setIsPlaying(true);
+            }}
             onPause={() => {
               setIsPlaying(false);
-              setControlsVisible(true);
+              if (!isFullscreen) {
+                setControlsVisible(true);
+              }
             }}
             onEnded={() => {
               setIsPlaying(false);
-              setControlsVisible(true);
+              if (isFullscreen) {
+                setControlsVisible(true);
+                scheduleFullscreenHide(3000);
+              } else {
+                setControlsVisible(true);
+              }
             }}
             onError={() => {
               setPlaybackError(
                 'Browser video element could not decode this MP4 codec natively (e.g. HEVC in an unsupported browser).'
               );
             }}
-            className="w-full h-full object-contain bg-black cursor-pointer"
+            className={`w-full h-full object-contain bg-black ${
+              isFullscreen && !showBottomBar ? 'cursor-none' : 'cursor-pointer'
+            }`}
           />
 
           <canvas
@@ -507,40 +968,152 @@ export function PlayerViewport({
             className="absolute pointer-events-none"
           />
 
+          {/* Interactive OSD Mask Overlay (for drawing & corner resizing) */}
+          {(addingMask || (showMasks && osdOptions.masks.length > 0)) && canvasRect.width > 0 && (
+            <div
+              ref={maskLayerRef}
+              onPointerDown={handleMaskLayerPointerDown}
+              onPointerMove={handleMaskLayerPointerMove}
+              onPointerUp={handleMaskLayerPointerUp}
+              onPointerCancel={handleMaskLayerPointerUp}
+              style={{
+                left: `${canvasRect.left}px`,
+                top: `${canvasRect.top}px`,
+                width: `${canvasRect.width}px`,
+                height: `${canvasRect.height}px`,
+              }}
+              className={`absolute z-10 ${
+                addingMask ? 'cursor-crosshair pointer-events-auto' : 'pointer-events-none'
+              }`}
+            >
+              {addingMask && (
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-md bg-black/80 border border-amber-400/60 text-xs font-medium text-amber-200 pointer-events-none shadow-lg">
+                  Drag a rectangle on the video to hide overlapping OSD cells
+                </div>
+              )}
+
+              {showMasks &&
+                osdOptions.masks.map((mask) => (
+                  <div
+                    key={mask.id}
+                    onPointerDown={(e) => {
+                      if (!addingMask) startMaskBoxDrag(e, mask, 'move');
+                    }}
+                    style={{
+                      left: `${mask.x * 100}%`,
+                      top: `${mask.y * 100}%`,
+                      width: `${mask.width * 100}%`,
+                      height: `${mask.height * 100}%`,
+                    }}
+                    className={`group absolute border-2 border-amber-400 bg-amber-500/20 ${
+                      addingMask ? 'pointer-events-none' : 'pointer-events-auto cursor-move'
+                    }`}
+                  >
+                    {!addingMask && (
+                      <>
+                        {/* Corner Resize Handles */}
+                        <div
+                          onPointerDown={(e) => startMaskBoxDrag(e, mask, 'nw')}
+                          className="absolute -left-1.5 -top-1.5 w-3 h-3 rounded-xs bg-white border-2 border-amber-500 cursor-nwse-resize"
+                        />
+                        <div
+                          onPointerDown={(e) => startMaskBoxDrag(e, mask, 'ne')}
+                          className="absolute -right-1.5 -top-1.5 w-3 h-3 rounded-xs bg-white border-2 border-amber-500 cursor-nesw-resize"
+                        />
+                        <div
+                          onPointerDown={(e) => startMaskBoxDrag(e, mask, 'sw')}
+                          className="absolute -left-1.5 -bottom-1.5 w-3 h-3 rounded-xs bg-white border-2 border-amber-500 cursor-nesw-resize"
+                        />
+                        <div
+                          onPointerDown={(e) => startMaskBoxDrag(e, mask, 'se')}
+                          className="absolute -right-1.5 -bottom-1.5 w-3 h-3 rounded-xs bg-white border-2 border-amber-500 cursor-nwse-resize"
+                        />
+
+                        {/* Individual Mask Delete */}
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onChangeOsdOptions((prev) => ({
+                              ...prev,
+                              masks: prev.masks.filter((m) => m.id !== mask.id),
+                            }));
+                          }}
+                          aria-label="Delete mask"
+                          title="Delete this mask"
+                          className="absolute right-1 top-1 p-0.5 rounded bg-black/75 text-white hover:bg-red-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+
+              {draftMask && draftMask.width > 0 && draftMask.height > 0 && (
+                <div
+                  style={{
+                    left: `${draftMask.x * 100}%`,
+                    top: `${draftMask.y * 100}%`,
+                    width: `${draftMask.width * 100}%`,
+                    height: `${draftMask.height * 100}%`,
+                  }}
+                  className="absolute border-2 border-dashed border-amber-300 bg-amber-400/20 pointer-events-none"
+                />
+              )}
+            </div>
+          )}
+
           {playbackError && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 max-w-lg px-4 py-2.5 rounded-md bg-red-950/90 border border-red-500/40 text-xs text-red-100 shadow-lg">
               {playbackError}
             </div>
           )}
 
-          {/* Auto-Hiding Bottom Transport Controls */}
+          {/* Auto-Hiding Bottom Dark Gradient & Transport Controls */}
           <div
-            onMouseEnter={() => setHoveringControls(true)}
-            onMouseLeave={() => setHoveringControls(false)}
+            onMouseEnter={() => {
+              if (!isFullscreen) setHoveringControls(true);
+            }}
+            onMouseLeave={() => {
+              if (!isFullscreen) setHoveringControls(false);
+            }}
+            onPointerDown={() => {
+              if (isFullscreen) {
+                setControlsVisible(true);
+                scheduleFullscreenHide(3000);
+              }
+            }}
             className={`absolute inset-x-0 bottom-0 z-20 transition-opacity duration-200 ${
               showBottomBar ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
             <div className="bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-10 pb-3 px-4">
-              {/* Scrub Bar */}
-              <div className="mb-2.5 flex items-center gap-3">
-                <input
-                  type="range"
-                  aria-label="Seek video timeline"
-                  min={0}
-                  max={duration > 0 ? duration : 100}
-                  step={0.01}
-                  value={Math.min(currentTime, duration || 100)}
-                  onChange={(e) => {
-                    const nextTime = Number(e.target.value);
-                    const v = videoRef.current;
-                    if (v) {
-                      v.currentTime = nextTime;
-                      setCurrentTime(nextTime);
-                      drawCurrentOverlay(nextTime);
-                    }
-                  }}
-                  className="w-full fpv-range bg-white/25 rounded-full h-1"
+              {/* Click-anywhere + Live-paused-scrub Visible Track Bar */}
+              <div
+                ref={scrubTrackRef}
+                role="slider"
+                aria-label="Seek video timeline"
+                aria-valuemin={0}
+                aria-valuemax={duration > 0 ? duration : 100}
+                aria-valuenow={Math.min(currentTime, duration || 100)}
+                tabIndex={0}
+                onPointerDown={handleScrubPointerDown}
+                onPointerMove={handleScrubPointerMove}
+                onPointerUp={finishScrub}
+                onPointerCancel={finishScrub}
+                className="relative h-5 flex items-center cursor-pointer touch-none group mb-1.5"
+              >
+                <div className="w-full h-1.5 rounded-full bg-white/30 overflow-hidden shadow-inner">
+                  <div
+                    className="h-full bg-amber-500 rounded-full"
+                    style={{ width: `${progressRatio * 100}%` }}
+                  />
+                </div>
+                <div
+                  style={{ left: `${progressRatio * 100}%` }}
+                  className="absolute -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-amber-500 border-2 border-white shadow-md transition-transform group-hover:scale-115 pointer-events-none"
                 />
               </div>
 
@@ -563,6 +1136,27 @@ export function PlayerViewport({
                 </div>
 
                 <div className="flex items-center gap-3">
+                  {/* Playback Speed Selector */}
+                  <select
+                    aria-label="Playback speed"
+                    value={playbackSpeed}
+                    onChange={(e) => {
+                      const spd = Number(e.target.value);
+                      onPlaybackSpeedChange(spd);
+                      if (isFullscreen) {
+                        setControlsVisible(true);
+                        scheduleFullscreenHide(3000);
+                      }
+                    }}
+                    className="px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-white/20 bg-black/50 text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer"
+                  >
+                    {PLAYBACK_SPEED_OPTIONS.map((spd) => (
+                      <option key={spd} value={spd} className="bg-[#14181F] text-white">
+                        {spd}x
+                      </option>
+                    ))}
+                  </select>
+
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -603,7 +1197,7 @@ export function PlayerViewport({
                             videoRef.current.muted = val === 0;
                           }
                         }}
-                        className="w-20 fpv-range bg-white/25 rounded-full h-1"
+                        className="w-20 fpv-range rounded-full h-1"
                       />
                     )}
                   </div>
@@ -628,7 +1222,7 @@ export function PlayerViewport({
       )}
 
       {/* Drag Overlay */}
-      {isDragging && (
+      {isDraggingFiles && (
         <div className="absolute inset-0 z-30 bg-amber-500/10 border-2 border-dashed border-amber-500 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
           <div className="px-5 py-3 rounded-lg bg-white/95 dark:bg-[#14181F]/95 border border-amber-500/40 shadow-xl text-xs font-semibold text-slate-900 dark:text-slate-100">
             Drop MP4, OSD, SRT, or PNG font files

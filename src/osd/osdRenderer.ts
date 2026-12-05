@@ -1,8 +1,9 @@
-import { extractSrtSignalAndText } from '../parsers/srtParser';
+import { buildSrtRenderTokens, type SrtRenderToken } from '../parsers/srtParser';
 import type {
   FirmwareType,
   LoadedFontAsset,
   OsdFrame,
+  OsdMask,
   OsdOptions,
   SrtCue,
 } from '../types/osd';
@@ -38,10 +39,6 @@ function createScratchSurface(w: number, h: number): GlyphSurface {
   return c;
 }
 
-/**
- * Generates an antialiased, neighbor-isolated glyph canvas using progressive 2x step-down
- * mipmapping whenever downscaling HD (1080p / 1440p / 2160p) font sheets onto smaller viewports.
- */
 function getSmoothCachedGlyph(
   font: LoadedFontAsset,
   sx: number,
@@ -58,7 +55,6 @@ function getSmoothCachedGlyph(
   const existing = activeMipCache.glyphs.get(slotKey);
   if (existing) return existing;
 
-  // Step 1: Isolate single glyph onto its own surface so bilinear filtering never bleeds adjacent atlas rows
   let curW = font.glyphWidth;
   let curH = font.glyphHeight;
   let current = createScratchSurface(curW, curH);
@@ -81,7 +77,6 @@ function getSmoothCachedGlyph(
     );
   }
 
-  // Step 2: Progressive 2x halving pass (multisampled downsampling) when shrinking > 1.7x
   while (curW * 0.55 > targetW && curH * 0.55 > targetH && curW > 4 && curH > 4) {
     const nextW = Math.max(targetW, Math.round(curW / 2));
     const nextH = Math.max(targetH, Math.round(curH / 2));
@@ -100,7 +95,6 @@ function getSmoothCachedGlyph(
     curH = nextH;
   }
 
-  // Step 3: Final high-quality resample onto exact target cell size
   if (curW !== targetW || curH !== targetH) {
     const finalSurface = createScratchSurface(targetW, targetH);
     const cf = finalSurface.getContext('2d') as
@@ -122,9 +116,48 @@ function getSmoothCachedGlyph(
   return current;
 }
 
+interface PixelRect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function buildMaskPixelRects(
+  masks: OsdMask[] | undefined,
+  canvasWidth: number,
+  canvasHeight: number
+): PixelRect[] {
+  if (!masks || masks.length === 0) return [];
+  return masks.map((m) => ({
+    x1: m.x * canvasWidth,
+    y1: m.y * canvasHeight,
+    x2: (m.x + m.width) * canvasWidth,
+    y2: (m.y + m.height) * canvasHeight,
+  }));
+}
+
+function cellTouchesMask(
+  dx: number,
+  dy: number,
+  cellW: number,
+  cellH: number,
+  maskRects: PixelRect[]
+): boolean {
+  const cx2 = dx + cellW;
+  const cy2 = dy + cellH;
+  for (let i = 0; i < maskRects.length; i++) {
+    const m = maskRects[i];
+    if (dx < m.x2 && cx2 > m.x1 && dy < m.y2 && cy2 > m.y1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Renders an OSD glyph frame and SRT telemetry bar onto a 2D or OffscreenCanvas context.
- * Shared identically between real-time playback and GPU-accelerated video export.
+ * Respects `osdEnabled`, `srtEnabled`, and `masks` across both playback and export.
  */
 export function renderOsdAndSrtOverlay({
   ctx,
@@ -138,8 +171,8 @@ export function renderOsdAndSrtOverlay({
 }: RenderOverlayParams): void {
   if (canvasWidth <= 0 || canvasHeight <= 0) return;
 
-  // 1. Render OSD Character Grid
-  if (osdFrame && font) {
+  // 1. Render OSD Character Grid (when OSD toggle is ON and frame+font exist)
+  if (options.osdEnabled && osdFrame && font) {
     const cols = osdFrame.cols;
     const rows = osdFrame.rows;
     const sheetCols = Math.max(1, Math.floor(font.imageWidth / (font.glyphWidth * font.pages)));
@@ -163,6 +196,8 @@ export function renderOsdAndSrtOverlay({
     const targetCellW = Math.max(1, Math.round(cellW));
     const targetCellH = Math.max(1, Math.round(cellH));
 
+    const maskRects = buildMaskPixelRects(options.masks, canvasWidth, canvasHeight);
+
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -174,6 +209,11 @@ export function renderOsdAndSrtOverlay({
       for (let c = 0; c < cols; c++) {
         const rawCode = cells[rowOffset + c];
         if (rawCode === 0 || (rawCode & 0xff) === 32) continue;
+
+        const dx = originX + c * cellW;
+        if (maskRects.length > 0 && cellTouchesMask(dx, dy, cellW, cellH, maskRects)) {
+          continue;
+        }
 
         const { glyphIndex, colorPage } = mapGlyphForFirmware(rawCode, firmware, font);
 
@@ -193,7 +233,6 @@ export function renderOsdAndSrtOverlay({
           continue;
         }
 
-        const dx = originX + c * cellW;
         const smoothGlyph = getSmoothCachedGlyph(font, sx, sy, targetCellW, targetCellH);
         ctx.drawImage(smoothGlyph, dx, dy, cellW, cellH);
       }
@@ -201,115 +240,477 @@ export function renderOsdAndSrtOverlay({
     ctx.restore();
   }
 
-  // 2. Render SRT Telemetry Bar (if enabled and active cue exists)
+  // 2. Render SRT Telemetry Bar (if SRT toggle is ON and active cue exists)
   if (options.srtEnabled && srtCue) {
-    const { signalLevel, text } = extractSrtSignalAndText(srtCue, options.hiddenSrtFields);
-    if (signalLevel === null && !text) return;
+    const tokens = buildSrtRenderTokens(srtCue, options.hiddenSrtFields);
+    if (tokens.length === 0) return;
 
     const basePx = Math.round((canvasHeight / 1080) * 20 * (options.srtScale || 1));
-    const fontSize = Math.max(12, Math.min(48, basePx));
+    let fontSize = Math.max(11, Math.min(48, basePx));
+
     ctx.save();
-    ctx.font = `600 ${fontSize}px "JetBrains Mono", ui-monospace, monospace`;
+    const setFontForSize = (fs: number) => {
+      ctx.font = `600 ${fs}px "JetBrains Mono", ui-monospace, monospace`;
+    };
+    setFontForSize(fontSize);
+
+    // Compute natural width; if wider than canvas margin, scale down proportionally so nothing overflows
+    const maxBoxW = Math.max(120, canvasWidth - 28);
+    let layout = measureSrtTokensLayout(ctx, tokens, fontSize);
+    if (layout.boxW > maxBoxW && layout.boxW > 0) {
+      const shrink = Math.max(0.55, maxBoxW / layout.boxW);
+      fontSize = Math.max(10, Math.floor(fontSize * shrink));
+      setFontForSize(fontSize);
+      layout = measureSrtTokensLayout(ctx, tokens, fontSize);
+    }
+
     ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
 
-    const padX = Math.round(fontSize * 0.75);
-    const padY = Math.round(fontSize * 0.45);
-    const boxH = fontSize + padY * 2;
-    const maxContentW = Math.max(64, canvasWidth - 32 - padX * 2);
-
+    const boxW = Math.min(maxBoxW, layout.boxW);
+    const boxH = layout.boxH;
+    const centerX = canvasWidth / 2;
     const topMarginY = Math.round(canvasHeight * 0.045);
     const bottomEdgeGap = Math.max(6, Math.round(canvasHeight * 0.008));
-    const y =
+    const cy =
       options.srtPosition === 'top'
         ? topMarginY
         : canvasHeight - bottomEdgeGap - boxH / 2;
-    const centerX = canvasWidth / 2;
 
-    const strokeW = Math.max(2, Math.round(fontSize * 0.15));
-    ctx.lineJoin = 'round';
+    // Background pill container
+    ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
+    roundRect(ctx, centerX - boxW / 2, cy - boxH / 2, boxW, boxH, 6);
+    ctx.fill();
 
-    if (signalLevel !== null) {
-      const barCount = 4;
-      const barW = Math.max(3, Math.round(fontSize * 0.22));
-      const barGap = Math.max(2, Math.round(fontSize * 0.12));
-      const meterW = barCount * barW + (barCount - 1) * barGap;
-      const maxBarH = Math.round(fontSize * 0.9);
-      const minBarH = Math.max(4, Math.round(maxBarH * 0.28));
+    let cursorX = centerX - layout.contentW / 2;
+    const strokeW = Math.max(1.8, fontSize * 0.14);
 
-      const signalLabel = 'Signal';
-      const signalLabelW = ctx.measureText(signalLabel).width;
-      const labelToBarsGap = Math.round(fontSize * 0.65);
-      const signalGroupW = signalLabelW + labelToBarsGap + meterW;
-      const groupToTextGap = text ? Math.round(fontSize * 0.75) : 0;
-      const rawTextW = text ? ctx.measureText(text).width : 0;
-      const availableTextW = Math.max(0, maxContentW - signalGroupW - groupToTextGap);
-      const renderedTextW = text ? Math.min(rawTextW, availableTextW) : 0;
-      const totalContentW = signalGroupW + (text ? groupToTextGap + renderedTextW : 0);
-
-      const boxW = Math.min(canvasWidth - 32, totalContentW + padX * 2);
-
-      ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
-      roundRect(ctx, centerX - boxW / 2, y - boxH / 2, boxW, boxH, 6);
-      ctx.fill();
-
-      const startX = centerX - totalContentW / 2;
-      ctx.textAlign = 'left';
-
-      // "Signal" label
-      ctx.lineWidth = strokeW;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
-      ctx.strokeText(signalLabel, startX, y);
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillText(signalLabel, startX, y);
-
-      // 4 ascending vertical signal bars (shortest left -> tallest right)
-      const barsStartX = startX + signalLabelW + labelToBarsGap;
-      const barBottomY = y + maxBarH * 0.44;
-      const activeColor =
-        signalLevel >= 3 ? '#4ADE80' : signalLevel === 2 ? '#FBBF24' : '#EF4444';
-
-      for (let i = 0; i < barCount; i++) {
-        const barH = Math.round(minBarH + ((maxBarH - minBarH) * i) / (barCount - 1));
-        const bx = Math.round(barsStartX + i * (barW + barGap));
-        const by = Math.round(barBottomY - barH);
-        const isLit = i < signalLevel;
-
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-        roundRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 1.5);
-        ctx.fill();
-
-        ctx.fillStyle = isLit ? activeColor : 'rgba(255, 255, 255, 0.22)';
-        roundRect(ctx, bx, by, barW, barH, 1);
-        ctx.fill();
-      }
-
-      if (text && availableTextW > 12) {
-        const textX = startX + signalGroupW + groupToTextGap;
-        ctx.lineWidth = strokeW;
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
-        ctx.strokeText(text, textX, y, availableTextW);
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillText(text, textX, y, availableTextW);
-      }
-    } else {
-      ctx.textAlign = 'center';
-      const metrics = ctx.measureText(text);
-      const boxW = Math.min(canvasWidth - 32, metrics.width + padX * 2);
-
-      ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
-      roundRect(ctx, centerX - boxW / 2, y - boxH / 2, boxW, boxH, 6);
-      ctx.fill();
-
-      ctx.lineWidth = strokeW;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
-      ctx.strokeText(text, centerX, y, maxContentW);
-
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillText(text, centerX, y, maxContentW);
+    for (let i = 0; i < layout.items.length; i++) {
+      const item = layout.items[i];
+      drawSrtToken(ctx, item, cursorX, cy, fontSize, strokeW);
+      cursorX += item.width + (i + 1 < layout.items.length ? layout.tokenGap : 0);
     }
 
     ctx.restore();
   }
+}
+
+interface MeasuredToken {
+  token: SrtRenderToken;
+  width: number;
+  iconW: number;
+  iconGap: number;
+  text: string;
+}
+
+function measureSrtTokensLayout(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  tokens: SrtRenderToken[],
+  fontSize: number
+): {
+  items: MeasuredToken[];
+  contentW: number;
+  tokenGap: number;
+  boxW: number;
+  boxH: number;
+} {
+  const tokenGap = Math.round(fontSize * 0.78);
+  const iconGap = Math.round(fontSize * 0.28);
+  const items: MeasuredToken[] = [];
+
+  for (const token of tokens) {
+    switch (token.kind) {
+      case 'signal': {
+        const barW = Math.max(3, Math.round(fontSize * 0.22));
+        const barGap = Math.max(2, Math.round(fontSize * 0.12));
+        const meterW = 4 * barW + 3 * barGap;
+        items.push({ token, width: meterW, iconW: meterW, iconGap: 0, text: '' });
+        break;
+      }
+      case 'flighttime': {
+        const iconW = Math.round(fontSize * 0.96);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
+      case 'distance': {
+        const iconW = Math.round(fontSize * 0.88);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
+      case 'gbat':
+      case 'sbat': {
+        const iconW = Math.round(fontSize * 1.12);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
+      case 'field': {
+        const text = `${token.key}:${token.value}`;
+        const textW = ctx.measureText(text).width;
+        items.push({ token, width: textW, iconW: 0, iconGap: 0, text });
+        break;
+      }
+      case 'raw': {
+        const textW = ctx.measureText(token.text).width;
+        items.push({ token, width: textW, iconW: 0, iconGap: 0, text: token.text });
+        break;
+      }
+    }
+  }
+
+  let contentW = 0;
+  for (let i = 0; i < items.length; i++) {
+    contentW += items[i].width;
+    if (i + 1 < items.length) contentW += tokenGap;
+  }
+
+  const hasStackedBat = tokens.some((t) => t.kind === 'gbat' || t.kind === 'sbat');
+  const padX = Math.round(fontSize * 0.72);
+  const padY = Math.round(fontSize * (hasStackedBat ? 0.5 : 0.42));
+  const boxH = Math.round(fontSize * (hasStackedBat ? 1.28 : 1.0) + padY * 2);
+
+  return {
+    items,
+    contentW,
+    tokenGap,
+    boxW: contentW + padX * 2,
+    boxH,
+  };
+}
+
+function drawOutlinedText(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  strokeW: number,
+  color = '#F8FAFC'
+): void {
+  ctx.lineWidth = strokeW;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function drawSrtToken(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  item: MeasuredToken,
+  x: number,
+  cy: number,
+  fontSize: number,
+  strokeW: number
+): void {
+  const { token, iconW, iconGap, text } = item;
+
+  if (token.kind === 'signal') {
+    const barCount = 4;
+    const barW = Math.max(3, Math.round(fontSize * 0.22));
+    const barGap = Math.max(2, Math.round(fontSize * 0.12));
+    const maxBarH = Math.round(fontSize * 0.95);
+    const minBarH = Math.max(4, Math.round(maxBarH * 0.28));
+    const barBottomY = cy + maxBarH * 0.44;
+    const activeColor =
+      token.level >= 3 ? '#4ADE80' : token.level === 2 ? '#FBBF24' : '#EF4444';
+
+    for (let i = 0; i < barCount; i++) {
+      const barH = Math.round(minBarH + ((maxBarH - minBarH) * i) / (barCount - 1));
+      const bx = Math.round(x + i * (barW + barGap));
+      const by = Math.round(barBottomY - barH);
+      const isLit = i < token.level;
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      roundRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 1.5);
+      ctx.fill();
+
+      ctx.fillStyle = isLit ? activeColor : 'rgba(255, 255, 255, 0.22)';
+      roundRect(ctx, bx, by, barW, barH, 1);
+      ctx.fill();
+    }
+    return;
+  }
+
+  if (token.kind === 'flighttime') {
+    drawStopwatchIcon(ctx, x, cy, iconW);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'distance') {
+    drawHomePinIcon(ctx, x, cy, iconW);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'gbat') {
+    drawStackedGogglesBatteryIcon(ctx, x, cy, iconW, fontSize);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'sbat') {
+    drawStackedDroneBatteryIcon(ctx, x, cy, iconW, fontSize);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  drawOutlinedText(ctx, text, x, cy, strokeW);
+}
+
+/** Stopwatch icon for FlightTime */
+function drawStopwatchIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  size: number
+): void {
+  const cx = x + size / 2;
+  const r = size * 0.36;
+  const clockY = cy + size * 0.08;
+  const lw = Math.max(1.4, size * 0.1);
+
+  ctx.save();
+  // Dark halo then crisp white stroke
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.fillStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineWidth = pass === 'halo' ? lw * 1.9 : lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Top crown button + neck
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.13, clockY - r - size * 0.16);
+    ctx.lineTo(cx + size * 0.13, clockY - r - size * 0.16);
+    ctx.moveTo(cx, clockY - r - size * 0.15);
+    ctx.lineTo(cx, clockY - r);
+    // Side pusher
+    ctx.moveTo(cx + r * 0.72, clockY - r * 0.72);
+    ctx.lineTo(cx + r * 1.02, clockY - r * 1.02);
+    ctx.stroke();
+
+    // Main circular face
+    ctx.beginPath();
+    ctx.arc(cx, clockY, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Hands
+    ctx.beginPath();
+    ctx.moveTo(cx, clockY);
+    ctx.lineTo(cx, clockY - r * 0.56);
+    ctx.moveTo(cx, clockY);
+    ctx.lineTo(cx + r * 0.45, clockY + r * 0.14);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Map pin with embedded "H" (Home) for Distance */
+function drawHomePinIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  size: number
+): void {
+  const cx = x + size / 2;
+  const topY = cy - size * 0.56;
+  const botY = cy + size * 0.56;
+  const r = size * 0.42;
+  const circleCy = topY + r;
+
+  ctx.save();
+  const buildPinPath = () => {
+    ctx.beginPath();
+    ctx.arc(cx, circleCy, r, Math.PI * 0.84, Math.PI * 0.16, false);
+    ctx.quadraticCurveTo(cx + r * 0.55, botY - size * 0.25, cx, botY);
+    ctx.quadraticCurveTo(cx - r * 0.55, botY - size * 0.25, cx - r * Math.cos(Math.PI * 0.16), circleCy + r * Math.sin(Math.PI * 0.16));
+    ctx.closePath();
+  };
+
+  ctx.lineWidth = Math.max(2, size * 0.18);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+  buildPinPath();
+  ctx.stroke();
+
+  ctx.fillStyle = '#F8FAFC';
+  buildPinPath();
+  ctx.fill();
+
+  // Crisp "H" inside the pin head
+  ctx.fillStyle = '#0B0D10';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${Math.max(7, Math.round(size * 0.52))}px "Plus Jakarta Sans", ui-sans-serif, sans-serif`;
+  ctx.fillText('H', cx, circleCy + 0.5);
+  ctx.restore();
+}
+
+/** Shared battery icon drawn inside lower slot of stacked GBat/SBat badge */
+function drawMiniBatteryIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number
+): void {
+  const bx = cx - w / 2;
+  const by = cy - h / 2;
+  const termW = Math.max(2, w * 0.14);
+  const termH = Math.max(3, h * 0.48);
+
+  // Outer shadow halo
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+  roundRect(ctx, bx - 1.5, by - 1.5, w + 3, h + 3, 2.5);
+  ctx.fill();
+  ctx.fillRect(bx + w, cy - termH / 2 - 1, termW + 1.5, termH + 2);
+
+  // White battery shell + positive terminal
+  ctx.fillStyle = '#F8FAFC';
+  roundRect(ctx, bx, by, w, h, 1.5);
+  ctx.fill();
+  ctx.fillRect(bx + w, cy - termH / 2, termW, termH);
+
+  // Inner dark cell cutouts (two clean bars showing battery silhouette)
+  const pad = Math.max(1.2, h * 0.2);
+  ctx.fillStyle = '#0B0D10';
+  const innerW = w - pad * 2;
+  const innerH = Math.max(1.5, h - pad * 2);
+  const barW = Math.max(1, (innerW - pad) / 2);
+  ctx.fillRect(bx + pad, by + pad, barW, innerH);
+  ctx.fillRect(bx + pad + barW + pad, by + pad, barW, innerH);
+}
+
+/** FPV Goggles over Battery icon (for GBat) */
+function drawStackedGogglesBatteryIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  iconW: number,
+  fontSize: number
+): void {
+  const cx = x + iconW / 2;
+  const gCy = cy - fontSize * 0.34;
+  const gw = iconW * 0.92;
+  const gh = fontSize * 0.44;
+  const gx = cx - gw / 2;
+  const gy = gCy - gh / 2;
+
+  ctx.save();
+  // Goggles visor contour + nose cutout
+  const traceGoggles = () => {
+    ctx.beginPath();
+    ctx.moveTo(gx + 2, gy);
+    ctx.lineTo(gx + gw - 2, gy);
+    ctx.quadraticCurveTo(gx + gw, gy, gx + gw, gy + 2);
+    ctx.lineTo(gx + gw, gy + gh - 2);
+    ctx.quadraticCurveTo(gx + gw, gy + gh, gx + gw - 2, gy + gh);
+    ctx.lineTo(cx + gw * 0.16, gy + gh);
+    ctx.lineTo(cx, gy + gh * 0.68);
+    ctx.lineTo(cx - gw * 0.16, gy + gh);
+    ctx.lineTo(gx + 2, gy + gh);
+    ctx.quadraticCurveTo(gx, gy + gh, gx, gy + gh - 2);
+    ctx.lineTo(gx, gy + 2);
+    ctx.quadraticCurveTo(gx, gy, gx + 2, gy);
+    ctx.closePath();
+  };
+
+  ctx.lineWidth = Math.max(2, fontSize * 0.12);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+  traceGoggles();
+  ctx.stroke();
+
+  ctx.fillStyle = '#F8FAFC';
+  traceGoggles();
+  ctx.fill();
+
+  // Left & right lens cutouts inside visor
+  ctx.fillStyle = '#0B0D10';
+  const lensW = gw * 0.28;
+  const lensH = gh * 0.42;
+  roundRect(ctx, gx + gw * 0.13, gy + gh * 0.24, lensW, lensH, 1.2);
+  ctx.fill();
+  roundRect(ctx, gx + gw * 0.59, gy + gh * 0.24, lensW, lensH, 1.2);
+  ctx.fill();
+
+  // Battery underneath
+  drawMiniBatteryIcon(ctx, cx, cy + fontSize * 0.31, iconW * 0.72, Math.max(5, fontSize * 0.34));
+  ctx.restore();
+}
+
+/** Quadcopter Drone over Battery icon (for SBat) */
+function drawStackedDroneBatteryIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  iconW: number,
+  fontSize: number
+): void {
+  const cx = x + iconW / 2;
+  const dCy = cy - fontSize * 0.34;
+  const spanX = iconW * 0.34;
+  const spanY = fontSize * 0.19;
+  const propR = Math.max(2.1, fontSize * 0.13);
+
+  ctx.save();
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.fillStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineWidth =
+      pass === 'halo' ? Math.max(2.6, fontSize * 0.16) : Math.max(1.3, fontSize * 0.085);
+    ctx.lineCap = 'round';
+
+    // X arms
+    ctx.beginPath();
+    ctx.moveTo(cx - spanX, dCy - spanY);
+    ctx.lineTo(cx + spanX, dCy + spanY);
+    ctx.moveTo(cx + spanX, dCy - spanY);
+    ctx.lineTo(cx - spanX, dCy + spanY);
+    ctx.stroke();
+
+    // Prop circles at 4 arm tips
+    const tips: Array<[number, number]> = [
+      [cx - spanX, dCy - spanY],
+      [cx + spanX, dCy - spanY],
+      [cx - spanX, dCy + spanY],
+      [cx + spanX, dCy + spanY],
+    ];
+    for (const [tx, ty] of tips) {
+      ctx.beginPath();
+      ctx.arc(tx, ty, propR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Center fuselage pod
+    const bodyW = Math.max(3, fontSize * 0.22);
+    const bodyH = Math.max(4, fontSize * 0.28);
+    roundRect(ctx, cx - bodyW / 2, dCy - bodyH / 2, bodyW, bodyH, 1.5);
+    ctx.fill();
+  }
+
+  // Battery underneath
+  drawMiniBatteryIcon(ctx, cx, cy + fontSize * 0.31, iconW * 0.72, Math.max(5, fontSize * 0.34));
+  ctx.restore();
 }
 
 function roundRect(

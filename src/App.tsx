@@ -3,6 +3,7 @@ import { CreditsModal } from './components/CreditsModal';
 import { InfoModal } from './components/InfoModal';
 import { OsdOptionsModal } from './components/OsdOptionsModal';
 import { PlayerViewport } from './components/PlayerViewport';
+import { QueueModal } from './components/QueueModal';
 import { RenderModal } from './components/RenderModal';
 import { TopBar } from './components/TopBar';
 import { exportVideoWithOsd } from './export/videoExporter';
@@ -17,16 +18,19 @@ import {
   loadCachedCustomFont,
   loadFirmwareChoice,
   loadOsdOptions,
+  loadPlaybackSpeed,
   loadRenderOptions,
   loadThemeMode,
   resetAllPersistedSettings,
   saveCachedCustomFont,
   saveFirmwareChoice,
   saveOsdOptions,
+  savePlaybackSpeed,
   saveRenderOptions,
   saveThemeMode,
 } from './storage/persistence';
 import type {
+  BatchQueueItem,
   FirmwareType,
   LoadedFontAsset,
   OsdOptions,
@@ -51,11 +55,20 @@ const INITIAL_RENDER_PROGRESS: RenderProgress = {
   errorMessage: null,
 };
 
+function cloneOsdOptions(opts: OsdOptions): OsdOptions {
+  return {
+    ...opts,
+    hiddenSrtFields: [...opts.hiddenSrtFields],
+    masks: opts.masks.map((m) => ({ ...m })),
+  };
+}
+
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
   const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => loadOsdOptions());
   const [renderOptions, setRenderOptions] = useState<RenderOptions>(() => loadRenderOptions());
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => loadPlaybackSpeed());
 
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -65,15 +78,25 @@ export default function App() {
   const [activeFont, setActiveFont] = useState<LoadedFontAsset | null>(null);
   const [hasCustomFont, setHasCustomFont] = useState(false);
 
+  const [addingMask, setAddingMask] = useState(false);
+  const [showMasks, setShowMasks] = useState(false);
+
   const [infoOpen, setInfoOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [renderOpen, setRenderOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   const [toastError, setToastError] = useState<string | null>(null);
 
   const [renderProgress, setRenderProgress] = useState<RenderProgress>(INITIAL_RENDER_PROGRESS);
+  const [queueItems, setQueueItems] = useState<BatchQueueItem[]>([]);
+  const [isBatchRendering, setIsBatchRendering] = useState(false);
+
   const [resetVersion, setResetVersion] = useState(0);
   const renderAbortRef = useRef<AbortController | null>(null);
+  const batchAbortRef = useRef<AbortController | null>(null);
+  const queueItemsRef = useRef<BatchQueueItem[]>([]);
+  queueItemsRef.current = queueItems;
   const prevVideoNameRef = useRef<string | null>(null);
 
   const mp4InputRef = useRef<HTMLInputElement | null>(null);
@@ -86,7 +109,7 @@ export default function App() {
     saveThemeMode(theme);
   }, [theme]);
 
-  // Persist firmware, OSD options, and render options
+  // Persist firmware, OSD options, render options, and playback speed
   useEffect(() => {
     saveFirmwareChoice(firmware);
   }, [firmware]);
@@ -98,6 +121,10 @@ export default function App() {
   useEffect(() => {
     saveRenderOptions(renderOptions);
   }, [renderOptions]);
+
+  useEffect(() => {
+    savePlaybackSpeed(playbackSpeed);
+  }, [playbackSpeed]);
 
   // Initialize cached custom font from IndexedDB or built-in Walksnail Avatar font
   useEffect(() => {
@@ -121,7 +148,7 @@ export default function App() {
       const builtIn = await generateBuiltInFontAsset(
         osdOptions.fontPreset,
         firmware,
-        videoInfo?.height ?? 1080,
+        osdOptions.fontResolution,
         osdOptions.fontVariant
       );
       if (!cancelled) {
@@ -136,14 +163,14 @@ export default function App() {
     };
   }, []);
 
-  // Re-generate built-in font when firmware, fontPreset, fontVariant, or video resolution changes (unless custom font active)
+  // Re-generate built-in font when firmware, fontPreset, fontResolution, or fontVariant changes
   useEffect(() => {
     if (hasCustomFont) return;
     let cancelled = false;
     generateBuiltInFontAsset(
       osdOptions.fontPreset,
       firmware,
-      videoInfo?.height ?? 1080,
+      osdOptions.fontResolution,
       osdOptions.fontVariant
     ).then((asset) => {
       if (!cancelled) setActiveFont(asset);
@@ -151,7 +178,13 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [firmware, hasCustomFont, osdOptions.fontPreset, osdOptions.fontVariant, videoInfo?.height]);
+  }, [
+    firmware,
+    hasCustomFont,
+    osdOptions.fontPreset,
+    osdOptions.fontResolution,
+    osdOptions.fontVariant,
+  ]);
 
   // Auto-dismiss transient error notice
   useEffect(() => {
@@ -160,12 +193,23 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toastError]);
 
-  // Clean up object URLs on unmount
+  // Clean up video URL on unmount/change
   useEffect(() => {
     return () => {
       if (videoUrl) URL.revokeObjectURL(videoUrl);
     };
   }, [videoUrl]);
+
+  // Clean up all queue blob URLs on unmount
+  useEffect(() => {
+    return () => {
+      for (const item of queueItemsRef.current) {
+        if (item.progress.outputUrl) {
+          URL.revokeObjectURL(item.progress.outputUrl);
+        }
+      }
+    };
+  }, []);
 
   const loadMp4File = useCallback(async (file: File) => {
     try {
@@ -185,7 +229,7 @@ export default function App() {
       });
       setVideoFile(file);
 
-      // Clear any previous render output when switching videos
+      // Clear any previous single-video render output when switching videos
       setRenderProgress((prev) => {
         if (prev.outputUrl) URL.revokeObjectURL(prev.outputUrl);
         return INITIAL_RENDER_PROGRESS;
@@ -196,12 +240,14 @@ export default function App() {
 
       if (inspected.embeddedOsd) {
         setOsdTimeline(inspected.embeddedOsd);
+        setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
         if (inspected.embeddedOsd.detectedFirmware) {
           setFirmware(inspected.embeddedOsd.detectedFirmware);
         }
       }
       if (inspected.embeddedSrt) {
         setSrtTimeline(inspected.embeddedSrt);
+        setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
       }
     } catch (err) {
       setToastError(err instanceof Error ? err.message : 'Failed to parse MP4 container.');
@@ -213,6 +259,8 @@ export default function App() {
       const ab = await file.arrayBuffer();
       const parsed = parseOsdBuffer(ab, file.name, 'external-osd');
       setOsdTimeline(parsed);
+      // Automatically turn ON OSD toggle when OSD content is loaded
+      setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
       if (parsed.detectedFirmware) {
         setFirmware(parsed.detectedFirmware);
       }
@@ -229,6 +277,8 @@ export default function App() {
         throw new Error('SRT file contained no valid subtitle telemetry cues.');
       }
       setSrtTimeline(parsed);
+      // Automatically turn ON SRT toggle when SRT content is loaded
+      setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
     } catch (err) {
       setToastError(err instanceof Error ? err.message : 'Failed to parse SRT file.');
     }
@@ -245,17 +295,50 @@ export default function App() {
     }
   }, []);
 
+  const handleVideoMetadata = useCallback(
+    (meta: { width: number; height: number; durationSec: number }) => {
+      setVideoInfo((prev) => {
+        if (!prev) return prev;
+        const nextWidth = prev.width > 0 ? prev.width : meta.width;
+        const nextHeight = prev.height > 0 ? prev.height : meta.height;
+        const nextDuration = prev.durationSec > 0 ? prev.durationSec : meta.durationSec;
+        const nextBitrate =
+          prev.bitrateBps > 0
+            ? prev.bitrateBps
+            : nextDuration > 0
+              ? Math.round((prev.fileSize * 8) / nextDuration)
+              : 0;
+        if (
+          nextWidth === prev.width &&
+          nextHeight === prev.height &&
+          nextDuration === prev.durationSec &&
+          nextBitrate === prev.bitrateBps
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          width: nextWidth,
+          height: nextHeight,
+          durationSec: nextDuration,
+          bitrateBps: nextBitrate,
+        };
+      });
+    },
+    []
+  );
+
   const handleClearCustomFont = useCallback(async () => {
     await clearCachedCustomFont();
     setHasCustomFont(false);
     const builtIn = await generateBuiltInFontAsset(
       osdOptions.fontPreset,
       firmware,
-      videoInfo?.height ?? 1080,
+      osdOptions.fontResolution,
       osdOptions.fontVariant
     );
     setActiveFont(builtIn);
-  }, [firmware, osdOptions.fontPreset, osdOptions.fontVariant, videoInfo?.height]);
+  }, [firmware, osdOptions.fontPreset, osdOptions.fontResolution, osdOptions.fontVariant]);
 
   const handleResetToDefaultFont = useCallback(async () => {
     await clearCachedCustomFont();
@@ -264,21 +347,30 @@ export default function App() {
       ...prev,
       fontPreset: 'europa',
       fontVariant: 'regular',
+      fontResolution: '1080p',
     }));
-    const builtIn = await generateBuiltInFontAsset(
-      'europa',
-      firmware,
-      videoInfo?.height ?? 1080,
-      'regular'
-    );
+    const builtIn = await generateBuiltInFontAsset('europa', firmware, '1080p', 'regular');
     setActiveFont(builtIn);
-  }, [firmware, videoInfo?.height]);
+  }, [firmware]);
 
   const handleResetAll = useCallback(async () => {
     if (renderAbortRef.current) {
       renderAbortRef.current.abort();
       renderAbortRef.current = null;
     }
+    if (batchAbortRef.current) {
+      batchAbortRef.current.abort();
+      batchAbortRef.current = null;
+    }
+    setIsBatchRendering(false);
+
+    setQueueItems((prev) => {
+      for (const item of prev) {
+        if (item.progress.outputUrl) URL.revokeObjectURL(item.progress.outputUrl);
+      }
+      return [];
+    });
+
     setVideoUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -292,10 +384,13 @@ export default function App() {
       if (prev.outputUrl) URL.revokeObjectURL(prev.outputUrl);
       return INITIAL_RENDER_PROGRESS;
     });
+    setAddingMask(false);
+    setShowMasks(false);
     setInfoOpen(false);
     setOptionsOpen(false);
     setRenderOpen(false);
     setCreditsOpen(false);
+    setQueueOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
     if (osdInputRef.current) osdInputRef.current.value = '';
@@ -307,10 +402,11 @@ export default function App() {
     setFirmware('betaflight');
     setOsdOptions(DEFAULT_OSD_OPTIONS);
     setRenderOptions(DEFAULT_RENDER_OPTIONS);
+    setPlaybackSpeed(1);
     setHasCustomFont(false);
     setResetVersion((v) => v + 1);
 
-    const builtIn = await generateBuiltInFontAsset('europa', 'betaflight', 1080, 'regular');
+    const builtIn = await generateBuiltInFontAsset('europa', 'betaflight', '1080p', 'regular');
     setActiveFont(builtIn);
   }, []);
 
@@ -327,7 +423,6 @@ export default function App() {
       const srtFiles = sortByName(list.filter((f) => /\.srt$/i.test(f.name)));
       const pngFiles = sortByName(list.filter((f) => /\.png$/i.test(f.name)));
 
-      // Pick the first file alphabetically for each type; load MP4 first so changing to a new MP4 clears stale OSD/SRT
       if (pngFiles[0]) await loadPngFontFile(pngFiles[0]);
       if (mp4Files[0]) await loadMp4File(mp4Files[0]);
       if (osdFiles[0]) await loadOsdFile(osdFiles[0]);
@@ -403,9 +498,148 @@ export default function App() {
     renderAbortRef.current?.abort();
   }, []);
 
+  // Batch Queue Operations
+  const handleAddToQueue = useCallback(() => {
+    if (!videoFile || !videoInfo) return;
+    const item: BatchQueueItem = {
+      id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      addedAt: Date.now(),
+      file: videoFile,
+      videoInfo: { ...videoInfo },
+      osdTimeline,
+      srtTimeline,
+      font: activeFont,
+      firmware,
+      osdOptions: cloneOsdOptions(osdOptions),
+      renderOptions: { ...renderOptions },
+      progress: { ...INITIAL_RENDER_PROGRESS },
+    };
+    setQueueItems((prev) => [...prev, item]);
+    setQueueOpen(true);
+  }, [
+    activeFont,
+    firmware,
+    osdOptions,
+    osdTimeline,
+    renderOptions,
+    srtTimeline,
+    videoFile,
+    videoInfo,
+  ]);
+
+  const handleRemoveQueueItem = useCallback((id: string) => {
+    setQueueItems((prev) => {
+      const target = prev.find((it) => it.id === id);
+      if (target?.progress.outputUrl) {
+        URL.revokeObjectURL(target.progress.outputUrl);
+      }
+      return prev.filter((it) => it.id !== id);
+    });
+  }, []);
+
+  const handleStartBatchRender = useCallback(async () => {
+    if (isBatchRendering) return;
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
+    setIsBatchRendering(true);
+
+    try {
+      const snapshotIds = queueItemsRef.current
+        .filter((it) => it.progress.status === 'idle' || it.progress.status === 'error')
+        .map((it) => it.id);
+
+      for (const itemId of snapshotIds) {
+        if (controller.signal.aborted) break;
+        const current = queueItemsRef.current.find((it) => it.id === itemId);
+        if (!current) continue;
+
+        if (current.progress.outputUrl) {
+          URL.revokeObjectURL(current.progress.outputUrl);
+        }
+
+        try {
+          await exportVideoWithOsd({
+            file: current.file,
+            videoInfo: current.videoInfo,
+            osdTimeline: current.osdTimeline,
+            srtTimeline: current.srtTimeline,
+            font: current.font,
+            firmware: current.firmware,
+            osdOptions: current.osdOptions,
+            renderOptions: current.renderOptions,
+            signal: controller.signal,
+            onProgress: (p) => {
+              setQueueItems((prev) =>
+                prev.map((it) => (it.id === itemId ? { ...it, progress: p } : it))
+              );
+            },
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Render failed.';
+          setQueueItems((prev) =>
+            prev.map((it) =>
+              it.id === itemId
+                ? {
+                    ...it,
+                    progress: {
+                      ...it.progress,
+                      status: controller.signal.aborted ? 'idle' : 'error',
+                      errorMessage: controller.signal.aborted ? null : msg,
+                    },
+                  }
+                : it
+            )
+          );
+          if (controller.signal.aborted) break;
+        }
+      }
+    } finally {
+      batchAbortRef.current = null;
+      setIsBatchRendering(false);
+    }
+  }, [isBatchRendering]);
+
+  const handleCancelBatchRender = useCallback(() => {
+    batchAbortRef.current?.abort();
+  }, []);
+
+  const triggerDownload = useCallback((url: string, fileName: string) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }, []);
+
+  const handleDownloadQueueItem = useCallback(
+    (item: BatchQueueItem) => {
+      if (item.progress.outputUrl && item.progress.outputFileName) {
+        triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
+      }
+    },
+    [triggerDownload]
+  );
+
+  const handleDownloadAllDone = useCallback(() => {
+    const doneItems = queueItemsRef.current.filter(
+      (it) => it.progress.status === 'done' && it.progress.outputUrl && it.progress.outputFileName
+    );
+    doneItems.forEach((item, index) => {
+      window.setTimeout(() => {
+        if (item.progress.outputUrl && item.progress.outputFileName) {
+          triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
+        }
+      }, index * 350);
+    });
+  }, [triggerDownload]);
+
   const hasActiveModal = infoOpen || optionsOpen || renderOpen || creditsOpen;
   const canResetFont =
-    hasCustomFont || osdOptions.fontPreset !== 'europa' || osdOptions.fontVariant !== 'regular';
+    hasCustomFont ||
+    osdOptions.fontPreset !== 'europa' ||
+    osdOptions.fontVariant !== 'regular' ||
+    osdOptions.fontResolution !== '1080p';
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
@@ -416,6 +650,27 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         hasVideo={Boolean(videoFile)}
         canResetFont={canResetFont}
+        osdEnabled={osdOptions.osdEnabled}
+        onToggleOsd={() =>
+          setOsdOptions((prev) => ({ ...prev, osdEnabled: !prev.osdEnabled }))
+        }
+        srtEnabled={osdOptions.srtEnabled}
+        onToggleSrt={() =>
+          setOsdOptions((prev) => ({ ...prev, srtEnabled: !prev.srtEnabled }))
+        }
+        addingMask={addingMask}
+        onToggleAddingMask={() => setAddingMask((prev) => !prev)}
+        showMasks={showMasks}
+        onToggleShowMasks={() => setShowMasks((prev) => !prev)}
+        maskCount={osdOptions.masks.length}
+        onRemoveAllMasks={() => {
+          setAddingMask(false);
+          setOsdOptions((prev) => ({ ...prev, masks: [] }));
+        }}
+        queueCount={queueItems.length}
+        isBatchRendering={isBatchRendering}
+        onAddToQueue={handleAddToQueue}
+        onOpenQueue={() => setQueueOpen((prev) => !prev)}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
@@ -436,10 +691,32 @@ export default function App() {
         activeFont={activeFont}
         firmware={firmware}
         osdOptions={osdOptions}
+        onChangeOsdOptions={setOsdOptions}
+        addingMask={addingMask}
+        onFinishAddingMask={() => {
+          setAddingMask(false);
+          setShowMasks(true);
+        }}
+        showMasks={showMasks}
+        playbackSpeed={playbackSpeed}
+        onPlaybackSpeedChange={setPlaybackSpeed}
+        onVideoMetadata={handleVideoMetadata}
         hasActiveModal={hasActiveModal}
         resetVersion={resetVersion}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onFilesDropped={handleIncomingFiles}
+      />
+
+      <QueueModal
+        open={queueOpen}
+        onClose={() => setQueueOpen(false)}
+        items={queueItems}
+        isBatchRendering={isBatchRendering}
+        onRemoveItem={handleRemoveQueueItem}
+        onStartBatchRender={handleStartBatchRender}
+        onCancelBatchRender={handleCancelBatchRender}
+        onDownloadItem={handleDownloadQueueItem}
+        onDownloadAllDone={handleDownloadAllDone}
       />
 
       {toastError && (
@@ -501,8 +778,6 @@ export default function App() {
         hasCustomFont={hasCustomFont}
         onResetCustomFont={handleClearCustomFont}
         srtTimeline={srtTimeline}
-        videoWidth={videoInfo?.width ?? 1920}
-        videoHeight={videoInfo?.height ?? 1080}
       />
 
       <RenderModal

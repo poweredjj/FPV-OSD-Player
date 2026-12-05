@@ -16,8 +16,50 @@ interface Mp4BoxSpan {
   headerSize: number;
 }
 
+interface DirectIsoBmffMetadata {
+  width: number;
+  height: number;
+  fps: number;
+  bitrateBps: number;
+  durationSec: number;
+  videoCodec: string | null;
+  audioCodec: string | null;
+  hasAudio: boolean;
+  brands: string[];
+}
+
 const GRID_WIDTH = 53;
 const GRID_HEIGHT = 20;
+
+const CONTAINER_BOX_TYPES = new Set([
+  'moov',
+  'trak',
+  'mdia',
+  'minf',
+  'stbl',
+  'dinf',
+  'edts',
+  'mvex',
+  'moof',
+  'traf',
+  'udta',
+  'meta',
+]);
+
+function readFourCC(bytes: Uint8Array, offset: number): string {
+  return String.fromCharCode(
+    bytes[offset] ?? 0,
+    bytes[offset + 1] ?? 0,
+    bytes[offset + 2] ?? 0,
+    bytes[offset + 3] ?? 0
+  );
+}
+
+function readUint64BE(view: DataView, offset: number): number {
+  const hi = view.getUint32(offset, false);
+  const lo = view.getUint32(offset + 4, false);
+  return hi * 2 ** 32 + lo;
+}
 
 /**
  * Reads top-level ISO BMFF boxes using File.slice() without loading multi-GB files into RAM.
@@ -26,7 +68,8 @@ async function readTopLevelBoxes(file: File): Promise<Mp4BoxSpan[]> {
   const boxes: Mp4BoxSpan[] = [];
   let offset = 0;
   while (offset + 8 <= file.size) {
-    const headerBuf = await file.slice(offset, offset + 16).arrayBuffer();
+    const headerBuf = await file.slice(offset, Math.min(file.size, offset + 16)).arrayBuffer();
+    if (headerBuf.byteLength < 8) break;
     const view = new DataView(headerBuf);
     let size = view.getUint32(0, false);
     const type = String.fromCharCode(
@@ -37,9 +80,7 @@ async function readTopLevelBoxes(file: File): Promise<Mp4BoxSpan[]> {
     );
     let headerSize = 8;
     if (size === 1 && headerBuf.byteLength >= 16) {
-      const hi = view.getUint32(8, false);
-      const lo = view.getUint32(12, false);
-      size = hi * 2 ** 32 + lo;
+      size = readUint64BE(view, 8);
       headerSize = 16;
     } else if (size === 0) {
       size = file.size - offset;
@@ -51,10 +92,352 @@ async function readTopLevelBoxes(file: File): Promise<Mp4BoxSpan[]> {
   return boxes;
 }
 
+function findChildBoxes(
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): Array<{ type: string; offset: number; dataStart: number; end: number }> {
+  const out: Array<{ type: string; offset: number; dataStart: number; end: number }> = [];
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pos = start;
+  while (pos + 8 <= end) {
+    let size = view.getUint32(pos, false);
+    const type = readFourCC(bytes, pos + 4);
+    let hdr = 8;
+    if (size === 1 && pos + 16 <= end) {
+      size = readUint64BE(view, pos + 8);
+      hdr = 16;
+    } else if (size === 0) {
+      size = end - pos;
+    }
+    if (size < hdr || pos + size > end) break;
+    out.push({ type, offset: pos, dataStart: pos + hdr, end: pos + size });
+    pos += size;
+  }
+  return out;
+}
+
+function findNestedBox(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+  targetType: string
+): { type: string; offset: number; dataStart: number; end: number } | null {
+  for (const child of findChildBoxes(bytes, start, end)) {
+    if (child.type === targetType) return child;
+    if (CONTAINER_BOX_TYPES.has(child.type)) {
+      const innerStart = child.type === 'meta' ? child.dataStart + 4 : child.dataStart;
+      if (innerStart < child.end) {
+        const found = findNestedBox(bytes, innerStart, child.end, targetType);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}
+
+function parseDirectMoovMetadata(
+  ftypBytes: Uint8Array | null,
+  moovBytes: Uint8Array | null,
+  moofSpans: Uint8Array[],
+  mdatTotalBytes: number,
+  fileSize: number
+): DirectIsoBmffMetadata {
+  const meta: DirectIsoBmffMetadata = {
+    width: 0,
+    height: 0,
+    fps: 0,
+    bitrateBps: 0,
+    durationSec: 0,
+    videoCodec: null,
+    audioCodec: null,
+    hasAudio: false,
+    brands: [],
+  };
+
+  if (ftypBytes && ftypBytes.length >= 16) {
+    const major = readFourCC(ftypBytes, 8).trim();
+    if (major) meta.brands.push(major);
+    for (let p = 16; p + 4 <= ftypBytes.length; p += 4) {
+      const compat = readFourCC(ftypBytes, p).trim();
+      if (compat && !meta.brands.includes(compat)) meta.brands.push(compat);
+    }
+  }
+
+  if (!moovBytes || moovBytes.length < 16) return meta;
+  const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);
+  const moovChildren = findChildBoxes(moovBytes, 8, moovBytes.length);
+
+  let mvhdTimescale = 0;
+  let mvhdDuration = 0;
+  let mehdDuration = 0;
+
+  const mvhd = moovChildren.find((b) => b.type === 'mvhd');
+  if (mvhd && mvhd.dataStart + 24 <= mvhd.end) {
+    const version = moovBytes[mvhd.dataStart];
+    if (version === 1 && mvhd.dataStart + 32 <= mvhd.end) {
+      mvhdTimescale = view.getUint32(mvhd.dataStart + 20, false);
+      mvhdDuration = readUint64BE(view, mvhd.dataStart + 24);
+    } else {
+      mvhdTimescale = view.getUint32(mvhd.dataStart + 12, false);
+      mvhdDuration = view.getUint32(mvhd.dataStart + 16, false);
+    }
+  }
+
+  const mvex = moovChildren.find((b) => b.type === 'mvex');
+  if (mvex) {
+    const mehd = findNestedBox(moovBytes, mvex.dataStart, mvex.end, 'mehd');
+    if (mehd && mehd.dataStart + 8 <= mehd.end) {
+      const ver = moovBytes[mehd.dataStart];
+      mehdDuration =
+        ver === 1 && mehd.dataStart + 12 <= mehd.end
+          ? readUint64BE(view, mehd.dataStart + 4)
+          : view.getUint32(mehd.dataStart + 4, false);
+    }
+  }
+
+  let videoTimescale = 0;
+  let videoDuration = 0;
+  let videoSampleCount = 0;
+  let videoDataBytes = 0;
+  let defaultSampleDuration = 0;
+
+  if (mvex) {
+    for (const child of findChildBoxes(moovBytes, mvex.dataStart, mvex.end)) {
+      if (child.type === 'trex' && child.dataStart + 24 <= child.end) {
+        const defDur = view.getUint32(child.dataStart + 12, false);
+        if (defDur > 0 && defaultSampleDuration === 0) {
+          defaultSampleDuration = defDur;
+        }
+      }
+    }
+  }
+
+  for (const trak of moovChildren.filter((b) => b.type === 'trak')) {
+    const hdlr = findNestedBox(moovBytes, trak.dataStart, trak.end, 'hdlr');
+    let handlerType = '';
+    if (hdlr && hdlr.dataStart + 12 <= hdlr.end) {
+      handlerType = readFourCC(moovBytes, hdlr.dataStart + 8);
+    }
+
+    const stsd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stsd');
+    let firstEntryType = '';
+    let stsdWidth = 0;
+    let stsdHeight = 0;
+    let detailedVideoCodec: string | null = null;
+
+    if (stsd && stsd.dataStart + 16 <= stsd.end) {
+      const entryStart = stsd.dataStart + 8;
+      const entrySize = view.getUint32(entryStart, false);
+      firstEntryType = readFourCC(moovBytes, entryStart + 4);
+      const entryEnd = Math.min(stsd.end, entryStart + Math.max(8, entrySize));
+
+      if (
+        (handlerType === 'vide' ||
+          firstEntryType === 'avc1' ||
+          firstEntryType === 'hvc1' ||
+          firstEntryType === 'hev1' ||
+          firstEntryType === 'mp4v' ||
+          firstEntryType === 'av01') &&
+        entryStart + 36 <= entryEnd
+      ) {
+        stsdWidth = view.getUint16(entryStart + 32, false);
+        stsdHeight = view.getUint16(entryStart + 34, false);
+
+        // Parse avcC / hvcC inside VisualSampleEntry (starts after 86 bytes from entryStart)
+        if (entryStart + 86 < entryEnd) {
+          for (const sub of findChildBoxes(moovBytes, entryStart + 86, entryEnd)) {
+            if (sub.type === 'avcC' && sub.dataStart + 4 <= sub.end) {
+              const prof = moovBytes[sub.dataStart + 1] ?? 0x64;
+              const compat = moovBytes[sub.dataStart + 2] ?? 0x00;
+              const lvl = moovBytes[sub.dataStart + 3] ?? 0x2a;
+              detailedVideoCodec = `${firstEntryType}.${prof.toString(16).padStart(2, '0')}${compat
+                .toString(16)
+                .padStart(2, '0')}${lvl.toString(16).padStart(2, '0')}`;
+            } else if (sub.type === 'hvcC' && sub.dataStart + 13 <= sub.end) {
+              const b1 = moovBytes[sub.dataStart + 1] ?? 0;
+              const profileSpace = (b1 >> 6) & 0x03;
+              const tierFlag = (b1 >> 5) & 0x01;
+              const profileIdc = b1 & 0x1f;
+              const levelIdc = moovBytes[sub.dataStart + 12] ?? 120;
+              const spacePrefix = ['', 'A', 'B', 'C'][profileSpace] ?? '';
+              detailedVideoCodec = `${firstEntryType}.${spacePrefix}${profileIdc}.6.${
+                tierFlag ? 'H' : 'L'
+              }${levelIdc}.B0`;
+            }
+          }
+        }
+      }
+    }
+
+    const isVideo =
+      handlerType === 'vide' ||
+      firstEntryType === 'avc1' ||
+      firstEntryType === 'hvc1' ||
+      firstEntryType === 'hev1' ||
+      firstEntryType === 'av01';
+    const isAudio =
+      handlerType === 'soun' ||
+      firstEntryType === 'mp4a' ||
+      firstEntryType === 'Opus' ||
+      firstEntryType === 'ac-3';
+
+    if (isAudio) {
+      meta.hasAudio = true;
+      if (!meta.audioCodec && firstEntryType) {
+        meta.audioCodec = firstEntryType === 'mp4a' ? 'mp4a.40.2' : firstEntryType;
+      }
+    }
+
+    if (isVideo && meta.width === 0) {
+      let tkhdWidth = 0;
+      let tkhdHeight = 0;
+      const tkhd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'tkhd');
+      if (tkhd && tkhd.dataStart + 8 <= tkhd.end) {
+        const ver = moovBytes[tkhd.dataStart];
+        const wOff = ver === 1 ? tkhd.dataStart + 88 : tkhd.dataStart + 76;
+        if (wOff + 8 <= tkhd.end) {
+          tkhdWidth = view.getUint16(wOff, false);
+          tkhdHeight = view.getUint16(wOff + 4, false);
+        }
+      }
+
+      meta.width = stsdWidth || tkhdWidth;
+      meta.height = stsdHeight || tkhdHeight;
+      meta.videoCodec = detailedVideoCodec ?? (firstEntryType || null);
+
+      const mdhd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'mdhd');
+      if (mdhd && mdhd.dataStart + 20 <= mdhd.end) {
+        const ver = moovBytes[mdhd.dataStart];
+        if (ver === 1 && mdhd.dataStart + 28 <= mdhd.end) {
+          videoTimescale = view.getUint32(mdhd.dataStart + 20, false);
+          videoDuration = readUint64BE(view, mdhd.dataStart + 24);
+        } else if (mdhd.dataStart + 20 <= mdhd.end) {
+          videoTimescale = view.getUint32(mdhd.dataStart + 12, false);
+          videoDuration = view.getUint32(mdhd.dataStart + 16, false);
+        }
+      }
+
+      // Compute sample count and frame timing from stts & stsz
+      const stts = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stts');
+      let sttsTotalSamples = 0;
+      let sttsTotalDelta = 0;
+      if (stts && stts.dataStart + 8 <= stts.end) {
+        const entryCount = view.getUint32(stts.dataStart + 4, false);
+        let p = stts.dataStart + 8;
+        for (let i = 0; i < entryCount && p + 8 <= stts.end; i++) {
+          const count = view.getUint32(p, false);
+          const delta = view.getUint32(p + 4, false);
+          sttsTotalSamples += count;
+          sttsTotalDelta += count * delta;
+          p += 8;
+        }
+      }
+
+      const stsz = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stsz');
+      let stszCount = 0;
+      if (stsz && stsz.dataStart + 12 <= stsz.end) {
+        const uniformSize = view.getUint32(stsz.dataStart + 4, false);
+        stszCount = view.getUint32(stsz.dataStart + 8, false);
+        if (uniformSize > 0) {
+          videoDataBytes = uniformSize * stszCount;
+        } else {
+          let p = stsz.dataStart + 12;
+          for (let i = 0; i < stszCount && p + 4 <= stsz.end; i++) {
+            videoDataBytes += view.getUint32(p, false);
+            p += 4;
+          }
+        }
+      }
+
+      videoSampleCount = Math.max(sttsTotalSamples, stszCount);
+      if (videoDuration === 0 && sttsTotalDelta > 0) {
+        videoDuration = sttsTotalDelta;
+      }
+    }
+  }
+
+  // Fragmented MP4 fallback (if moof boxes carry samples)
+  let moofSamples = 0;
+  let moofDelta = 0;
+  for (const moof of moofSpans) {
+    const mv = new DataView(moof.buffer, moof.byteOffset, moof.byteLength);
+    for (const traf of findChildBoxes(moof, 8, moof.length).filter((b) => b.type === 'traf')) {
+      let trafDefDur = defaultSampleDuration;
+      const tfhd = findNestedBox(moof, traf.dataStart, traf.end, 'tfhd');
+      if (tfhd && tfhd.dataStart + 8 <= tfhd.end) {
+        const flags =
+          (moof[tfhd.dataStart + 1] << 16) |
+          (moof[tfhd.dataStart + 2] << 8) |
+          moof[tfhd.dataStart + 3];
+        let p = tfhd.dataStart + 8;
+        if (flags & 0x000001) p += 8;
+        if (flags & 0x000002) p += 4;
+        if (flags & 0x000008 && p + 4 <= tfhd.end) {
+          trafDefDur = mv.getUint32(p, false);
+        }
+      }
+      for (const trun of findChildBoxes(moof, traf.dataStart, traf.end).filter(
+        (b) => b.type === 'trun'
+      )) {
+        if (trun.dataStart + 8 > trun.end) continue;
+        const flags =
+          (moof[trun.dataStart + 1] << 16) |
+          (moof[trun.dataStart + 2] << 8) |
+          moof[trun.dataStart + 3];
+        const count = mv.getUint32(trun.dataStart + 4, false);
+        moofSamples += count;
+        let p = trun.dataStart + 8;
+        if (flags & 0x000001) p += 4;
+        if (flags & 0x000004) p += 4;
+        const hasDur = Boolean(flags & 0x000100);
+        const hasSize = Boolean(flags & 0x000200);
+        const hasFlags = Boolean(flags & 0x000400);
+        const hasCts = Boolean(flags & 0x000800);
+        for (let i = 0; i < count && p <= trun.end; i++) {
+          if (hasDur && p + 4 <= trun.end) {
+            moofDelta += mv.getUint32(p, false);
+            p += 4;
+          } else {
+            moofDelta += trafDefDur;
+          }
+          if (hasSize && p + 4 <= trun.end) p += 4;
+          if (hasFlags && p + 4 <= trun.end) p += 4;
+          if (hasCts && p + 4 <= trun.end) p += 4;
+        }
+      }
+    }
+  }
+
+  if (videoTimescale > 0 && videoDuration > 0 && Number.isFinite(videoDuration / videoTimescale)) {
+    meta.durationSec = videoDuration / videoTimescale;
+  } else if (mvhdTimescale > 0 && mvhdDuration > 0 && Number.isFinite(mvhdDuration / mvhdTimescale)) {
+    meta.durationSec = mvhdDuration / mvhdTimescale;
+  } else if (mvhdTimescale > 0 && mehdDuration > 0) {
+    meta.durationSec = mehdDuration / mvhdTimescale;
+  } else if (videoTimescale > 0 && moofDelta > 0) {
+    meta.durationSec = moofDelta / videoTimescale;
+  }
+
+  const effectiveSamples = videoSampleCount > 0 ? videoSampleCount : moofSamples;
+  if (meta.durationSec > 0 && effectiveSamples > 0) {
+    meta.fps = Math.round((effectiveSamples / meta.durationSec) * 100) / 100;
+  }
+
+  if (meta.durationSec > 0) {
+    const payloadBytes =
+      videoDataBytes > 0 ? videoDataBytes : mdatTotalBytes > 0 ? mdatTotalBytes : fileSize;
+    meta.bitrateBps = Math.round((payloadBytes * 8) / meta.durationSec);
+  }
+
+  return meta;
+}
+
 /**
- * Feeds `moov`, `ftyp`, `free`, `udta`, `meta` boxes into MP4Box using File.slice()
- * (fast, low-RAM even for multi-GB 4K DVR files), then inspects auxiliary tracks,
- * H.264/H.265 SEI User Data Unregistered payloads (BetaFPV P1 / ArtLynk), and custom boxes.
+ * Feeds `moov`, `ftyp`, `udta`, `meta` boxes into MP4Box using File.slice()
+ * (contiguously mapped so >64MB VTX/Goggles files never stall waiting for skipped `mdat` gaps),
+ * then inspects auxiliary tracks, H.264/H.265 SEI User Data Unregistered payloads (BetaFPV P1 / ArtLynk),
+ * and custom boxes.
  */
 export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
   const topBoxes = await readTopLevelBoxes(file);
@@ -80,31 +463,72 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
     setTimeout(() => resolve(movieInfo), 4000);
   });
 
-  const nonMdatBoxes = topBoxes.filter((b) => b.type !== 'mdat');
   const shouldReadWholeFile = file.size <= 64 * 1024 * 1024;
   let wholeFileBytes: Uint8Array | null = null;
+
+  let ftypBytes: Uint8Array | null = null;
+  let moovBytes: Uint8Array | null = null;
+  const moofBytesList: Uint8Array[] = [];
+  let mdatTotalBytes = 0;
+
+  for (const box of topBoxes) {
+    if (box.type === 'mdat') {
+      mdatTotalBytes += Math.max(0, box.size - box.headerSize);
+    }
+  }
 
   if (shouldReadWholeFile) {
     const ab = await file.arrayBuffer();
     wholeFileBytes = new Uint8Array(ab);
+    for (const box of topBoxes) {
+      if (box.type === 'ftyp' && !ftypBytes) {
+        ftypBytes = wholeFileBytes.subarray(box.offset, box.offset + box.size);
+      } else if (box.type === 'moov' && !moovBytes) {
+        moovBytes = wholeFileBytes.subarray(box.offset, box.offset + box.size);
+      } else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
+        moofBytesList.push(wholeFileBytes.subarray(box.offset, box.offset + box.size));
+      }
+    }
     const buf = MP4BoxBuffer.fromArrayBuffer(ab, 0);
     mp4file.appendBuffer(buf, true);
     mp4file.flush();
   } else {
-    for (const box of nonMdatBoxes) {
-      if (box.size <= 64 * 1024 * 1024) {
-        const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-        const buf = MP4BoxBuffer.fromArrayBuffer(ab, box.offset);
-        mp4file.appendBuffer(buf);
+    // Feed metadata boxes contiguously at fileStart offsets starting from 0 so MP4Box
+    // parses `moov` immediately without stalling on multi-GB skipped `mdat` spans.
+    // Sample offsets parsed from stco/co64 inside `moov` remain exact file-absolute offsets.
+    const metadataBoxes = topBoxes.filter(
+      (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
+    );
+    let virtualCursor = 0;
+    for (let i = 0; i < metadataBoxes.length; i++) {
+      const box = metadataBoxes[i];
+      const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+      const u8 = new Uint8Array(ab);
+      if (box.type === 'ftyp' && !ftypBytes) ftypBytes = u8;
+      else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
+      else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
+        moofBytesList.push(u8);
       }
+
+      const buf = MP4BoxBuffer.fromArrayBuffer(ab, virtualCursor);
+      virtualCursor += ab.byteLength;
+      mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
     }
     mp4file.flush();
   }
 
+  const directMeta = parseDirectMoovMetadata(
+    ftypBytes,
+    moovBytes,
+    moofBytesList,
+    mdatTotalBytes,
+    file.size
+  );
+
   const info = await readyPromise;
   await new Promise((r) => setTimeout(r, 40));
 
-  const videoInfo = buildVideoInfo(file, info);
+  const videoInfo = buildVideoInfo(file, info, directMeta);
 
   let embeddedOsd: OsdTimeline | null = null;
   let embeddedSrt: SrtTimeline | null = null;
@@ -471,10 +895,7 @@ function removeEmulationPrevention(src: Uint8Array): Uint8Array {
 
 /**
  * Parses an ArtLynk SEI User Data payload into `(row, col, code)` tuples.
- * Exact TypeScript translation of `parse_msp_payload` in `ksielick/walksnail-osd-tool/backend/src/osd/artlynk.rs`:
- * 1. Structural removal: strip every 3rd byte (0xFF filler byte every 2 data bytes).
- * 2. Locate all `0xB6 0x03` (`MSP_DISPLAYPORT`, `WRITE_STRING`) command headers: `[0xB6, 0x03, row, col, attr]`.
- * 3. Combine 2-bit page attribute + 8-bit glyph byte: `((attr & 0x03) << 8) | glyphByte`.
+ * Exact TypeScript translation of `parse_msp_payload` in `ksielick/walksnail-osd-tool/backend/src/osd/artlynk.rs`.
  */
 function parseArtlynkMspPayload(
   rawBytes: Uint8Array
@@ -548,7 +969,11 @@ function detectFirmwareFromOsdFrames(frames: OsdFrame[]): FirmwareType | undefin
   return undefined;
 }
 
-function buildVideoInfo(file: File, info: Movie | null): VideoInfo {
+function buildVideoInfo(
+  file: File,
+  info: Movie | null,
+  directMeta: DirectIsoBmffMetadata
+): VideoInfo {
   const vTrack = info?.videoTracks?.[0];
   const aTrack = info?.audioTracks?.[0];
 
@@ -558,31 +983,42 @@ function buildVideoInfo(file: File, info: Movie | null): VideoInfo {
   } else if (info && info.timescale > 0 && info.duration > 0) {
     durationSec = info.duration / info.timescale;
   }
+  if (!Number.isFinite(durationSec) || durationSec <= 0) {
+    durationSec = directMeta.durationSec;
+  }
 
   let fps = 0;
   if (vTrack && durationSec > 0 && vTrack.nb_samples > 0) {
     fps = Math.round((vTrack.nb_samples / durationSec) * 100) / 100;
   }
+  if (!Number.isFinite(fps) || fps <= 0) {
+    fps = directMeta.fps;
+  }
 
   const bitrateBps =
     vTrack?.bitrate && vTrack.bitrate > 0
       ? vTrack.bitrate
-      : durationSec > 0
-        ? Math.round((file.size * 8) / durationSec)
-        : 0;
+      : directMeta.bitrateBps > 0
+        ? directMeta.bitrateBps
+        : durationSec > 0
+          ? Math.round((file.size * 8) / durationSec)
+          : 0;
+
+  const width = vTrack?.video?.width || vTrack?.track_width || directMeta.width || 0;
+  const height = vTrack?.video?.height || vTrack?.track_height || directMeta.height || 0;
 
   return {
     fileName: file.name,
     fileSize: file.size,
-    width: vTrack?.video?.width || vTrack?.track_width || 0,
-    height: vTrack?.video?.height || vTrack?.track_height || 0,
+    width,
+    height,
     fps,
     bitrateBps,
     durationSec,
-    videoCodec: vTrack?.codec || 'Unknown',
-    audioCodec: aTrack?.codec || null,
-    hasAudio: Boolean(aTrack),
-    containerFormat: info?.brands?.join(', ') || 'MP4',
+    videoCodec: vTrack?.codec || directMeta.videoCodec || 'Unknown',
+    audioCodec: aTrack?.codec || directMeta.audioCodec || null,
+    hasAudio: Boolean(aTrack) || directMeta.hasAudio,
+    containerFormat: info?.brands?.join(', ') || directMeta.brands.join(', ') || 'MP4',
   };
 }
 
@@ -593,7 +1029,17 @@ async function extractTrackSamplesBySlice(
 ): Promise<Sample[]> {
   try {
     const trak = mp4file.getTrackById(trackId);
-    const samples = (trak as unknown as { samples?: Array<{ offset: number; size: number; cts: number; duration: number; timescale: number }> })?.samples;
+    const samples = (
+      trak as unknown as {
+        samples?: Array<{
+          offset: number;
+          size: number;
+          cts: number;
+          duration: number;
+          timescale: number;
+        }>;
+      }
+    )?.samples;
     if (!samples || samples.length === 0) return [];
     const out: Sample[] = [];
     const count = Math.min(samples.length, 30000);

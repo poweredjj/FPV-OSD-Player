@@ -11,12 +11,22 @@ export type FontPresetId =
   | 'neue'
   | 'nexus'
   | 'scribble'
-  | 'sphere'
-  | 'betaflight-mono';
+  | 'sphere';
 
 export type FontVariant = 'regular' | 'night';
 
+export type FontResolution = '720p' | '1080p' | '1440p' | '2160p';
+
 export type ThemeMode = 'dark' | 'light';
+
+export interface OsdMask {
+  id: string;
+  /** Normalized 0..1 coordinates relative to the video canvas */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface OsdFrame {
   timestampMs: number;
@@ -68,14 +78,17 @@ export interface VideoInfo {
 }
 
 export interface OsdOptions {
+  osdEnabled: boolean;
   offsetX: number;
   offsetY: number;
   fontPreset: FontPresetId;
   fontVariant: FontVariant;
+  fontResolution: FontResolution;
   srtEnabled: boolean;
   hiddenSrtFields: string[];
   srtPosition: 'bottom' | 'top';
   srtScale: number;
+  masks: OsdMask[];
 }
 
 export interface LoadedFontAsset {
@@ -92,11 +105,7 @@ export interface LoadedFontAsset {
   colorMode: '4-color' | '2-color' | 'mono';
 }
 
-export type RenderEncoderOption =
-  | 'auto'
-  | 'webcodecs-h264'
-  | 'webcodecs-hevc'
-  | 'mediarecorder-webm';
+export type RenderEncoderOption = 'webcodecs-hevc' | 'webcodecs-h264';
 
 export interface RenderOptions {
   encoder: RenderEncoderOption;
@@ -115,4 +124,18 @@ export interface RenderProgress {
   outputFileName: string | null;
   outputSizeBytes: number;
   errorMessage: string | null;
+}
+
+export interface BatchQueueItem {
+  id: string;
+  addedAt: number;
+  file: File;
+  videoInfo: VideoInfo;
+  osdTimeline: OsdTimeline | null;
+  srtTimeline: SrtTimeline | null;
+  font: LoadedFontAsset | null;
+  firmware: FirmwareType;
+  osdOptions: OsdOptions;
+  renderOptions: RenderOptions;
+  progress: RenderProgress;
 }

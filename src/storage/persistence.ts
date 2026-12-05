@@ -1,11 +1,20 @@
-import type { FirmwareType, FontPresetId, OsdOptions, RenderOptions, ThemeMode } from '../types/osd';
+import type {
+  FirmwareType,
+  FontPresetId,
+  FontResolution,
+  OsdMask,
+  OsdOptions,
+  RenderOptions,
+  ThemeMode,
+} from '../types/osd';
 
 const THEME_KEY = 'fpv-osd-theme';
 const FIRMWARE_KEY = 'fpv-osd-firmware';
 const OPTIONS_KEY = 'fpv-osd-options';
-const DEFAULT_FONT_MIGRATION_KEY = 'fpv-osd-default-font-europa-v2';
+const TOGGLES_MIGRATION_KEY = 'fpv-osd-toggles-off-v3';
 const RENDER_KEY = 'fpv-osd-render';
 const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
+const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
 
 const DB_NAME = 'fpv-osd-player-cache';
 const DB_VERSION = 1;
@@ -24,22 +33,28 @@ const VALID_FONT_PRESETS = new Set<FontPresetId>([
   'nexus',
   'scribble',
   'sphere',
-  'betaflight-mono',
 ]);
 
+const VALID_FONT_RESOLUTIONS = new Set<FontResolution>(['720p', '1080p', '1440p', '2160p']);
+
+export const PLAYBACK_SPEED_OPTIONS = [0.25, 0.5, 1, 2, 3, 4, 5, 10] as const;
+
 export const DEFAULT_OSD_OPTIONS: OsdOptions = {
+  osdEnabled: false,
   offsetX: 0,
   offsetY: 0,
   fontPreset: 'europa',
   fontVariant: 'regular',
-  srtEnabled: true,
+  fontResolution: '1080p',
+  srtEnabled: false,
   hiddenSrtFields: [],
   srtPosition: 'bottom',
   srtScale: 1,
+  masks: [],
 };
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
-  encoder: 'auto',
+  encoder: 'webcodecs-hevc',
   bitrateMbps: 25,
   upscale1440p: false,
 };
@@ -99,32 +114,71 @@ export function saveFirmwareChoice(fw: FirmwareType): void {
   }
 }
 
+function sanitizeMasks(raw: unknown): OsdMask[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: OsdMask[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const m = item as Partial<OsdMask>;
+    if (
+      typeof m.id === 'string' &&
+      typeof m.x === 'number' &&
+      typeof m.y === 'number' &&
+      typeof m.width === 'number' &&
+      typeof m.height === 'number' &&
+      Number.isFinite(m.x) &&
+      Number.isFinite(m.y) &&
+      Number.isFinite(m.width) &&
+      Number.isFinite(m.height) &&
+      m.width > 0.005 &&
+      m.height > 0.005
+    ) {
+      valid.push({
+        id: m.id,
+        x: Math.max(0, Math.min(0.99, m.x)),
+        y: Math.max(0, Math.min(0.99, m.y)),
+        width: Math.max(0.01, Math.min(1, m.width)),
+        height: Math.max(0.01, Math.min(1, m.height)),
+      });
+    }
+  }
+  return valid;
+}
+
 export function loadOsdOptions(): OsdOptions {
   try {
     const raw = localStorage.getItem(OPTIONS_KEY);
-    const migrated = localStorage.getItem(DEFAULT_FONT_MIGRATION_KEY) === '1';
+    const migrated = localStorage.getItem(TOGGLES_MIGRATION_KEY) === '1';
     if (!migrated) {
-      localStorage.setItem(DEFAULT_FONT_MIGRATION_KEY, '1');
+      localStorage.setItem(TOGGLES_MIGRATION_KEY, '1');
     }
     if (!raw) return DEFAULT_OSD_OPTIONS;
+
     const parsed = JSON.parse(raw) as Partial<OsdOptions>;
     const rawPreset = parsed.fontPreset as string | undefined;
-    let fontPreset: FontPresetId =
+    const fontPreset: FontPresetId =
       rawPreset && VALID_FONT_PRESETS.has(rawPreset as FontPresetId)
         ? (rawPreset as FontPresetId)
         : 'europa';
-    if (!migrated && (!rawPreset || rawPreset === 'auto-walksnail-avatar' || rawPreset === 'ascent-p1')) {
-      fontPreset = 'europa';
-    }
+
+    const rawRes = parsed.fontResolution as string | undefined;
+    const fontResolution: FontResolution =
+      rawRes && VALID_FONT_RESOLUTIONS.has(rawRes as FontResolution)
+        ? (rawRes as FontResolution)
+        : '1080p';
+
     const next: OsdOptions = {
+      osdEnabled: migrated && typeof parsed.osdEnabled === 'boolean' ? parsed.osdEnabled : false,
       offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
       offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
       fontPreset,
       fontVariant: parsed.fontVariant === 'night' ? 'night' : 'regular',
-      srtEnabled: typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : true,
+      fontResolution,
+      srtEnabled: migrated && typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : false,
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',
       srtScale: typeof parsed.srtScale === 'number' ? parsed.srtScale : 1,
+      masks: sanitizeMasks(parsed.masks),
     };
     if (!migrated) {
       localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
@@ -148,8 +202,10 @@ export function loadRenderOptions(): RenderOptions {
     const raw = localStorage.getItem(RENDER_KEY);
     if (!raw) return DEFAULT_RENDER_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<RenderOptions>;
+    const encoder =
+      parsed.encoder === 'webcodecs-h264' ? 'webcodecs-h264' : 'webcodecs-hevc';
     return {
-      encoder: parsed.encoder ?? 'auto',
+      encoder,
       bitrateMbps: typeof parsed.bitrateMbps === 'number' ? parsed.bitrateMbps : 25,
       upscale1440p: Boolean(parsed.upscale1440p),
     };
@@ -261,6 +317,25 @@ export function saveAudioPrefs(prefs: PlayerAudioPrefs): void {
   }
 }
 
+export function loadPlaybackSpeed(): number {
+  try {
+    const raw = localStorage.getItem(PLAYBACK_SPEED_KEY);
+    if (!raw) return 1;
+    const parsed = Number(raw);
+    return (PLAYBACK_SPEED_OPTIONS as readonly number[]).includes(parsed) ? parsed : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function savePlaybackSpeed(speed: number): void {
+  try {
+    localStorage.setItem(PLAYBACK_SPEED_KEY, String(speed));
+  } catch {
+    // ignore
+  }
+}
+
 export async function resetAllPersistedSettings(): Promise<void> {
   try {
     localStorage.removeItem(THEME_KEY);
@@ -268,6 +343,7 @@ export async function resetAllPersistedSettings(): Promise<void> {
     localStorage.removeItem(OPTIONS_KEY);
     localStorage.removeItem(RENDER_KEY);
     localStorage.removeItem(PLAYER_AUDIO_KEY);
+    localStorage.removeItem(PLAYBACK_SPEED_KEY);
   } catch {
     // ignore
   }

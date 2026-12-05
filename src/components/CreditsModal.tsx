@@ -91,7 +91,8 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
             </a>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Built-in HD font packs (Europa default, Ascent, Blinder, Clash, Conthrax, DJI,
-              Hemi, Neue, Nexus, Scribble, Sphere) are © Shannon M Baker (SNEAKY_FPV) under the{' '}
+              Hemi, Neue, Nexus, Scribble, Sphere — 720p, 1080p, 1440p, 2160p) are © Shannon M Baker
+              (SNEAKY_FPV) under the{' '}
               <strong className="text-slate-700 dark:text-slate-200">
                 SNEAKY_FPV HD Font Licence (Community Use)
               </strong>{' '}
@@ -104,14 +105,14 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
               Font Preview Backdrop Photography (CC0)
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>Day alpine landscape: Paul Gilmore (Alpine valley)</span>
+              <span>Day mountain sunrise: Jingwei Ke (Sunrise at Roy&apos;s Peak)</span>
               <a
-                href="https://unsplash.com/@paulgilmore_"
+                href="https://unsplash.com/@lenscapism"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:underline shrink-0"
               >
-                <span>@paulgilmore_</span>
+                <span>@lenscapism</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>

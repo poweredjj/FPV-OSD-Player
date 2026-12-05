@@ -1,4 +1,10 @@
-import type { FirmwareType, FontPresetId, FontVariant, LoadedFontAsset } from '../types/osd';
+import type {
+  FirmwareType,
+  FontPresetId,
+  FontResolution,
+  FontVariant,
+  LoadedFontAsset,
+} from '../types/osd';
 
 export interface FontAtlasGeometry {
   glyphWidth: number;
@@ -22,7 +28,13 @@ export const BUILTIN_FONT_PRESETS: Array<{ id: FontPresetId; label: string }> = 
   { id: 'nexus', label: 'Nexus' },
   { id: 'scribble', label: 'Scribble' },
   { id: 'sphere', label: 'Sphere' },
-  { id: 'betaflight-mono', label: 'Classic Mono' },
+];
+
+export const FONT_RESOLUTIONS: Array<{ id: FontResolution; label: string }> = [
+  { id: '720p', label: '720p' },
+  { id: '1080p', label: '1080p' },
+  { id: '1440p', label: '1440p' },
+  { id: '2160p', label: '2160p' },
 ];
 
 export const FIRMWARE_LABELS: Record<FirmwareType, string> = {
@@ -33,29 +45,22 @@ export const FIRMWARE_LABELS: Record<FirmwareType, string> = {
   quicksilver: 'Quicksilver',
 };
 
-const SNEAKY_FONT_FILES: Record<Exclude<FontPresetId, 'betaflight-mono'>, string> = {
-  europa: '/fonts/sneaky-fpv/WS_BTFL_Europa_1080p.png',
-  ascent: '/fonts/sneaky-fpv/WS_BTFL_Ascent_1080p.png',
-  blinder: '/fonts/sneaky-fpv/WS_BTFL_Blinder_1080p.png',
-  clash: '/fonts/sneaky-fpv/WS_BTFL_Clash_1080p.png',
-  conthrax: '/fonts/sneaky-fpv/WS_BTFL_Conthrax_1080p.png',
-  dji: '/fonts/sneaky-fpv/WS_BTFL_4_DJI_1080p.png',
-  hemi: '/fonts/sneaky-fpv/WS_BFx4_Hemi_36.png',
-  neue: '/fonts/sneaky-fpv/WS_BTFL_Neue_36.png',
-  nexus: '/fonts/sneaky-fpv/WS_BTFL_Nexus_1080p.png',
-  scribble: '/fonts/sneaky-fpv/WS_BFx4_Scribble_36.png',
-  sphere: '/fonts/sneaky-fpv/WS_BTFL_Sphere_1080p.png',
+const MULTI_RES_STEMS: Partial<Record<FontPresetId, string>> = {
+  europa: 'WS_BTFL_Europa',
+  ascent: 'WS_BTFL_Ascent',
+  blinder: 'WS_BTFL_Blinder',
+  clash: 'WS_BTFL_Clash',
+  conthrax: 'WS_BTFL_Conthrax',
+  dji: 'WS_BTFL_4_DJI',
+  nexus: 'WS_BTFL_Nexus',
+  sphere: 'WS_BTFL_Sphere',
 };
 
-const SNEAKY_NIGHT_FONT_FILES: Partial<Record<Exclude<FontPresetId, 'betaflight-mono'>, string>> = {
-  europa: '/fonts/sneaky-fpv/WS_BTFL_Europa_Night_1080p.png',
-  ascent: '/fonts/sneaky-fpv/WS_BTFL_Ascent_Night_1080p.png',
-  blinder: '/fonts/sneaky-fpv/WS_BTFL_Blinder_Night_1080p.png',
-  clash: '/fonts/sneaky-fpv/WS_BTFL_Clash_Night_1080p.png',
-  conthrax: '/fonts/sneaky-fpv/WS_BTFL_Conthrax_Night_1080p.png',
-  dji: '/fonts/sneaky-fpv/WS_BTFL_4_DJI_Night_1080p.png',
-  nexus: '/fonts/sneaky-fpv/WS_BTFL_Nexus_Night_1080p.png',
-  sphere: '/fonts/sneaky-fpv/WS_BTFL_Sphere_Night_1080p.png',
+const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
+  '720p': '720p',
+  '1080p': '1080p',
+  '1440p': 'Moonlight_1440p',
+  '2160p': 'Moonlight_2160p',
 };
 
 const fontAssetCache = new Map<string, Promise<LoadedFontAsset>>();
@@ -63,57 +68,66 @@ const fontAssetCache = new Map<string, Promise<LoadedFontAsset>>();
 function resolveFontSheetUrl(
   preset: FontPresetId,
   firmware: FirmwareType,
+  resolution: FontResolution,
   variant: FontVariant
-): { url: string | null; needsSyntheticNightTint: boolean } {
-  if (preset === 'betaflight-mono') {
-    return { url: null, needsSyntheticNightTint: variant === 'night' };
-  }
-
-  if (variant === 'night') {
-    if (preset === 'europa') {
-      if (firmware === 'inav') {
-        return {
-          url: '/fonts/sneaky-fpv/WS_INAV9_Europa_Night_1080p.png',
-          needsSyntheticNightTint: false,
-        };
-      }
-      if (firmware === 'ardupilot') {
-        return {
-          url: '/fonts/sneaky-fpv/WS_ARDU_Europa_Night_1080p.png',
-          needsSyntheticNightTint: false,
-        };
-      }
-      if (firmware === 'quicksilver') {
-        return {
-          url: '/fonts/sneaky-fpv/WS_QS_EUROPA_36.png',
-          needsSyntheticNightTint: true,
-        };
-      }
-    }
-
-    const nativeNightUrl = SNEAKY_NIGHT_FONT_FILES[preset];
-    if (nativeNightUrl) {
-      return { url: nativeNightUrl, needsSyntheticNightTint: false };
-    }
-    return {
-      url: SNEAKY_FONT_FILES[preset] ?? SNEAKY_FONT_FILES.europa,
-      needsSyntheticNightTint: true,
-    };
-  }
+): { url: string; needsSyntheticNightTint: boolean } {
+  const resSuffix = RESOLUTION_SUFFIX[resolution] ?? '1080p';
+  const sizeNum = resolution === '720p' ? 24 : 36;
+  const isNight = variant === 'night';
 
   if (preset === 'europa') {
     if (firmware === 'inav') {
-      return { url: '/fonts/sneaky-fpv/WS_INAV9_Europa_1080p.png', needsSyntheticNightTint: false };
+      const tag = isNight ? 'WS_INAV9_Europa_Night' : 'WS_INAV9_Europa';
+      return {
+        url: `/fonts/sneaky-fpv/${tag}_${resSuffix}.png`,
+        needsSyntheticNightTint: false,
+      };
     }
     if (firmware === 'ardupilot') {
-      return { url: '/fonts/sneaky-fpv/WS_ARDU_Europa_36.png', needsSyntheticNightTint: false };
+      const tag = isNight ? 'WS_ARDU_Europa_Night' : 'WS_ARDU_Europa';
+      return {
+        url: `/fonts/sneaky-fpv/${tag}_${resSuffix}.png`,
+        needsSyntheticNightTint: false,
+      };
     }
     if (firmware === 'quicksilver') {
-      return { url: '/fonts/sneaky-fpv/WS_QS_EUROPA_36.png', needsSyntheticNightTint: false };
+      return {
+        url: `/fonts/sneaky-fpv/WS_QS_EUROPA_${sizeNum}.png`,
+        needsSyntheticNightTint: isNight,
+      };
     }
   }
+
+  const stem = MULTI_RES_STEMS[preset];
+  if (stem) {
+    const tag = isNight ? `${stem}_Night` : stem;
+    return {
+      url: `/fonts/sneaky-fpv/${tag}_${resSuffix}.png`,
+      needsSyntheticNightTint: false,
+    };
+  }
+
+  if (preset === 'hemi') {
+    return {
+      url: `/fonts/sneaky-fpv/WS_BFx4_Hemi_${sizeNum}.png`,
+      needsSyntheticNightTint: isNight,
+    };
+  }
+  if (preset === 'scribble') {
+    return {
+      url: `/fonts/sneaky-fpv/WS_BFx4_Scribble_${sizeNum}.png`,
+      needsSyntheticNightTint: isNight,
+    };
+  }
+  if (preset === 'neue') {
+    return {
+      url: '/fonts/sneaky-fpv/WS_BTFL_Neue_36.png',
+      needsSyntheticNightTint: isNight,
+    };
+  }
+
   return {
-    url: SNEAKY_FONT_FILES[preset] ?? SNEAKY_FONT_FILES.europa,
+    url: `/fonts/sneaky-fpv/${isNight ? 'WS_BTFL_Europa_Night' : 'WS_BTFL_Europa'}_${resSuffix}.png`,
     needsSyntheticNightTint: false,
   };
 }
@@ -143,10 +157,7 @@ async function applyNightVisionTint(source: ImageBitmap): Promise<ImageBitmap> {
 
 /**
  * Inspects a loaded PNG font sheet and detects Walksnail/Betaflight/INAV grid dimensions,
- * matching ksielick/walksnail-osd-tool's `dimensions.rs` slicing rules:
- * - Vertical strips across 1, 2, 3, or 4 pages for 540p (18x27), 720p (24x36), 1080p (36x54),
- *   2.7K (48x72), and 4K (72x108), with glyph counts divisible by 256 (256, 512, 1024).
- * - 16-column grids: (16 * glyphWidth) × (16 * glyphHeight) or (16 * glyphWidth) × (32 * glyphHeight).
+ * matching ksielick/walksnail-osd-tool's `dimensions.rs` slicing rules.
  */
 export function detectFontAtlasGeometry(width: number, height: number): FontAtlasGeometry {
   const charSizes = [
@@ -248,188 +259,75 @@ export async function loadCustomPngFont(blob: Blob, name: string): Promise<Loade
 }
 
 /**
- * Loads the active SNEAKY_FPV HD PNG font sheet (defaulting to Europa) for the selected firmware,
- * or falls back cleanly to the procedural monochrome sheet when selected or offline.
+ * Loads the active SNEAKY_FPV HD PNG font sheet (defaulting to Europa 1080p Regular)
+ * for the selected firmware, resolution, and Regular/Night variant.
  */
 export async function generateBuiltInFontAsset(
   preset: FontPresetId,
   firmware: FirmwareType,
-  videoHeight = 1080,
+  resolution: FontResolution = '1080p',
   variant: FontVariant = 'regular'
 ): Promise<LoadedFontAsset> {
   const { url: sheetUrl, needsSyntheticNightTint } = resolveFontSheetUrl(
     preset,
     firmware,
+    resolution,
     variant
   );
-  if (sheetUrl) {
-    const cacheKey = `${preset}:${variant}:${firmware}:${sheetUrl}`;
-    let pending = fontAssetCache.get(cacheKey);
-    if (!pending) {
-      pending = (async () => {
-        const res = await fetch(sheetUrl);
+
+  const cacheKey = `${preset}:${resolution}:${variant}:${firmware}:${sheetUrl}`;
+  let pending = fontAssetCache.get(cacheKey);
+
+  if (!pending) {
+    pending = (async () => {
+      let res = await fetch(sheetUrl);
+      if (!res.ok) {
+        // Fallback cleanly to default Europa 1080p if a specific pack combination was missing
+        res = await fetch('/fonts/sneaky-fpv/WS_BTFL_Europa_1080p.png');
         if (!res.ok) {
           throw new Error(`Failed to load font asset: ${sheetUrl}`);
         }
-        const blob = await res.blob();
-        const rawBitmap = await createImageBitmap(blob);
-        const imageBitmap = needsSyntheticNightTint
-          ? await applyNightVisionTint(rawBitmap)
-          : rawBitmap;
-        if (needsSyntheticNightTint && imageBitmap !== rawBitmap) {
-          rawBitmap.close();
-        }
-        const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
-        const rawLabel =
-          BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
-        const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
-        const variantSuffix = variant === 'night' ? ' · Night' : '';
-        return {
-          id: `${preset}-${variant}-${firmware}`,
-          name: `${cleanLabel}${variantSuffix}`,
-          isCustom: false,
-          imageBitmap,
-          imageWidth: imageBitmap.width,
-          imageHeight: imageBitmap.height,
-          glyphWidth: geom.glyphWidth,
-          glyphHeight: geom.glyphHeight,
-          glyphCount: geom.glyphCount,
-          pages: geom.pages,
-          colorMode: geom.colorMode,
-        } satisfies LoadedFontAsset;
-      })();
-      fontAssetCache.set(cacheKey, pending);
-    }
-
-    try {
-      return await pending;
-    } catch {
-      fontAssetCache.delete(cacheKey);
-    }
+      }
+      const blob = await res.blob();
+      const rawBitmap = await createImageBitmap(blob);
+      const imageBitmap = needsSyntheticNightTint
+        ? await applyNightVisionTint(rawBitmap)
+        : rawBitmap;
+      if (needsSyntheticNightTint && imageBitmap !== rawBitmap) {
+        rawBitmap.close();
+      }
+      const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
+      const rawLabel =
+        BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
+      const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
+      const variantSuffix = variant === 'night' ? ' · Night' : '';
+      return {
+        id: `${preset}-${resolution}-${variant}-${firmware}`,
+        name: `${cleanLabel} (${resolution})${variantSuffix}`,
+        isCustom: false,
+        imageBitmap,
+        imageWidth: imageBitmap.width,
+        imageHeight: imageBitmap.height,
+        glyphWidth: geom.glyphWidth,
+        glyphHeight: geom.glyphHeight,
+        glyphCount: geom.glyphCount,
+        pages: geom.pages,
+        colorMode: geom.colorMode,
+      } satisfies LoadedFontAsset;
+    })();
+    fontAssetCache.set(cacheKey, pending);
   }
 
-  return generateProceduralMonoFont(firmware, videoHeight, variant);
-}
-
-async function generateProceduralMonoFont(
-  firmware: FirmwareType,
-  videoHeight = 1080,
-  variant: FontVariant = 'regular'
-): Promise<LoadedFontAsset> {
-  const is720 = videoHeight > 0 && videoHeight <= 800;
-  const gw = is720 ? 24 : 36;
-  const gh = is720 ? 36 : 54;
-  const colsInSheet = 16;
-  const rowsInSheet = 32;
-  const canvas = document.createElement('canvas');
-  canvas.width = gw * colsInSheet;
-  canvas.height = gh * rowsInSheet;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  const fontPx = Math.round(gh * 0.64);
-  ctx.font = `700 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(2, Math.round(gw * 0.14));
-
-  for (let code = 0; code < 512; code++) {
-    const col = code % colsInSheet;
-    const row = Math.floor(code / colsInSheet);
-    const cx = col * gw + gw / 2;
-    const cy = row * gh + gh / 2;
-    const x0 = col * gw;
-    const y0 = row * gh;
-
-    if (code === 0 || code === 32) continue;
-
-    const baseCode = code & 0xff;
-    if (baseCode >= 33 && baseCode <= 126) {
-      const ch = String.fromCharCode(baseCode);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-      ctx.strokeText(ch, cx, cy + 1);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(ch, cx, cy + 1);
-      continue;
-    }
-
-    drawFallbackGlyph(ctx, code, x0, y0, gw, gh);
+  try {
+    return await pending;
+  } catch (err) {
+    fontAssetCache.delete(cacheKey);
+    throw err;
   }
-
-  const rawBitmap = await createImageBitmap(canvas);
-  const imageBitmap = variant === 'night' ? await applyNightVisionTint(rawBitmap) : rawBitmap;
-  if (variant === 'night' && imageBitmap !== rawBitmap) {
-    rawBitmap.close();
-  }
-  return {
-    id: `betaflight-mono-${variant}-${firmware}`,
-    name: `Classic Mono${variant === 'night' ? ' · Night' : ''}`,
-    isCustom: false,
-    imageBitmap,
-    imageWidth: canvas.width,
-    imageHeight: canvas.height,
-    glyphWidth: gw,
-    glyphHeight: gh,
-    glyphCount: 512,
-    pages: 1,
-    colorMode: 'mono',
-  };
-}
-
-function drawFallbackGlyph(
-  ctx: CanvasRenderingContext2D,
-  code: number,
-  x: number,
-  y: number,
-  gw: number,
-  gh: number
-): void {
-  const cx = x + gw / 2;
-  const cy = y + gh / 2;
-  const base = code & 0xff;
-  ctx.save();
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
-  ctx.lineWidth = Math.max(2, Math.round(gw * 0.12));
-
-  const unitSymbolMap: Record<number, string> = {
-    0x06: 'V',
-    0x07: 'm',
-    0x08: 'A',
-    0x09: 'h',
-    0x0a: 'W',
-    0x0b: '°',
-    0x0c: 'C',
-    0x0d: 'F',
-    0x0e: 'S',
-    0x1e: '▲',
-    0x1f: '▼',
-    0x72: '+',
-  };
-
-  const label = unitSymbolMap[base];
-  if (label) {
-    ctx.font = `700 ${Math.round(gh * 0.54)}px "JetBrains Mono", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeText(label, cx, cy);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(label, cx, cy);
-  } else {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.strokeRect(cx - gw * 0.14, cy - gh * 0.1, gw * 0.28, gh * 0.2);
-    ctx.fillRect(cx - gw * 0.14, cy - gh * 0.1, gw * 0.28, gh * 0.2);
-  }
-  ctx.restore();
 }
 
 /**
- * Maps a raw OSD cell character index to `(glyphIndex, colorPage)` on the active sheet,
- * matching ksielick/walksnail-osd-tool's `FontFile::split_characters` + `get_character` layout:
- * - Multi-page strips (e.g. 4-color 144×13824 or 2-page INAV 72×13824):
- *   bits 8..9 (`floor(code / glyphCount)`) select the horizontal color/page column.
- * - Single-page 512/1024 vertical strips (e.g. Quicksilver 36×55296):
- *   `colorPage = 0` and `glyphIndex = code % glyphCount`.
+ * Maps a raw OSD cell character index to `(glyphIndex, colorPage)` on the active sheet.
  */
 export function mapGlyphForFirmware(
   rawCode: number,

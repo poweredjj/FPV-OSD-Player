@@ -72,7 +72,7 @@ export function RenderModal({
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10">
           <h2 id="render-dialog-title" className="text-sm font-semibold">
-            Render Video
+            Render Video (MP4)
           </h2>
           <button
             type="button"
@@ -106,23 +106,13 @@ export function RenderModal({
               }
               className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] disabled:opacity-50"
             >
-              <option value="auto">
-                Auto (Best GPU:{' '}
-                {caps?.recommendedEncoder === 'webcodecs-h264'
-                  ? 'WebCodecs H.264 MP4'
-                  : caps?.recommendedEncoder === 'webcodecs-hevc'
-                    ? 'WebCodecs HEVC MP4'
-                    : 'MediaRecorder WebM'}
-                )
+              <option value="webcodecs-hevc" disabled={caps ? !caps.supportsHevc : false}>
+                H.265 / HEVC (MP4 — Default)
+                {caps && !caps.supportsHevc ? ' [Unavailable]' : ''}
               </option>
-              <option value="webcodecs-h264" disabled={caps ? !caps.supportsH264Hardware : false}>
-                WebCodecs GPU — H.264 (MP4)
-              </option>
-              <option value="webcodecs-hevc" disabled={caps ? !caps.supportsHevcHardware : false}>
-                WebCodecs GPU — HEVC / H.265 (MP4)
-              </option>
-              <option value="mediarecorder-webm">
-                MediaRecorder Fallback (WebM)
+              <option value="webcodecs-h264" disabled={caps ? !caps.supportsH264 : false}>
+                H.264 / AVC (MP4)
+                {caps && !caps.supportsH264 ? ' [Unavailable]' : ''}
               </option>
             </select>
           </div>

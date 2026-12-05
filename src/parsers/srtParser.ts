@@ -157,51 +157,58 @@ export function findSrtCueAtTime(timeline: SrtTimeline | null, timeMs: number): 
   return null;
 }
 
-export interface SrtOverlayData {
-  signalLevel: number | null;
-  text: string;
-}
+export type SrtRenderToken =
+  | { kind: 'signal'; level: number }
+  | { kind: 'flighttime'; value: string }
+  | { kind: 'distance'; value: string }
+  | { kind: 'sbat'; value: string }
+  | { kind: 'gbat'; value: string }
+  | { kind: 'field'; key: string; value: string }
+  | { kind: 'raw'; text: string };
 
-export function extractSrtSignalAndText(
+export function buildSrtRenderTokens(
   cue: SrtCue,
   hiddenFields: string[]
-): SrtOverlayData {
+): SrtRenderToken[] {
   if (cue.fieldOrder.length === 0) {
-    return { signalLevel: null, text: cue.rawText };
+    return cue.rawText ? [{ kind: 'raw', text: cue.rawText }] : [];
   }
-  const hiddenSet = new Set(hiddenFields);
-  let signalLevel: number | null = null;
-  const parts: string[] = [];
+
+  const hiddenSet = new Set(hiddenFields.map((f) => f.toLowerCase()));
+  const tokens: SrtRenderToken[] = [];
 
   for (const key of cue.fieldOrder) {
-    if (hiddenSet.has(key)) continue;
+    const keyLower = key.toLowerCase();
+    if (hiddenSet.has(keyLower)) continue;
     const val = cue.fields[key];
-    if (key === 'Signal') {
+    if (!val) continue;
+
+    if (keyLower === 'signal') {
       const parsed = Number.parseInt(val, 10);
       if (Number.isFinite(parsed)) {
-        signalLevel = Math.max(0, Math.min(4, parsed));
+        tokens.push({ kind: 'signal', level: Math.max(0, Math.min(4, parsed)) });
         continue;
       }
     }
-    parts.push(`${key}:${val}`);
-  }
-
-  return {
-    signalLevel,
-    text: parts.join('  '),
-  };
-}
-
-export function formatVisibleSrtText(cue: SrtCue, hiddenFields: string[]): string {
-  if (cue.fieldOrder.length === 0) {
-    return cue.rawText;
-  }
-  const hiddenSet = new Set(hiddenFields);
-  const parts: string[] = [];
-  for (const key of cue.fieldOrder) {
-    if (!hiddenSet.has(key)) {
-      parts.push(`${key}:${cue.fields[key]}`);
+    if (keyLower === 'flighttime') {
+      tokens.push({ kind: 'flighttime', value: val });
+      continue;
     }
+    if (keyLower === 'distance') {
+      tokens.push({ kind: 'distance', value: val });
+      continue;
+    }
+    if (keyLower === 'sbat') {
+      tokens.push({ kind: 'sbat', value: val });
+      continue;
+    }
+    if (keyLower === 'gbat') {
+      tokens.push({ kind: 'gbat', value: val });
+      continue;
+    }
+
+    tokens.push({ kind: 'field', key, value: val });
   }
-  return parts.join('  ');
+
+  return tokens;
 }

@@ -25,16 +25,49 @@ import type {
 
 export interface ExportCapabilities {
   hasWebCodecs: boolean;
-  supportsH264Hardware: boolean;
-  supportsHevcHardware: boolean;
-  supportsMediaRecorder: boolean;
-  recommendedEncoder: RenderEncoderOption;
+  supportsH264: boolean;
+  supportsHevc: boolean;
   h264CodecString: string | null;
+  h264Hardware: boolean;
   hevcCodecString: string | null;
+  hevcHardware: boolean;
 }
 
 const H264_CANDIDATES = ['avc1.640033', 'avc1.64002A', 'avc1.4D402A', 'avc1.42E028'];
-const HEVC_CANDIDATES = ['hvc1.1.6.L150.B0', 'hev1.1.6.L120.90', 'hvc1.1.6.L120.B0'];
+const HEVC_CANDIDATES = [
+  'hvc1.1.6.L150.B0',
+  'hev1.1.6.L150.B0',
+  'hvc1.1.6.L120.B0',
+  'hev1.1.6.L120.90',
+];
+
+async function findSupportedCodec(
+  candidates: string[],
+  width: number,
+  height: number
+): Promise<{ codec: string | null; hardware: boolean }> {
+  for (const hw of ['prefer-hardware', 'no-preference'] as const) {
+    for (const codec of candidates) {
+      try {
+        const res = await VideoEncoder.isConfigSupported({
+          codec,
+          width: Math.max(640, width),
+          height: Math.max(360, height),
+          bitrate: 25_000_000,
+          framerate: 60,
+          hardwareAcceleration: hw,
+          latencyMode: 'realtime',
+        });
+        if (res.supported) {
+          return { codec, hardware: hw === 'prefer-hardware' };
+        }
+      } catch {
+        // continue
+      }
+    }
+  }
+  return { codec: null, hardware: false };
+}
 
 export async function detectExportCapabilities(
   width = 1920,
@@ -42,67 +75,32 @@ export async function detectExportCapabilities(
 ): Promise<ExportCapabilities> {
   const hasWebCodecs =
     typeof VideoDecoder !== 'undefined' && typeof VideoEncoder !== 'undefined';
-  const supportsMediaRecorder = typeof MediaRecorder !== 'undefined';
 
-  let h264CodecString: string | null = null;
-  let hevcCodecString: string | null = null;
-
-  if (hasWebCodecs) {
-    for (const codec of H264_CANDIDATES) {
-      try {
-        const res = await VideoEncoder.isConfigSupported({
-          codec,
-          width: Math.max(640, width),
-          height: Math.max(360, height),
-          bitrate: 20_000_000,
-          framerate: 60,
-          hardwareAcceleration: 'prefer-hardware',
-          latencyMode: 'realtime',
-        });
-        if (res.supported) {
-          h264CodecString = codec;
-          break;
-        }
-      } catch {
-        // continue
-      }
-    }
-
-    for (const codec of HEVC_CANDIDATES) {
-      try {
-        const res = await VideoEncoder.isConfigSupported({
-          codec,
-          width: Math.max(640, width),
-          height: Math.max(360, height),
-          bitrate: 20_000_000,
-          framerate: 60,
-          hardwareAcceleration: 'prefer-hardware',
-          latencyMode: 'realtime',
-        });
-        if (res.supported) {
-          hevcCodecString = codec;
-          break;
-        }
-      } catch {
-        // continue
-      }
-    }
+  if (!hasWebCodecs) {
+    return {
+      hasWebCodecs: false,
+      supportsH264: false,
+      supportsHevc: false,
+      h264CodecString: null,
+      h264Hardware: false,
+      hevcCodecString: null,
+      hevcHardware: false,
+    };
   }
 
-  const recommendedEncoder: RenderEncoderOption = h264CodecString
-    ? 'webcodecs-h264'
-    : hevcCodecString
-      ? 'webcodecs-hevc'
-      : 'mediarecorder-webm';
+  const [hevc, h264] = await Promise.all([
+    findSupportedCodec(HEVC_CANDIDATES, width, height),
+    findSupportedCodec(H264_CANDIDATES, width, height),
+  ]);
 
   return {
     hasWebCodecs,
-    supportsH264Hardware: Boolean(h264CodecString),
-    supportsHevcHardware: Boolean(hevcCodecString),
-    supportsMediaRecorder,
-    recommendedEncoder,
-    h264CodecString,
-    hevcCodecString,
+    supportsH264: Boolean(h264.codec),
+    supportsHevc: Boolean(hevc.codec),
+    h264CodecString: h264.codec,
+    h264Hardware: h264.hardware,
+    hevcCodecString: hevc.codec,
+    hevcHardware: hevc.hardware,
   };
 }
 
@@ -140,49 +138,31 @@ function computeTargetDimensions(
   return { width: targetW, height: targetH };
 }
 
-function buildOutputFileName(originalName: string, ext: 'mp4' | 'webm', upscale1440p: boolean): string {
+function buildOutputFileName(originalName: string, upscale1440p: boolean): string {
   const stem = originalName.replace(/\.[^.]+$/, '');
   const suffix = upscale1440p ? '_osd_1440p' : '_osd';
-  return `${stem}${suffix}.${ext}`;
+  return `${stem}${suffix}.mp4`;
 }
 
 export async function exportVideoWithOsd(params: ExportVideoJobParams): Promise<RenderProgress> {
   const caps = await detectExportCapabilities(params.videoInfo.width, params.videoInfo.height);
-
-  let chosen = params.renderOptions.encoder;
-  if (chosen === 'auto') {
-    chosen = caps.recommendedEncoder;
+  if (!caps.hasWebCodecs) {
+    throw new Error('This browser does not support WebCodecs MP4 encoding.');
   }
 
-  if (
-    (chosen === 'webcodecs-h264' && !caps.supportsH264Hardware) ||
-    (chosen === 'webcodecs-hevc' && !caps.supportsHevcHardware)
-  ) {
-    if (params.renderOptions.encoder === 'auto') {
-      chosen = caps.supportsH264Hardware
-        ? 'webcodecs-h264'
-        : caps.supportsHevcHardware
-          ? 'webcodecs-hevc'
-          : 'mediarecorder-webm';
-    }
+  const chosen: RenderEncoderOption =
+    params.renderOptions.encoder === 'webcodecs-h264' ? 'webcodecs-h264' : 'webcodecs-hevc';
+
+  if (chosen === 'webcodecs-hevc' && !caps.supportsHevc) {
+    throw new Error(
+      'H.265 / HEVC encoding is not supported by your browser or GPU driver. Please switch encoder to H.264 (MP4).'
+    );
+  }
+  if (chosen === 'webcodecs-h264' && !caps.supportsH264) {
+    throw new Error('H.264 / AVC encoding is not supported by your browser or GPU driver.');
   }
 
-  if (chosen === 'webcodecs-h264' || chosen === 'webcodecs-hevc') {
-    try {
-      return await exportViaWebCodecs(params, chosen, caps);
-    } catch (err) {
-      if (params.signal.aborted) {
-        throw err;
-      }
-      // If auto mode hits an unsupported input codec in VideoDecoder, seamlessly fall back to MediaRecorder
-      if (params.renderOptions.encoder === 'auto' && caps.supportsMediaRecorder) {
-        return await exportViaMediaRecorder(params);
-      }
-      throw err;
-    }
-  }
-
-  return await exportViaMediaRecorder(params);
+  return exportViaWebCodecs(params, chosen, caps);
 }
 
 function extractDecoderDescription(mp4file: ISOFile, trackId: number): Uint8Array | undefined {
@@ -211,7 +191,7 @@ function extractDecoderDescription(mp4file: ISOFile, trackId: number): Uint8Arra
 
 async function exportViaWebCodecs(
   params: ExportVideoJobParams,
-  encoderChoice: 'webcodecs-h264' | 'webcodecs-hevc',
+  encoderChoice: RenderEncoderOption,
   caps: ExportCapabilities
 ): Promise<RenderProgress> {
   const {
@@ -227,7 +207,7 @@ async function exportViaWebCodecs(
   } = params;
 
   const encoderLabel =
-    encoderChoice === 'webcodecs-hevc' ? 'WebCodecs GPU (HEVC)' : 'WebCodecs GPU (H.264)';
+    encoderChoice === 'webcodecs-hevc' ? 'H.265 / HEVC (MP4)' : 'H.264 / AVC (MP4)';
 
   onProgress({
     status: 'preparing',
@@ -244,7 +224,6 @@ async function exportViaWebCodecs(
 
   // 1. Demux source MP4 via mp4box (chunked append for responsiveness)
   const mp4file: ISOFile = createFile();
-  let movieInfo: Movie | null = null;
   const videoSamples: Sample[] = [];
   const audioSamples: Sample[] = [];
   let videoTrackId = -1;
@@ -252,7 +231,6 @@ async function exportViaWebCodecs(
 
   const demuxReady = new Promise<Movie>((resolve, reject) => {
     mp4file.onReady = (info: Movie) => {
-      movieInfo = info;
       const vt = info.videoTracks[0];
       if (!vt) {
         reject(new Error('No video track found in MP4 container.'));
@@ -271,7 +249,6 @@ async function exportViaWebCodecs(
     };
   });
 
-  // Read file in 16MB slices into MP4Box
   const SLICE_SIZE = 16 * 1024 * 1024;
   mp4file.onSamples = (id: number, _user: unknown, samples: Sample[]) => {
     if (id === videoTrackId) {
@@ -302,7 +279,8 @@ async function exportViaWebCodecs(
     renderOptions.upscale1440p
   );
   const fps = Math.max(1, Math.round(params.videoInfo.fps || 60));
-  const totalFrames = videoSamples.length || Math.max(1, Math.round(params.videoInfo.durationSec * fps));
+  const totalFrames =
+    videoSamples.length || Math.max(1, Math.round(params.videoInfo.durationSec * fps));
 
   const decoderDescription = extractDecoderDescription(mp4file, vTrack.id);
   const decoderConfig: VideoDecoderConfig = {
@@ -313,7 +291,11 @@ async function exportViaWebCodecs(
     hardwareAcceleration: 'prefer-hardware',
   };
 
-  const decSupport = await VideoDecoder.isConfigSupported(decoderConfig);
+  let decSupport = await VideoDecoder.isConfigSupported(decoderConfig);
+  if (!decSupport.supported) {
+    decoderConfig.hardwareAcceleration = 'no-preference';
+    decSupport = await VideoDecoder.isConfigSupported(decoderConfig);
+  }
   if (!decSupport.supported) {
     throw new Error(`Browser WebCodecs cannot decode input codec "${vTrack.codec}".`);
   }
@@ -322,10 +304,11 @@ async function exportViaWebCodecs(
     encoderChoice === 'webcodecs-hevc'
       ? (caps.hevcCodecString ?? 'hvc1.1.6.L150.B0')
       : (caps.h264CodecString ?? 'avc1.640033');
+  const preferHardware =
+    encoderChoice === 'webcodecs-hevc' ? caps.hevcHardware : caps.h264Hardware;
 
   const target = new ArrayBufferTarget();
   const muxerCodec: 'avc' | 'hevc' = encoderChoice === 'webcodecs-hevc' ? 'hevc' : 'avc';
-
   const hasPassthroughAudio = Boolean(aTrack && audioSamples.length > 0);
 
   const muxer = new Muxer({
@@ -352,7 +335,6 @@ async function exportViaWebCodecs(
     throw new Error('Could not acquire 2D OffscreenCanvas rendering context.');
   }
 
-  // Dedicated cached overlay canvas: only re-rendered when the active OSD frame or SRT cue changes
   const overlayCanvas = new OffscreenCanvas(outWidth, outHeight);
   const overlayCtx = overlayCanvas.getContext('2d');
   let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
@@ -380,7 +362,7 @@ async function exportViaWebCodecs(
     height: outHeight,
     bitrate: Math.round(renderOptions.bitrateMbps * 1_000_000),
     framerate: fps,
-    hardwareAcceleration: 'prefer-hardware',
+    hardwareAcceleration: preferHardware ? 'prefer-hardware' : 'no-preference',
     latencyMode: 'realtime',
     bitrateMode: 'variable',
   });
@@ -394,8 +376,8 @@ async function exportViaWebCodecs(
       try {
         ctx.drawImage(frame, 0, 0, outWidth, outHeight);
         const timeMs = (frame.timestamp ?? 0) / 1000;
-        const osdFrame = findOsdFrameAtTime(osdTimeline, timeMs);
-        const srtCue = findSrtCueAtTime(srtTimeline, timeMs);
+        const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
+        const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
 
         if (overlayCtx) {
           if (osdFrame !== lastOsdFrame || srtCue !== lastSrtCue) {
@@ -403,7 +385,7 @@ async function exportViaWebCodecs(
             lastSrtCue = srtCue;
             overlayCtx.clearRect(0, 0, outWidth, outHeight);
             overlayHasContent = Boolean(
-              (osdFrame && font) || (osdOptions.srtEnabled && srtCue)
+              (osdOptions.osdEnabled && osdFrame && font) || (osdOptions.srtEnabled && srtCue)
             );
             if (overlayHasContent) {
               renderOsdAndSrtOverlay({
@@ -490,7 +472,6 @@ async function exportViaWebCodecs(
       setTimeout(done, 16);
     });
 
-  // Feed demuxed video samples with event-driven backpressure so GPU stays saturated
   for (let i = 0; i < videoSamples.length; i++) {
     if (signal.aborted) {
       videoDecoder.close();
@@ -528,7 +509,6 @@ async function exportViaWebCodecs(
 
   if (encodeError) throw encodeError;
 
-  // Mux passthrough AAC audio chunks if present
   if (hasPassthroughAudio && aTrack) {
     onProgress({
       status: 'muxing',
@@ -563,217 +543,16 @@ async function exportViaWebCodecs(
   muxer.finalize();
   const blob = new Blob([target.buffer], { type: 'video/mp4' });
   const outputUrl = URL.createObjectURL(blob);
-  const outputFileName = buildOutputFileName(file.name, 'mp4', renderOptions.upscale1440p);
+  const outputFileName = buildOutputFileName(file.name, renderOptions.upscale1440p);
 
   const result: RenderProgress = {
     status: 'done',
     progress: 100,
     currentFrame: totalFrames,
     totalFrames,
-    fpsSpeed: Math.round((totalFrames / Math.max(0.1, (performance.now() - startWall) / 1000)) * 10) / 10,
-    encoderUsed: encoderLabel,
-    outputUrl,
-    outputFileName,
-    outputSizeBytes: blob.size,
-    errorMessage: null,
-  };
-  onProgress(result);
-  return result;
-}
-
-async function exportViaMediaRecorder(params: ExportVideoJobParams): Promise<RenderProgress> {
-  const {
-    file,
-    videoInfo,
-    osdTimeline,
-    srtTimeline,
-    font,
-    firmware,
-    osdOptions,
-    renderOptions,
-    signal,
-    onProgress,
-  } = params;
-
-  const encoderLabel = 'MediaRecorder (WebM GPU)';
-  const { width: outWidth, height: outHeight } = computeTargetDimensions(
-    videoInfo.width || 1920,
-    videoInfo.height || 1080,
-    renderOptions.upscale1440p
-  );
-  const fps = Math.max(24, Math.min(60, Math.round(videoInfo.fps || 60)));
-
-  const video = document.createElement('video');
-  const srcUrl = URL.createObjectURL(file);
-  video.src = srcUrl;
-  video.crossOrigin = 'anonymous';
-  video.muted = false;
-  video.playsInline = true;
-
-  await new Promise<void>((resolve, reject) => {
-    video.onloadedmetadata = () => resolve();
-    video.onerror = () => reject(new Error('Failed to load video for MediaRecorder export.'));
-  });
-
-  const canvas = document.createElement('canvas');
-  canvas.width = outWidth;
-  canvas.height = outHeight;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) {
-    URL.revokeObjectURL(srcUrl);
-    throw new Error('Could not initialize export canvas.');
-  }
-
-  const overlayCanvas = document.createElement('canvas');
-  overlayCanvas.width = outWidth;
-  overlayCanvas.height = outHeight;
-  const overlayCtx = overlayCanvas.getContext('2d');
-  let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
-  let lastSrtCue: ReturnType<typeof findSrtCueAtTime> | undefined = undefined;
-  let overlayHasContent = false;
-
-  const stream = canvas.captureStream(fps);
-
-  // Route audio track into MediaRecorder stream if video has audio
-  let audioCtx: AudioContext | null = null;
-  if (videoInfo.hasAudio) {
-    try {
-      audioCtx = new AudioContext();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      for (const track of dest.stream.getAudioTracks()) {
-        stream.addTrack(track);
-      }
-    } catch {
-      // Proceed video-only if audio graph cannot attach
-    }
-  }
-
-  const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-    ? 'video/webm;codecs=vp9,opus'
-    : MediaRecorder.isTypeSupported('video/webm;codecs=vp8')
-      ? 'video/webm;codecs=vp8'
-      : 'video/webm';
-
-  const recorder = new MediaRecorder(stream, {
-    mimeType,
-    videoBitsPerSecond: Math.round(renderOptions.bitrateMbps * 1_000_000),
-  });
-
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data.size > 0) chunks.push(ev.data);
-  };
-
-  const totalFrames = Math.max(1, Math.round((video.duration || videoInfo.durationSec || 1) * fps));
-  const startWall = performance.now();
-  let lastProgressAt = 0;
-  let stopped = false;
-
-  const stopPromise = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => {
-      stopped = true;
-      resolve(new Blob(chunks, { type: 'video/webm' }));
-    };
-    recorder.onerror = () => {
-      stopped = true;
-      reject(new Error('MediaRecorder encountered an encoding error.'));
-    };
-  });
-
-  recorder.start(250);
-  await video.play();
-
-  const drawLoop = () => {
-    if (stopped || signal.aborted) return;
-    ctx.drawImage(video, 0, 0, outWidth, outHeight);
-    const timeMs = video.currentTime * 1000;
-    const osdFrame = findOsdFrameAtTime(osdTimeline, timeMs);
-    const srtCue = findSrtCueAtTime(srtTimeline, timeMs);
-
-    if (overlayCtx) {
-      if (osdFrame !== lastOsdFrame || srtCue !== lastSrtCue) {
-        lastOsdFrame = osdFrame;
-        lastSrtCue = srtCue;
-        overlayCtx.clearRect(0, 0, outWidth, outHeight);
-        overlayHasContent = Boolean(
-          (osdFrame && font) || (osdOptions.srtEnabled && srtCue)
-        );
-        if (overlayHasContent) {
-          renderOsdAndSrtOverlay({
-            ctx: overlayCtx,
-            canvasWidth: outWidth,
-            canvasHeight: outHeight,
-            osdFrame,
-            srtCue,
-            font,
-            firmware,
-            options: osdOptions,
-          });
-        }
-      }
-      if (overlayHasContent) {
-        ctx.drawImage(overlayCanvas, 0, 0);
-      }
-    }
-
-    const now = performance.now();
-    if (now - lastProgressAt >= 150) {
-      lastProgressAt = now;
-      const ratio = video.duration > 0 ? Math.min(1, video.currentTime / video.duration) : 0;
-      const currentFrame = Math.round(ratio * totalFrames);
-      const elapsed = Math.max(0.1, (now - startWall) / 1000);
-      onProgress({
-        status: 'rendering',
-        progress: Math.min(99, Math.round(ratio * 99)),
-        currentFrame,
-        totalFrames,
-        fpsSpeed: Math.round((currentFrame / elapsed) * 10) / 10,
-        encoderUsed: encoderLabel,
-        outputUrl: null,
-        outputFileName: null,
-        outputSizeBytes: 0,
-        errorMessage: null,
-      });
-    }
-
-    if (!video.ended && !video.paused) {
-      requestAnimationFrame(drawLoop);
-    }
-  };
-
-  requestAnimationFrame(drawLoop);
-
-  await new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      video.pause();
-      if (recorder.state !== 'inactive') recorder.stop();
-      reject(new Error('Render cancelled.'));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    video.onended = () => {
-      signal.removeEventListener('abort', onAbort);
-      if (recorder.state !== 'inactive') recorder.stop();
-      resolve();
-    };
-  });
-
-  const blob = await stopPromise;
-  URL.revokeObjectURL(srcUrl);
-  if (audioCtx) {
-    await audioCtx.close().catch(() => {});
-  }
-
-  const outputUrl = URL.createObjectURL(blob);
-  const outputFileName = buildOutputFileName(file.name, 'webm', renderOptions.upscale1440p);
-
-  const result: RenderProgress = {
-    status: 'done',
-    progress: 100,
-    currentFrame: totalFrames,
-    totalFrames,
-    fpsSpeed: Math.round((totalFrames / Math.max(0.1, (performance.now() - startWall) / 1000)) * 10) / 10,
+    fpsSpeed:
+      Math.round((totalFrames / Math.max(0.1, (performance.now() - startWall) / 1000)) * 10) /
+      10,
     encoderUsed: encoderLabel,
     outputUrl,
     outputFileName,

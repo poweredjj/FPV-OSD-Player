@@ -166,6 +166,8 @@ export type SrtRenderToken =
   | { kind: 'distance'; value: string }
   | { kind: 'sbat'; value: string }
   | { kind: 'gbat'; value: string }
+  | { kind: 'airtemp'; value: string }
+  | { kind: 'gndtemp'; value: string }
   | { kind: 'field'; key: string; value: string }
   | { kind: 'raw'; text: string };
 
@@ -219,6 +221,14 @@ export function buildSrtRenderTokens(
     }
     if (keyLower === 'gbat') {
       tokens.push({ kind: 'gbat', value: val });
+      continue;
+    }
+    if (keyLower === 'airtemp') {
+      tokens.push({ kind: 'airtemp', value: val });
+      continue;
+    }
+    if (keyLower === 'gndtemp' || keyLower === 'gtemp') {
+      tokens.push({ kind: 'gndtemp', value: val });
       continue;
     }
 

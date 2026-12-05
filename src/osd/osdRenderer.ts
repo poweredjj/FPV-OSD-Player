@@ -404,12 +404,18 @@ export function renderOsdAndSrtOverlay({
     const boxW = Math.min(maxBoxW, layout.boxW);
     const boxH = layout.boxH;
     const centerX = canvasWidth / 2;
-    const topMarginY = Math.round(canvasHeight * 0.045);
-    const bottomEdgeGap = Math.max(6, Math.round(canvasHeight * 0.008));
-    const cy =
+    const rawEdgeMargin =
+      typeof options.srtEdgeMargin === 'number' && Number.isFinite(options.srtEdgeMargin)
+        ? Math.max(0, Math.min(200, options.srtEdgeMargin))
+        : 12;
+    const edgeGapPx = Math.round(rawEdgeMargin * (canvasHeight / 1080));
+    const minCy = boxH / 2;
+    const maxCy = Math.max(minCy, canvasHeight - boxH / 2);
+    const rawCy =
       options.srtPosition === 'top'
-        ? topMarginY
-        : canvasHeight - bottomEdgeGap - boxH / 2;
+        ? edgeGapPx + boxH / 2
+        : canvasHeight - edgeGapPx - boxH / 2;
+    const cy = Math.max(minCy, Math.min(maxCy, rawCy));
 
     // Background pill container
     ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
@@ -535,6 +541,19 @@ function measureSrtTokensLayout(
         });
         break;
       }
+      case 'airtemp':
+      case 'gndtemp': {
+        const iconW = Math.round(fontSize * 1.48);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
       case 'field': {
         const text = `${token.key}:${token.value}`;
         const textW = ctx.measureText(text).width;
@@ -637,6 +656,18 @@ function drawSrtToken(
 
   if (token.kind === 'sbat') {
     drawStackedDroneBatteryIcon(ctx, x, cy, iconW, fontSize);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'airtemp') {
+    drawAirTempIcon(ctx, x, cy, iconW, fontSize);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'gndtemp') {
+    drawGndTempIcon(ctx, x, cy, iconW, fontSize);
     drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
     return;
   }
@@ -1017,6 +1048,151 @@ function drawStackedDroneBatteryIcon(
   ctx.restore();
 }
 
+/** Vertical thermometer glyph shared by AirTemp and GndTemp */
+function drawThermometerIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  h: number
+): void {
+  const topY = cy - h * 0.44;
+  const bulbCy = cy + h * 0.28;
+  const bulbR = Math.max(2.1, h * 0.19);
+  const stemLw = Math.max(1.5, h * 0.14);
+  const tickLen = Math.max(1.8, h * 0.14);
+
+  ctx.save();
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.fillStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Vertical tube
+    ctx.lineWidth = pass === 'halo' ? stemLw + Math.max(1.6, h * 0.14) : stemLw;
+    ctx.beginPath();
+    ctx.moveTo(cx, topY);
+    ctx.lineTo(cx, bulbCy);
+    ctx.stroke();
+
+    // Bottom bulb
+    ctx.beginPath();
+    ctx.arc(cx, bulbCy, pass === 'halo' ? bulbR + Math.max(0.9, h * 0.08) : bulbR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Two subtle scale tick marks on the right
+    const tickLw = Math.max(1, h * 0.075);
+    ctx.lineWidth = pass === 'halo' ? tickLw * 2 : tickLw;
+    ctx.beginPath();
+    ctx.moveTo(cx + stemLw * 0.7, cy - h * 0.26);
+    ctx.lineTo(cx + stemLw * 0.7 + tickLen, cy - h * 0.26);
+    ctx.moveTo(cx + stemLw * 0.7, cy - h * 0.06);
+    ctx.lineTo(cx + stemLw * 0.7 + tickLen, cy - h * 0.06);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Air/wind flow icon on left + thermometer on right (for AirTemp) */
+function drawAirTempIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  iconW: number,
+  fontSize: number
+): void {
+  const windLeft = x + iconW * 0.04;
+  const windRight = x + iconW * 0.54;
+  const curlR = Math.max(1.8, fontSize * 0.14);
+  const lw = Math.max(1.25, fontSize * 0.095);
+
+  ctx.save();
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineWidth = pass === 'halo' ? lw * 1.95 : lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Top streamline curling upward
+    const yTop = cy - fontSize * 0.23;
+    ctx.beginPath();
+    ctx.moveTo(windLeft, yTop);
+    ctx.lineTo(windRight - curlR * 0.6, yTop);
+    ctx.arc(windRight - curlR * 0.6, yTop - curlR, curlR, Math.PI * 0.5, -Math.PI * 0.9, true);
+    ctx.stroke();
+
+    // Middle streamline
+    ctx.beginPath();
+    ctx.moveTo(windLeft + iconW * 0.05, cy);
+    ctx.lineTo(windRight + iconW * 0.04, cy);
+    ctx.stroke();
+
+    // Bottom streamline curling downward
+    const yBot = cy + fontSize * 0.23;
+    ctx.beginPath();
+    ctx.moveTo(windLeft, yBot);
+    ctx.lineTo(windRight - curlR * 1.2, yBot);
+    ctx.arc(windRight - curlR * 1.2, yBot + curlR, curlR, -Math.PI * 0.5, Math.PI * 0.9, false);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  drawThermometerIcon(ctx, x + iconW * 0.8, cy, fontSize * 0.98);
+}
+
+/** FPV Goggles icon on left + thermometer on right (for GndTemp) */
+function drawGndTempIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  iconW: number,
+  fontSize: number
+): void {
+  const gw = iconW * 0.58;
+  const gh = fontSize * 0.56;
+  const gx = x + iconW * 0.02;
+  const gy = cy - gh / 2;
+  const gCx = gx + gw / 2;
+
+  ctx.save();
+  const traceGoggles = () => {
+    ctx.beginPath();
+    ctx.moveTo(gx + 2, gy);
+    ctx.lineTo(gx + gw - 2, gy);
+    ctx.quadraticCurveTo(gx + gw, gy, gx + gw, gy + 2);
+    ctx.lineTo(gx + gw, gy + gh - 2);
+    ctx.quadraticCurveTo(gx + gw, gy + gh, gx + gw - 2, gy + gh);
+    ctx.lineTo(gCx + gw * 0.16, gy + gh);
+    ctx.lineTo(gCx, gy + gh * 0.68);
+    ctx.lineTo(gCx - gw * 0.16, gy + gh);
+    ctx.lineTo(gx + 2, gy + gh);
+    ctx.quadraticCurveTo(gx, gy + gh, gx, gy + gh - 2);
+    ctx.lineTo(gx, gy + 2);
+    ctx.quadraticCurveTo(gx, gy, gx + 2, gy);
+    ctx.closePath();
+  };
+
+  ctx.lineWidth = Math.max(2, fontSize * 0.13);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+  traceGoggles();
+  ctx.stroke();
+
+  ctx.fillStyle = '#F8FAFC';
+  traceGoggles();
+  ctx.fill();
+
+  ctx.fillStyle = '#0B0D10';
+  const lensW = gw * 0.28;
+  const lensH = gh * 0.42;
+  roundRect(ctx, gx + gw * 0.13, gy + gh * 0.24, lensW, lensH, 1.2);
+  ctx.fill();
+  roundRect(ctx, gx + gw * 0.59, gy + gh * 0.24, lensW, lensH, 1.2);
+  ctx.fill();
+  ctx.restore();
+
+  drawThermometerIcon(ctx, x + iconW * 0.81, cy, fontSize * 0.98);
+}
+
 function drawSignalBarsIcon(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   x: number,
@@ -1058,7 +1234,10 @@ export function hasSrtFieldIcon(fieldName: string): boolean {
     key === 'bitrate' ||
     key === 'distance' ||
     key === 'gbat' ||
-    key === 'sbat'
+    key === 'sbat' ||
+    key === 'airtemp' ||
+    key === 'gndtemp' ||
+    key === 'gtemp'
   );
 }
 
@@ -1102,6 +1281,12 @@ export function drawSrtFieldPreviewIcon(
   } else if (key === 'sbat') {
     const iconW = Math.round(fontSize * 1.12);
     drawStackedDroneBatteryIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
+  } else if (key === 'airtemp') {
+    const iconW = Math.round(fontSize * 1.48);
+    drawAirTempIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
+  } else if (key === 'gndtemp' || key === 'gtemp') {
+    const iconW = Math.round(fontSize * 1.48);
+    drawGndTempIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
   }
 }
 

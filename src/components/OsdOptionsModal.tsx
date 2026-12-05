@@ -27,6 +27,7 @@ interface OsdOptionsModalProps {
   activeFont: LoadedFontAsset | null;
   hasCustomFont: boolean;
   onResetCustomFont: () => void;
+  onResetFont: () => void;
   srtTimeline: SrtTimeline | null;
 }
 
@@ -78,6 +79,7 @@ export function OsdOptionsModal({
   activeFont,
   hasCustomFont,
   onResetCustomFont,
+  onResetFont,
   srtTimeline,
 }: OsdOptionsModalProps) {
   const [shouldRender, setShouldRender] = useState(open);
@@ -195,15 +197,24 @@ export function OsdOptionsModal({
               >
                 Font
               </label>
-              {hasCustomFont && activeFont && (
+              <div className="flex items-center gap-1.5 min-w-0">
+                {hasCustomFont && activeFont && (
+                  <button
+                    type="button"
+                    onClick={onResetCustomFont}
+                    className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer truncate"
+                  >
+                    Clear custom PNG ({activeFont.name})
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={onResetCustomFont}
-                  className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer truncate"
+                  onClick={onResetFont}
+                  className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer shrink-0"
                 >
-                  Clear custom PNG ({activeFont.name})
+                  Reset
                 </button>
-              )}
+              </div>
             </div>
 
             {(() => {
@@ -431,62 +442,43 @@ export function OsdOptionsModal({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                  Position
-                </span>
-                <div className="inline-flex rounded-md border border-slate-300/80 dark:border-white/15 p-0.5 bg-white/70 dark:bg-[#1A2029]/80">
-                  {(['bottom', 'top'] as const).map((pos) => (
-                    <button
-                      key={pos}
-                      type="button"
-                      onClick={() => update({ srtPosition: pos })}
-                      className={`px-2.5 py-1 text-xs font-medium rounded capitalize cursor-pointer ${
-                        options.srtPosition === pos
-                          ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
-                          : 'text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {pos}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                  Scale
-                </span>
-                <select
-                  aria-label="SRT text scale"
-                  value={options.srtScale}
-                  onChange={(e) => update({ srtScale: Number(e.target.value) })}
-                  className="px-2 py-1 text-xs font-mono rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80"
-                >
-                  <option value={0.8}>0.8×</option>
-                  <option value={1}>1.0×</option>
-                  <option value={1.2}>1.2×</option>
-                  <option value={1.4}>1.4×</option>
-                </select>
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Position
+              </span>
+              <div className="inline-flex rounded-md border border-slate-300/80 dark:border-white/15 p-0.5 bg-white/70 dark:bg-[#1A2029]/80">
+                {(['bottom', 'top'] as const).map((pos) => (
+                  <button
+                    key={pos}
+                    type="button"
+                    onClick={() => update({ srtPosition: pos })}
+                    className={`px-2.5 py-1 text-xs font-medium rounded capitalize cursor-pointer ${
+                      options.srtPosition === pos
+                        ? 'bg-white dark:bg-[#27303D] text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {pos}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <label
-                  htmlFor="srt-margins-range"
+                  htmlFor="srt-scale-range"
                   className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
                 >
-                  Margins
+                  Scale
                 </label>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
-                    {options.srtMargin} px
+                    {options.srtScale.toFixed(2)}×
                   </span>
                   <button
                     type="button"
-                    onClick={() => update({ srtMargin: 28 })}
+                    onClick={() => update({ srtScale: 1 })}
                     className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
                   >
                     Reset
@@ -494,16 +486,90 @@ export function OsdOptionsModal({
                 </div>
               </div>
               <input
-                id="srt-margins-range"
+                id="srt-scale-range"
                 type="range"
-                aria-label="Margins between SRT elements"
-                min={6}
-                max={64}
-                step={2}
-                value={options.srtMargin}
-                onChange={(e) => update({ srtMargin: Number(e.target.value) })}
+                aria-label="SRT text scale"
+                min={0.5}
+                max={2}
+                step={0.05}
+                value={Math.max(0.5, Math.min(2, options.srtScale))}
+                onChange={(e) => update({ srtScale: Number(e.target.value) })}
                 className="w-full fpv-range rounded-full h-1"
               />
+            </div>
+
+            <div className="space-y-2.5 pt-0.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Margins
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label
+                    htmlFor="srt-margins-range"
+                    className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                  >
+                    Between elements
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                      {options.srtMargin} px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => update({ srtMargin: 28 })}
+                      className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="srt-margins-range"
+                  type="range"
+                  aria-label="Margins between SRT elements"
+                  min={6}
+                  max={64}
+                  step={2}
+                  value={options.srtMargin}
+                  onChange={(e) => update({ srtMargin: Number(e.target.value) })}
+                  className="w-full fpv-range rounded-full h-1"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label
+                    htmlFor="srt-edge-margin-range"
+                    className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                  >
+                    Edge
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                      {options.srtEdgeMargin} px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => update({ srtEdgeMargin: 12 })}
+                      className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="srt-edge-margin-range"
+                  type="range"
+                  aria-label="SRT distance from video edge"
+                  min={0}
+                  max={200}
+                  step={2}
+                  value={options.srtEdgeMargin}
+                  onChange={(e) => update({ srtEdgeMargin: Number(e.target.value) })}
+                  className="w-full fpv-range rounded-full h-1"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5 pt-1">
@@ -534,7 +600,10 @@ export function OsdOptionsModal({
         <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200/70 dark:border-white/15 shrink-0">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              if (hasCustomFont) {
+                onResetFont();
+              }
               onChange({
                 ...options,
                 offsetX: 0,
@@ -546,8 +615,9 @@ export function OsdOptionsModal({
                 srtPosition: 'bottom',
                 srtScale: 1,
                 srtMargin: 28,
-              })
-            }
+                srtEdgeMargin: 12,
+              });
+            }}
             className="text-xs font-medium text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] cursor-pointer"
           >
             Reset all options

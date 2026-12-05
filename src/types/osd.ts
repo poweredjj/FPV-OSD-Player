@@ -89,6 +89,7 @@ export interface OsdOptions {
   srtPosition: 'bottom' | 'top';
   srtScale: number;
   srtMargin: number;
+  srtEdgeMargin: number;
   masks: OsdMask[];
 }
 

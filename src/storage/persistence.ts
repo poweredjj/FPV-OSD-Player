@@ -52,6 +52,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   srtPosition: 'bottom',
   srtScale: 1,
   srtMargin: 28,
+  srtEdgeMargin: 12,
   masks: [],
 };
 
@@ -179,11 +180,18 @@ export function loadOsdOptions(): OsdOptions {
       srtEnabled: migrated && typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : false,
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',
-      srtScale: typeof parsed.srtScale === 'number' ? parsed.srtScale : 1,
+      srtScale:
+        typeof parsed.srtScale === 'number' && Number.isFinite(parsed.srtScale)
+          ? Math.max(0.5, Math.min(2, parsed.srtScale))
+          : 1,
       srtMargin:
         typeof parsed.srtMargin === 'number' && Number.isFinite(parsed.srtMargin)
           ? Math.max(6, Math.min(64, parsed.srtMargin))
           : 28,
+      srtEdgeMargin:
+        typeof parsed.srtEdgeMargin === 'number' && Number.isFinite(parsed.srtEdgeMargin)
+          ? Math.max(0, Math.min(200, parsed.srtEdgeMargin))
+          : 12,
       masks: sanitizeMasks(parsed.masks),
     };
     if (!migrated) {

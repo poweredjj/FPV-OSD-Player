@@ -5,6 +5,7 @@ const CANONICAL_FIELD_ORDER = [
   'CH',
   'FlightTime',
   'SBat',
+  'VBat',
   'GBat',
   'Delay',
   'Bitrate',
@@ -171,6 +172,23 @@ export type SrtRenderToken =
   | { kind: 'field'; key: string; value: string }
   | { kind: 'raw'; text: string };
 
+function formatVoltageUnit(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  if (/[vV]$/.test(trimmed)) return trimmed;
+  return `${trimmed}V`;
+}
+
+function formatCelsiusUnit(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  if (/°\s*[cCfF]$/.test(trimmed)) return trimmed;
+  if (/(\d|\s)[cC]$/.test(trimmed)) {
+    return trimmed.replace(/[cC]$/, '°C');
+  }
+  return `${trimmed}°C`;
+}
+
 export function buildSrtRenderTokens(
   cue: SrtCue,
   hiddenFields: string[]
@@ -215,20 +233,20 @@ export function buildSrtRenderTokens(
       tokens.push({ kind: 'distance', value: val });
       continue;
     }
-    if (keyLower === 'sbat') {
-      tokens.push({ kind: 'sbat', value: val });
+    if (keyLower === 'sbat' || keyLower === 'vbat') {
+      tokens.push({ kind: 'sbat', value: formatVoltageUnit(val) });
       continue;
     }
     if (keyLower === 'gbat') {
-      tokens.push({ kind: 'gbat', value: val });
+      tokens.push({ kind: 'gbat', value: formatVoltageUnit(val) });
       continue;
     }
     if (keyLower === 'airtemp') {
-      tokens.push({ kind: 'airtemp', value: val });
+      tokens.push({ kind: 'airtemp', value: formatCelsiusUnit(val) });
       continue;
     }
     if (keyLower === 'gndtemp' || keyLower === 'gtemp') {
-      tokens.push({ kind: 'gndtemp', value: val });
+      tokens.push({ kind: 'gndtemp', value: formatCelsiusUnit(val) });
       continue;
     }
 

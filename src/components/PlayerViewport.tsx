@@ -1,6 +1,8 @@
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type DragEvent,
@@ -37,6 +39,10 @@ import type {
   VideoInfo,
 } from '../types/osd';
 
+export interface PlayerViewportHandle {
+  captureThumbnailDataUrl: () => string | null;
+}
+
 interface PlayerViewportProps {
   videoFile: File | null;
   videoUrl: string | null;
@@ -54,6 +60,7 @@ interface PlayerViewportProps {
   onPlaybackSpeedChange: (speed: number) => void;
   onVideoMetadata: (meta: { width: number; height: number; durationSec: number }) => void;
   hasActiveModal: boolean;
+  autoPlayOnLoad?: boolean;
   resetVersion?: number;
   onOpenMp4: () => void;
   onFilesDropped: (files: FileList | File[]) => void;
@@ -81,27 +88,31 @@ function formatTimecode(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function PlayerViewport({
-  videoFile,
-  videoUrl,
-  videoInfo,
-  osdTimeline,
-  srtTimeline,
-  activeFont,
-  firmware,
-  osdOptions,
-  onChangeOsdOptions,
-  addingMask,
-  onFinishAddingMask,
-  showMasks,
-  playbackSpeed,
-  onPlaybackSpeedChange,
-  onVideoMetadata,
-  hasActiveModal,
-  resetVersion = 0,
-  onOpenMp4,
-  onFilesDropped,
-}: PlayerViewportProps) {
+export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportProps>(function PlayerViewport(
+  {
+    videoFile,
+    videoUrl,
+    videoInfo,
+    osdTimeline,
+    srtTimeline,
+    activeFont,
+    firmware,
+    osdOptions,
+    onChangeOsdOptions,
+    addingMask,
+    onFinishAddingMask,
+    showMasks,
+    playbackSpeed,
+    onPlaybackSpeedChange,
+    onVideoMetadata,
+    hasActiveModal,
+    autoPlayOnLoad = true,
+    resetVersion = 0,
+    onOpenMp4,
+    onFilesDropped,
+  },
+  ref
+) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -140,6 +151,51 @@ export function PlayerViewport({
   const maskDragRef = useRef<MaskDragState | null>(null);
 
   const [canvasRect, setCanvasRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      captureThumbnailDataUrl: () => {
+        const videoSource = useFallbackVideo ? videoRef.current : videoCanvasRef.current;
+        const overlayCanvas = canvasRef.current;
+
+        const srcW =
+          useFallbackVideo
+            ? videoRef.current?.videoWidth || videoInfo?.width || 0
+            : videoCanvasRef.current?.width || videoInfo?.width || 0;
+        const srcH =
+          useFallbackVideo
+            ? videoRef.current?.videoHeight || videoInfo?.height || 0
+            : videoCanvasRef.current?.height || videoInfo?.height || 0;
+
+        if (!videoSource || srcW <= 0 || srcH <= 0) return null;
+
+        const thumbW = 160;
+        const thumbH = Math.max(40, Math.round((srcH / srcW) * thumbW));
+        const thumbCanvas = document.createElement('canvas');
+        thumbCanvas.width = thumbW;
+        thumbCanvas.height = thumbH;
+        const tCtx = thumbCanvas.getContext('2d', { alpha: false });
+        if (!tCtx) return null;
+
+        tCtx.fillStyle = '#000000';
+        tCtx.fillRect(0, 0, thumbW, thumbH);
+        tCtx.imageSmoothingEnabled = true;
+        tCtx.imageSmoothingQuality = 'high';
+
+        try {
+          tCtx.drawImage(videoSource, 0, 0, thumbW, thumbH);
+          if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
+            tCtx.drawImage(overlayCanvas, 0, 0, thumbW, thumbH);
+          }
+          return thumbCanvas.toDataURL('image/jpeg', 0.82);
+        } catch {
+          return null;
+        }
+      },
+    }),
+    [useFallbackVideo, videoInfo?.height, videoInfo?.width]
+  );
 
   useEffect(() => {
     if (resetVersion <= 0) return;
@@ -284,10 +340,12 @@ export function PlayerViewport({
   updateCanvasBoundsRef.current = updateCanvasBounds;
   const onVideoMetadataRef = useRef(onVideoMetadata);
   onVideoMetadataRef.current = onVideoMetadata;
-  const latestAudioRef = useRef({ volume, muted, speed: playbackSpeed });
-  latestAudioRef.current = { volume, muted, speed: playbackSpeed };
+  const latestAudioRef = useRef({ volume, muted, speed: playbackSpeed, autoPlay: autoPlayOnLoad });
+  latestAudioRef.current = { volume, muted, speed: playbackSpeed, autoPlay: autoPlayOnLoad };
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
 
   // ResizeObserver for responsive viewport tracking
   useEffect(() => {
@@ -308,7 +366,7 @@ export function PlayerViewport({
     drawCurrentOverlay();
   }, [drawCurrentOverlay, updateCanvasBounds, videoUrl]);
 
-  // Auto-hide controls (strictly 1s on fullscreen enter, 3s on fullscreen click/tap)
+  // Auto-hide controls cleanly without unrelated effect cleanups canceling fullscreen timers
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
@@ -316,10 +374,17 @@ export function PlayerViewport({
     }
   }, []);
 
+  useEffect(() => {
+    return () => {
+      clearHideTimer();
+    };
+  }, [clearHideTimer]);
+
   const scheduleFullscreenHide = useCallback(
     (delayMs: number) => {
       clearHideTimer();
       hideTimerRef.current = window.setTimeout(() => {
+        hideTimerRef.current = null;
         setControlsVisible(false);
         setHoveringControls(false);
       }, delayMs);
@@ -350,10 +415,10 @@ export function PlayerViewport({
       return;
     }
 
-    const { speed, volume: initVol, muted: initMuted } = latestAudioRef.current;
+    const { speed, volume: initVol, muted: initMuted, autoPlay } = latestAudioRef.current;
     const player = new WebCodecsVideoPlayer(
       videoFile,
-      { speed, volume: initVol, muted: initMuted },
+      { speed, volume: initVol, muted: initMuted, autoPlay },
       {
         onReady: (meta) => {
           mediaDimsRef.current = { width: meta.width, height: meta.height };
@@ -393,7 +458,14 @@ export function PlayerViewport({
         },
         onPlayStateChange: (playing) => {
           setIsPlaying(playing);
-          if (!playing && !isFullscreenRef.current) {
+          if (isFullscreenRef.current) {
+            if (playing) {
+              scheduleFullscreenHide(1000);
+            } else {
+              clearHideTimer();
+              setControlsVisible(true);
+            }
+          } else if (!playing) {
             setControlsVisible(true);
           }
         },
@@ -401,7 +473,7 @@ export function PlayerViewport({
           setIsPlaying(false);
           if (isFullscreenRef.current) {
             setControlsVisible(true);
-            scheduleFullscreenHide(3000);
+            scheduleFullscreenHide(1000);
           } else {
             setControlsVisible(true);
           }
@@ -421,7 +493,7 @@ export function PlayerViewport({
         wcPlayerRef.current = null;
       }
     };
-  }, [scheduleFullscreenHide, videoFile, videoUrl]);
+  }, [clearHideTimer, scheduleFullscreenHide, videoFile, videoUrl]);
 
   // Clean HTML5 <video> fallback sync (only active when WebCodecs cannot decode an exotic codec)
   useEffect(() => {
@@ -480,7 +552,7 @@ export function PlayerViewport({
     };
   }, [drawCurrentOverlay, isPlaying, useFallbackVideo, videoUrl]);
 
-  // Auto-play fallback <video> if active
+  // Auto-play fallback <video> if active AND autoPlayOnLoad is requested
   useEffect(() => {
     if (!useFallbackVideo) return;
     const video = videoRef.current;
@@ -492,6 +564,8 @@ export function PlayerViewport({
     video.playbackRate = playbackSpeed;
     video.preservesPitch = false;
 
+    if (!autoPlayOnLoad) return;
+
     const playAttempt = video.play();
     if (playAttempt && typeof playAttempt.catch === 'function') {
       playAttempt.catch(() => {
@@ -500,35 +574,37 @@ export function PlayerViewport({
         video.play().catch(() => {});
       });
     }
-  }, [muted, playbackSpeed, useFallbackVideo, videoUrl, volume]);
+  }, [autoPlayOnLoad, muted, playbackSpeed, useFallbackVideo, videoUrl, volume]);
 
   const resetDesktopHideTimer = useCallback(() => {
-    if (isFullscreen) return;
+    if (isFullscreenRef.current) return;
     setControlsVisible(true);
     clearHideTimer();
     if (isPlaying && !hoveringControls && !isScrubbingRef.current) {
       hideTimerRef.current = window.setTimeout(() => {
-        setControlsVisible(false);
+        hideTimerRef.current = null;
+        if (!isFullscreenRef.current) {
+          setControlsVisible(false);
+        }
       }, 2200);
     }
-  }, [clearHideTimer, hoveringControls, isFullscreen, isPlaying]);
+  }, [clearHideTimer, hoveringControls, isPlaying]);
 
   useEffect(() => {
     if (!isFullscreen) {
       resetDesktopHideTimer();
     }
-    return () => {
-      clearHideTimer();
-    };
-  }, [clearHideTimer, isFullscreen, resetDesktopHideTimer]);
+  }, [isFullscreen, resetDesktopHideTimer]);
 
   // Fullscreen state listener: hide bottom darkening & controls after 1000ms
   useEffect(() => {
     const onFsChange = () => {
       const fs = Boolean(document.fullscreenElement);
+      isFullscreenRef.current = fs;
       setIsFullscreen(fs);
       clearHideTimer();
       if (fs) {
+        setHoveringControls(false);
         setControlsVisible(true);
         scheduleFullscreenHide(1000);
       } else {
@@ -550,6 +626,9 @@ export function PlayerViewport({
         wcPlayerRef.current.pause();
       } else {
         wcPlayerRef.current.play();
+        if (isFullscreenRef.current) {
+          scheduleFullscreenHide(1000);
+        }
       }
       return;
     }
@@ -560,23 +639,27 @@ export function PlayerViewport({
       video.playbackRate = playbackSpeed;
       video.preservesPitch = false;
       video.play().catch(() => {});
+      if (isFullscreenRef.current) {
+        scheduleFullscreenHide(1000);
+      }
     } else {
       video.pause();
     }
-  }, [isPlaying, playbackSpeed, useFallbackVideo, videoUrl]);
+  }, [isPlaying, playbackSpeed, scheduleFullscreenHide, useFallbackVideo, videoUrl]);
 
   const handleVideoSurfaceClick = useCallback(() => {
     if (addingMask) return;
     wcPlayerRef.current?.unlockAudio();
 
-    if (isFullscreen) {
+    if (isFullscreenRef.current) {
       if (!controlsVisible) {
         setControlsVisible(true);
-        scheduleFullscreenHide(3000);
+        scheduleFullscreenHide(isPlayingRef.current ? 1000 : 3000);
         return;
       }
+      const willPlay = !isPlayingRef.current;
       togglePlay();
-      scheduleFullscreenHide(3000);
+      scheduleFullscreenHide(willPlay ? 1000 : 3000);
       return;
     }
 
@@ -585,7 +668,6 @@ export function PlayerViewport({
   }, [
     addingMask,
     controlsVisible,
-    isFullscreen,
     resetDesktopHideTimer,
     scheduleFullscreenHide,
     togglePlay,
@@ -1095,18 +1177,24 @@ export function PlayerViewport({
                 e.currentTarget.playbackRate = playbackSpeed;
                 e.currentTarget.preservesPitch = false;
                 setIsPlaying(true);
+                if (isFullscreenRef.current) {
+                  scheduleFullscreenHide(1000);
+                }
               }}
               onPause={() => {
                 setIsPlaying(false);
-                if (!isFullscreen) {
+                if (!isFullscreenRef.current) {
+                  setControlsVisible(true);
+                } else {
+                  clearHideTimer();
                   setControlsVisible(true);
                 }
               }}
               onEnded={() => {
                 setIsPlaying(false);
-                if (isFullscreen) {
+                if (isFullscreenRef.current) {
                   setControlsVisible(true);
-                  scheduleFullscreenHide(3000);
+                  scheduleFullscreenHide(1000);
                 } else {
                   setControlsVisible(true);
                 }
@@ -1133,8 +1221,9 @@ export function PlayerViewport({
             className="absolute pointer-events-none"
           />
 
-          {/* Interactive OSD Mask Overlay (for drawing & corner resizing) */}
-          {(addingMask || (showMasks && osdOptions.masks.length > 0)) && canvasRect.width > 0 && (
+          {/* Interactive OSD Mask Overlay (hidden completely during clean fullscreen playback) */}
+          {(addingMask || (showMasks && (!isFullscreen || showBottomBar) && osdOptions.masks.length > 0)) &&
+            canvasRect.width > 0 && (
             <div
               ref={maskLayerRef}
               onPointerDown={handleMaskLayerPointerDown}
@@ -1157,7 +1246,7 @@ export function PlayerViewport({
                 </div>
               )}
 
-              {showMasks &&
+              {showMasks && (!isFullscreen || showBottomBar) &&
                 osdOptions.masks.map((mask) => (
                   <div
                     key={mask.id}
@@ -1230,7 +1319,7 @@ export function PlayerViewport({
             </div>
           )}
 
-          {playbackError && (
+          {playbackError && (!isFullscreen || showBottomBar) && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 max-w-lg px-4 py-2.5 rounded-md bg-red-950/90 border border-red-500/40 text-xs text-red-100 shadow-lg">
               {playbackError}
             </div>
@@ -1248,7 +1337,7 @@ export function PlayerViewport({
               wcPlayerRef.current?.unlockAudio();
               if (isFullscreen) {
                 setControlsVisible(true);
-                scheduleFullscreenHide(3000);
+                scheduleFullscreenHide(isPlayingRef.current ? 1000 : 3000);
               }
             }}
             className={`absolute inset-x-0 bottom-0 z-20 transition-opacity duration-200 ${
@@ -1288,7 +1377,11 @@ export function PlayerViewport({
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={togglePlay}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePlay();
+                    }}
                     aria-label={isPlaying ? 'Pause' : 'Play'}
                     className="p-1.5 rounded-md hover:bg-white/15 transition-colors cursor-pointer"
                   >
@@ -1401,4 +1494,4 @@ export function PlayerViewport({
       )}
     </main>
   );
-}
+});

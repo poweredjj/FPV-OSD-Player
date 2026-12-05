@@ -90,6 +90,7 @@ export interface OsdOptions {
   srtScale: number;
   srtMargin: number;
   srtEdgeMargin: number;
+  srtBgOpacity: number;
   masks: OsdMask[];
 }
 
@@ -114,12 +115,11 @@ export interface LoadedFontAsset {
   colorMode: '4-color' | '2-color' | 'mono';
 }
 
-export type RenderEncoderOption = 'webcodecs-hevc' | 'webcodecs-h264';
+export type RenderEncoderOption = 'webcodecs-hevc' | 'webcodecs-h264' | 'quicktime-mov';
 
 export interface RenderOptions {
   encoder: RenderEncoderOption;
   bitrateMbps: number;
-  upscale1440p: boolean;
 }
 
 export interface RenderProgress {
@@ -146,5 +146,7 @@ export interface BatchQueueItem {
   firmware: FirmwareType;
   osdOptions: OsdOptions;
   renderOptions: RenderOptions;
+  targetHeight: number;
+  thumbnailUrl: string | null;
   progress: RenderProgress;
 }

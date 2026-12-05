@@ -3,7 +3,6 @@ import {
   FileCode2,
   Subtitles,
   Image as ImageIcon,
-  RotateCcw,
   Info,
   SlidersHorizontal,
   Trash2,
@@ -24,7 +23,6 @@ interface TopBarProps {
   hasVideo: boolean;
   hasOsd: boolean;
   hasSrt: boolean;
-  canResetFont: boolean;
   osdEnabled: boolean;
   onToggleOsd: () => void;
   srtEnabled: boolean;
@@ -43,7 +41,6 @@ interface TopBarProps {
   onOpenOsd: () => void;
   onOpenSrt: () => void;
   onLoadFont: () => void;
-  onResetFont: () => void;
   onOpenInfo: () => void;
   onOpenOptions: () => void;
   onResetAll: () => void;
@@ -56,8 +53,14 @@ const btnBase =
 const btnNeutral =
   `${btnBase} border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]`;
 
-const btnPrimary =
-  `${btnBase} border-amber-600/80 dark:border-amber-500/80 bg-amber-500 text-slate-950 font-semibold hover:bg-amber-400`;
+const groupBtnBase =
+  'inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+
+const groupBtnNeutral =
+  `${groupBtnBase} border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]`;
+
+const groupBtnPrimary =
+  `${groupBtnBase} border-amber-600/80 dark:border-amber-500/80 bg-amber-500 text-slate-950 font-semibold hover:bg-amber-400`;
 
 export function TopBar({
   theme,
@@ -65,7 +68,6 @@ export function TopBar({
   hasVideo,
   hasOsd,
   hasSrt,
-  canResetFont,
   osdEnabled,
   onToggleOsd,
   srtEnabled,
@@ -84,7 +86,6 @@ export function TopBar({
   onOpenOsd,
   onOpenSrt,
   onLoadFont,
-  onResetFont,
   onOpenInfo,
   onOpenOptions,
   onResetAll,
@@ -102,36 +103,31 @@ export function TopBar({
 
         {/* Center / Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" onClick={onOpenMp4} className={btnPrimary}>
-            <FileVideo className="w-3.5 h-3.5" />
-            <span>Open MP4 file</span>
-          </button>
+          {/* Load File Group */}
+          <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              load file
+            </span>
+            <button type="button" onClick={onOpenMp4} className={groupBtnPrimary}>
+              <FileVideo className="w-3 h-3" />
+              <span>MP4</span>
+            </button>
 
-          <button type="button" onClick={onOpenOsd} className={btnNeutral}>
-            <FileCode2 className="w-3.5 h-3.5" />
-            <span>Open OSD file</span>
-          </button>
+            <button type="button" onClick={onOpenOsd} className={groupBtnNeutral}>
+              <FileCode2 className="w-3 h-3" />
+              <span>OSD</span>
+            </button>
 
-          <button type="button" onClick={onOpenSrt} className={btnNeutral}>
-            <Subtitles className="w-3.5 h-3.5" />
-            <span>Open SRT file</span>
-          </button>
+            <button type="button" onClick={onOpenSrt} className={groupBtnNeutral}>
+              <Subtitles className="w-3 h-3" />
+              <span>SRT</span>
+            </button>
 
-          <button type="button" onClick={onLoadFont} className={btnNeutral}>
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>Load font file</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onResetFont}
-            disabled={!canResetFont}
-            title="Restore built-in SNEAKY_FPV Europa (1080p Regular) default font"
-            className={btnNeutral}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>reset to default font</span>
-          </button>
+            <button type="button" onClick={onLoadFont} className={groupBtnNeutral}>
+              <ImageIcon className="w-3 h-3" />
+              <span>PNG (font)</span>
+            </button>
+          </div>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
@@ -250,7 +246,7 @@ export function TopBar({
               disabled={maskCount === 0}
               onClick={onRemoveAllMasks}
               title="Delete all OSD masks"
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
+              className={groupBtnNeutral}
             >
               <Eraser className="w-3 h-3" />
               <span>remove all</span>
@@ -284,7 +280,7 @@ export function TopBar({
               disabled={!hasVideo}
               onClick={onAddToQueue}
               title="Add current video and settings snapshot to render queue"
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+              className={groupBtnNeutral}
             >
               <Plus className="w-3 h-3" />
               <span>add</span>
@@ -293,7 +289,7 @@ export function TopBar({
               type="button"
               onClick={onOpenQueue}
               title="Open floating render queue window"
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer whitespace-nowrap"
+              className={groupBtnNeutral}
             >
               {isBatchRendering ? (
                 <Loader2 className="w-3 h-3 text-amber-500 animate-spin" />

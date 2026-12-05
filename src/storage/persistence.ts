@@ -53,13 +53,13 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   srtScale: 1,
   srtMargin: 28,
   srtEdgeMargin: 12,
+  srtBgOpacity: 0.72,
   masks: [],
 };
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   encoder: 'webcodecs-h264',
   bitrateMbps: 25,
-  upscale1440p: false,
 };
 
 export interface CachedCustomFontRecord {
@@ -192,6 +192,10 @@ export function loadOsdOptions(): OsdOptions {
         typeof parsed.srtEdgeMargin === 'number' && Number.isFinite(parsed.srtEdgeMargin)
           ? Math.max(0, Math.min(200, parsed.srtEdgeMargin))
           : 12,
+      srtBgOpacity:
+        typeof parsed.srtBgOpacity === 'number' && Number.isFinite(parsed.srtBgOpacity)
+          ? Math.max(0, Math.min(1, parsed.srtBgOpacity))
+          : 0.72,
       masks: sanitizeMasks(parsed.masks),
     };
     if (!migrated) {
@@ -221,11 +225,13 @@ export function loadRenderOptions(): RenderOptions {
     if (!raw) return DEFAULT_RENDER_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<RenderOptions>;
     const encoder =
-      migrated && parsed.encoder === 'webcodecs-hevc' ? 'webcodecs-hevc' : 'webcodecs-h264';
+      migrated &&
+      (parsed.encoder === 'webcodecs-hevc' || parsed.encoder === 'quicktime-mov')
+        ? parsed.encoder
+        : 'webcodecs-h264';
     const next: RenderOptions = {
       encoder,
       bitrateMbps: typeof parsed.bitrateMbps === 'number' ? parsed.bitrateMbps : 25,
-      upscale1440p: Boolean(parsed.upscale1440p),
     };
     if (!migrated) {
       localStorage.setItem(RENDER_KEY, JSON.stringify(next));

@@ -418,9 +418,15 @@ export function renderOsdAndSrtOverlay({
     const cy = Math.max(minCy, Math.min(maxCy, rawCy));
 
     // Background pill container
-    ctx.fillStyle = 'rgba(11, 13, 16, 0.72)';
-    roundRect(ctx, centerX - boxW / 2, cy - boxH / 2, boxW, boxH, 6);
-    ctx.fill();
+    const bgOpacity =
+      typeof options.srtBgOpacity === 'number' && Number.isFinite(options.srtBgOpacity)
+        ? Math.max(0, Math.min(1, options.srtBgOpacity))
+        : 0.72;
+    if (bgOpacity > 0.001) {
+      ctx.fillStyle = `rgba(11, 13, 16, ${bgOpacity.toFixed(3)})`;
+      roundRect(ctx, centerX - boxW / 2, cy - boxH / 2, boxW, boxH, 6);
+      ctx.fill();
+    }
 
     let cursorX = centerX - layout.contentW / 2;
     const strokeW = Math.max(1.8, fontSize * 0.14);
@@ -530,7 +536,7 @@ function measureSrtTokensLayout(
       }
       case 'gbat':
       case 'sbat': {
-        const iconW = Math.round(fontSize * 1.12);
+        const iconW = Math.round(fontSize * 1.48);
         const textW = ctx.measureText(token.value).width;
         items.push({
           token,
@@ -574,10 +580,9 @@ function measureSrtTokensLayout(
     if (i + 1 < items.length) contentW += tokenGap;
   }
 
-  const hasStackedBat = tokens.some((t) => t.kind === 'gbat' || t.kind === 'sbat');
   const padX = Math.round(fontSize * 0.72);
-  const padY = Math.round(fontSize * (hasStackedBat ? 0.5 : 0.42));
-  const boxH = Math.round(fontSize * (hasStackedBat ? 1.28 : 1.0) + padY * 2);
+  const padY = Math.round(fontSize * 0.42);
+  const boxH = Math.round(fontSize * 1.0 + padY * 2);
 
   return {
     items,
@@ -901,42 +906,39 @@ function drawHomePinIcon(
   ctx.restore();
 }
 
-/** Shared battery icon drawn inside lower slot of stacked GBat/SBat badge */
-function drawMiniBatteryIcon(
+/** Crisp zig-zag lightning bolt glyph for GBat and SBat/VBat */
+function drawLightningBoltIcon(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   cx: number,
   cy: number,
   w: number,
   h: number
 ): void {
-  const bx = cx - w / 2;
-  const by = cy - h / 2;
-  const termW = Math.max(2, w * 0.14);
-  const termH = Math.max(3, h * 0.48);
+  const traceBolt = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx + w * 0.14, cy - h * 0.5);
+    ctx.lineTo(cx - w * 0.42, cy + h * 0.06);
+    ctx.lineTo(cx - w * 0.02, cy + h * 0.06);
+    ctx.lineTo(cx - w * 0.18, cy + h * 0.5);
+    ctx.lineTo(cx + w * 0.42, cy - h * 0.06);
+    ctx.lineTo(cx + w * 0.02, cy - h * 0.06);
+    ctx.closePath();
+  };
 
-  // Outer shadow halo
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
-  roundRect(ctx, bx - 1.5, by - 1.5, w + 3, h + 3, 2.5);
-  ctx.fill();
-  ctx.fillRect(bx + w, cy - termH / 2 - 1, termW + 1.5, termH + 2);
+  ctx.save();
+  ctx.lineWidth = Math.max(1.8, h * 0.14);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+  traceBolt();
+  ctx.stroke();
 
-  // White battery shell + positive terminal
   ctx.fillStyle = '#F8FAFC';
-  roundRect(ctx, bx, by, w, h, 1.5);
+  traceBolt();
   ctx.fill();
-  ctx.fillRect(bx + w, cy - termH / 2, termW, termH);
-
-  // Inner dark cell cutouts (two clean bars showing battery silhouette)
-  const pad = Math.max(1.2, h * 0.2);
-  ctx.fillStyle = '#0B0D10';
-  const innerW = w - pad * 2;
-  const innerH = Math.max(1.5, h - pad * 2);
-  const barW = Math.max(1, (innerW - pad) / 2);
-  ctx.fillRect(bx + pad, by + pad, barW, innerH);
-  ctx.fillRect(bx + pad + barW + pad, by + pad, barW, innerH);
+  ctx.restore();
 }
 
-/** FPV Goggles over Battery icon (for GBat) */
+/** FPV Goggles + Lightning Bolt icon (for GBat) */
 function drawStackedGogglesBatteryIcon(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   x: number,
@@ -944,15 +946,13 @@ function drawStackedGogglesBatteryIcon(
   iconW: number,
   fontSize: number
 ): void {
-  const cx = x + iconW / 2;
-  const gCy = cy - fontSize * 0.34;
-  const gw = iconW * 0.92;
-  const gh = fontSize * 0.44;
-  const gx = cx - gw / 2;
-  const gy = gCy - gh / 2;
+  const gw = iconW * 0.58;
+  const gh = fontSize * 0.56;
+  const gx = x + iconW * 0.02;
+  const gy = cy - gh / 2;
+  const gCx = gx + gw / 2;
 
   ctx.save();
-  // Goggles visor contour + nose cutout
   const traceGoggles = () => {
     ctx.beginPath();
     ctx.moveTo(gx + 2, gy);
@@ -960,9 +960,9 @@ function drawStackedGogglesBatteryIcon(
     ctx.quadraticCurveTo(gx + gw, gy, gx + gw, gy + 2);
     ctx.lineTo(gx + gw, gy + gh - 2);
     ctx.quadraticCurveTo(gx + gw, gy + gh, gx + gw - 2, gy + gh);
-    ctx.lineTo(cx + gw * 0.16, gy + gh);
-    ctx.lineTo(cx, gy + gh * 0.68);
-    ctx.lineTo(cx - gw * 0.16, gy + gh);
+    ctx.lineTo(gCx + gw * 0.16, gy + gh);
+    ctx.lineTo(gCx, gy + gh * 0.68);
+    ctx.lineTo(gCx - gw * 0.16, gy + gh);
     ctx.lineTo(gx + 2, gy + gh);
     ctx.quadraticCurveTo(gx, gy + gh, gx, gy + gh - 2);
     ctx.lineTo(gx, gy + 2);
@@ -970,7 +970,7 @@ function drawStackedGogglesBatteryIcon(
     ctx.closePath();
   };
 
-  ctx.lineWidth = Math.max(2, fontSize * 0.12);
+  ctx.lineWidth = Math.max(2, fontSize * 0.13);
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
   traceGoggles();
   ctx.stroke();
@@ -987,13 +987,12 @@ function drawStackedGogglesBatteryIcon(
   ctx.fill();
   roundRect(ctx, gx + gw * 0.59, gy + gh * 0.24, lensW, lensH, 1.2);
   ctx.fill();
-
-  // Battery underneath
-  drawMiniBatteryIcon(ctx, cx, cy + fontSize * 0.31, iconW * 0.72, Math.max(5, fontSize * 0.34));
   ctx.restore();
+
+  drawLightningBoltIcon(ctx, x + iconW * 0.81, cy, iconW * 0.32, fontSize * 0.96);
 }
 
-/** Quadcopter Drone over Battery icon (for SBat) */
+/** Quadcopter Drone + Lightning Bolt icon (for SBat / VBat) */
 function drawStackedDroneBatteryIcon(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   x: number,
@@ -1001,11 +1000,10 @@ function drawStackedDroneBatteryIcon(
   iconW: number,
   fontSize: number
 ): void {
-  const cx = x + iconW / 2;
-  const dCy = cy - fontSize * 0.34;
-  const spanX = iconW * 0.34;
-  const spanY = fontSize * 0.19;
-  const propR = Math.max(2.1, fontSize * 0.13);
+  const cx = x + iconW * 0.31;
+  const spanX = iconW * 0.22;
+  const spanY = fontSize * 0.24;
+  const propR = Math.max(2, fontSize * 0.14);
 
   ctx.save();
   for (const pass of ['halo', 'fg'] as const) {
@@ -1017,18 +1015,18 @@ function drawStackedDroneBatteryIcon(
 
     // X arms
     ctx.beginPath();
-    ctx.moveTo(cx - spanX, dCy - spanY);
-    ctx.lineTo(cx + spanX, dCy + spanY);
-    ctx.moveTo(cx + spanX, dCy - spanY);
-    ctx.lineTo(cx - spanX, dCy + spanY);
+    ctx.moveTo(cx - spanX, cy - spanY);
+    ctx.lineTo(cx + spanX, cy + spanY);
+    ctx.moveTo(cx + spanX, cy - spanY);
+    ctx.lineTo(cx - spanX, cy + spanY);
     ctx.stroke();
 
     // Prop circles at 4 arm tips
     const tips: Array<[number, number]> = [
-      [cx - spanX, dCy - spanY],
-      [cx + spanX, dCy - spanY],
-      [cx - spanX, dCy + spanY],
-      [cx + spanX, dCy + spanY],
+      [cx - spanX, cy - spanY],
+      [cx + spanX, cy - spanY],
+      [cx - spanX, cy + spanY],
+      [cx + spanX, cy + spanY],
     ];
     for (const [tx, ty] of tips) {
       ctx.beginPath();
@@ -1038,14 +1036,13 @@ function drawStackedDroneBatteryIcon(
 
     // Center fuselage pod
     const bodyW = Math.max(3, fontSize * 0.22);
-    const bodyH = Math.max(4, fontSize * 0.28);
-    roundRect(ctx, cx - bodyW / 2, dCy - bodyH / 2, bodyW, bodyH, 1.5);
+    const bodyH = Math.max(4, fontSize * 0.3);
+    roundRect(ctx, cx - bodyW / 2, cy - bodyH / 2, bodyW, bodyH, 1.5);
     ctx.fill();
   }
-
-  // Battery underneath
-  drawMiniBatteryIcon(ctx, cx, cy + fontSize * 0.31, iconW * 0.72, Math.max(5, fontSize * 0.34));
   ctx.restore();
+
+  drawLightningBoltIcon(ctx, x + iconW * 0.81, cy, iconW * 0.32, fontSize * 0.96);
 }
 
 /** Vertical thermometer glyph shared by AirTemp and GndTemp */
@@ -1235,6 +1232,7 @@ export function hasSrtFieldIcon(fieldName: string): boolean {
     key === 'distance' ||
     key === 'gbat' ||
     key === 'sbat' ||
+    key === 'vbat' ||
     key === 'airtemp' ||
     key === 'gndtemp' ||
     key === 'gtemp'
@@ -1276,10 +1274,10 @@ export function drawSrtFieldPreviewIcon(
     const iconW = Math.round(fontSize * 0.88);
     drawHomePinIcon(ctx, (width - iconW) / 2, cy, iconW);
   } else if (key === 'gbat') {
-    const iconW = Math.round(fontSize * 1.12);
+    const iconW = Math.round(fontSize * 1.48);
     drawStackedGogglesBatteryIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
-  } else if (key === 'sbat') {
-    const iconW = Math.round(fontSize * 1.12);
+  } else if (key === 'sbat' || key === 'vbat') {
+    const iconW = Math.round(fontSize * 1.48);
     drawStackedDroneBatteryIcon(ctx, (width - iconW) / 2, cy, iconW, fontSize);
   } else if (key === 'airtemp') {
     const iconW = Math.round(fontSize * 1.48);

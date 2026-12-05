@@ -315,6 +315,7 @@ export class WebCodecsVideoPlayer {
   private pumpingAudio = false;
 
   private isPlaying = false;
+  private readonly autoPlay: boolean;
   private playbackSpeed = 1;
   private volume = 1;
   private muted = false;
@@ -341,13 +342,14 @@ export class WebCodecsVideoPlayer {
 
   constructor(
     file: File,
-    initialOpts: { speed: number; volume: number; muted: boolean },
+    initialOpts: { speed: number; volume: number; muted: boolean; autoPlay?: boolean },
     callbacks: WebCodecsPlayerCallbacks
   ) {
     this.file = file;
     this.playbackSpeed = initialOpts.speed;
     this.volume = initialOpts.volume;
     this.muted = initialOpts.muted;
+    this.autoPlay = initialOpts.autoPlay ?? true;
     this.cb = callbacks;
     this.videoReader = new RollingFileSampleReader(file);
     this.audioReader = new RollingFileSampleReader(file);
@@ -569,9 +571,9 @@ export class WebCodecsVideoPlayer {
         hasAudio: this.hasAudio,
       });
 
-      // Render initial frame 0 and start playback immediately
+      // Render initial frame 0 and only auto-play when requested
       await this.decodeSingleInitialFrame();
-      if (!this.destroyed) {
+      if (this.autoPlay && !this.destroyed) {
         this.play();
       }
     } catch (err) {
@@ -683,8 +685,24 @@ export class WebCodecsVideoPlayer {
         data: bytes,
       })
     );
-    this.decodeCursor = 1;
-    this.needsKeyframe = false;
+    try {
+      await this.videoDecoder.flush();
+    } catch {
+      // ignore flush error on single frame probe
+    }
+    if (!this.destroyed && this.videoDecoder) {
+      try {
+        this.videoDecoder.reset();
+        if (this.videoConfig) {
+          this.videoDecoder.configure(this.videoConfig);
+        }
+      } catch {
+        this.createVideoDecoder();
+      }
+      this.decodeCursor = 0;
+      this.needsKeyframe = true;
+      this.decoderFlushed = false;
+    }
   }
 
   public getCurrentTimeSec(): number {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'reac
 import { CreditsModal } from './components/CreditsModal';
 import { InfoModal } from './components/InfoModal';
 import { OsdOptionsModal } from './components/OsdOptionsModal';
-import { PlayerViewport } from './components/PlayerViewport';
+import { PlayerViewport, type PlayerViewportHandle } from './components/PlayerViewport';
 import { QueueModal } from './components/QueueModal';
 import { TopBar } from './components/TopBar';
 import { exportVideoWithOsd } from './export/videoExporter';
@@ -95,7 +95,9 @@ export default function App() {
   const [isBatchRendering, setIsBatchRendering] = useState(false);
 
   const [resetVersion, setResetVersion] = useState(0);
+  const [autoPlayOnLoad, setAutoPlayOnLoad] = useState(true);
   const batchAbortRef = useRef<AbortController | null>(null);
+  const playerViewportRef = useRef<PlayerViewportHandle | null>(null);
   const queueItemsRef = useRef<BatchQueueItem[]>([]);
   queueItemsRef.current = queueItems;
   const prevVideoNameRef = useRef<string | null>(null);
@@ -215,8 +217,9 @@ export default function App() {
     };
   }, []);
 
-  const loadMp4File = useCallback(async (file: File) => {
+  const loadMp4File = useCallback(async (file: File, autoPlay = true) => {
     try {
+      setAutoPlayOnLoad(autoPlay);
       const isDifferentMp4 =
         prevVideoNameRef.current !== null && prevVideoNameRef.current !== file.name;
       prevVideoNameRef.current = file.name;
@@ -426,7 +429,7 @@ export default function App() {
       const pngFiles = sortByName(list.filter((f) => /\.png$/i.test(f.name)));
 
       if (pngFiles[0]) await loadPngFontFile(pngFiles[0]);
-      if (mp4Files[0]) await loadMp4File(mp4Files[0]);
+      if (mp4Files[0]) await loadMp4File(mp4Files[0], false);
       if (osdFiles[0]) await loadOsdFile(osdFiles[0]);
       if (srtFiles[0]) await loadSrtFile(srtFiles[0]);
 
@@ -460,6 +463,8 @@ export default function App() {
       osdEnabled: Boolean(osdTimeline) && osdOptions.osdEnabled,
       srtEnabled: Boolean(srtTimeline) && osdOptions.srtEnabled,
     });
+    const nativeH = Math.round(videoInfo.height) || 1080;
+    const thumbnailUrl = playerViewportRef.current?.captureThumbnailDataUrl() ?? null;
     const item: BatchQueueItem = {
       id: itemId,
       addedAt: Date.now(),
@@ -471,6 +476,8 @@ export default function App() {
       firmware,
       osdOptions: snapshotOptions,
       renderOptions: { ...renderOptions },
+      targetHeight: nativeH,
+      thumbnailUrl,
       progress: { ...INITIAL_RENDER_PROGRESS },
     };
     setQueueItems((prev) => [...prev, item]);
@@ -494,6 +501,24 @@ export default function App() {
       }
       return prev.filter((it) => it.id !== id);
     });
+  }, []);
+
+  const handleClearQueue = useCallback(() => {
+    if (isBatchRendering) return;
+    setQueueItems((prev) => {
+      for (const it of prev) {
+        if (it.progress.outputUrl) {
+          URL.revokeObjectURL(it.progress.outputUrl);
+        }
+      }
+      return [];
+    });
+  }, [isBatchRendering]);
+
+  const handleChangeQueueItemTargetHeight = useCallback((id: string, targetHeight: number) => {
+    setQueueItems((prev) =>
+      prev.map((it) => (it.id === id ? { ...it, targetHeight } : it))
+    );
   }, []);
 
   const runQueueItems = useCallback(
@@ -547,6 +572,7 @@ export default function App() {
               firmware: current.firmware,
               osdOptions: current.osdOptions,
               renderOptions: current.renderOptions,
+              targetHeight: current.targetHeight,
               signal: controller.signal,
               onProgress: (p) => {
                 setQueueItems((prev) =>
@@ -642,11 +668,6 @@ export default function App() {
   }, []);
 
   const hasActiveModal = infoOpen || creditsOpen;
-  const canResetFont =
-    hasCustomFont ||
-    osdOptions.fontPreset !== 'europa' ||
-    osdOptions.fontVariant !== 'regular' ||
-    osdOptions.fontResolution !== '1080p';
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
@@ -656,7 +677,6 @@ export default function App() {
         hasVideo={Boolean(videoFile)}
         hasOsd={Boolean(osdTimeline)}
         hasSrt={Boolean(srtTimeline)}
-        canResetFont={canResetFont}
         osdEnabled={Boolean(osdTimeline) && osdOptions.osdEnabled}
         onToggleOsd={() => {
           if (!osdTimeline) return;
@@ -684,7 +704,6 @@ export default function App() {
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
         onLoadFont={() => fontInputRef.current?.click()}
-        onResetFont={handleResetToDefaultFont}
         onOpenInfo={() => setInfoOpen(true)}
         onOpenOptions={() => setOptionsOpen(true)}
         onResetAll={handleResetAll}
@@ -692,6 +711,7 @@ export default function App() {
       />
 
       <PlayerViewport
+        ref={playerViewportRef}
         videoFile={videoFile}
         videoUrl={videoUrl}
         videoInfo={videoInfo}
@@ -711,6 +731,7 @@ export default function App() {
         onPlaybackSpeedChange={setPlaybackSpeed}
         onVideoMetadata={handleVideoMetadata}
         hasActiveModal={hasActiveModal}
+        autoPlayOnLoad={autoPlayOnLoad}
         resetVersion={resetVersion}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onFilesDropped={handleIncomingFiles}
@@ -722,8 +743,10 @@ export default function App() {
         items={queueItems}
         renderOptions={renderOptions}
         onChangeRenderOptions={handleChangeQueueRenderOptions}
+        onChangeItemTargetHeight={handleChangeQueueItemTargetHeight}
         isBatchRendering={isBatchRendering}
         onRemoveItem={handleRemoveQueueItem}
+        onClearQueue={handleClearQueue}
         onRenderItem={handleStartSingleQueueRender}
         onStartBatchRender={handleStartBatchRender}
         onCancelBatchRender={handleCancelBatchRender}

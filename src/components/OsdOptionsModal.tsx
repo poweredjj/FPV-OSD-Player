@@ -127,6 +127,7 @@ export function OsdOptionsModal({
     'CH',
     'FlightTime',
     'SBat',
+    'VBat',
     'GBat',
     'Delay',
     'Bitrate',
@@ -142,7 +143,7 @@ export function OsdOptionsModal({
         role="dialog"
         aria-modal="false"
         aria-labelledby="osd-options-title"
-        className={`pointer-events-auto h-full w-full md:w-[30%] md:max-w-[30vw] min-w-0 flex flex-col border-l border-slate-300/60 dark:border-white/15 bg-white/30 dark:bg-[#14181F]/30 backdrop-blur-[2px] text-slate-900 dark:text-slate-100 shadow-2xl transform transition-transform duration-200 ease-out ${
+        className={`pointer-events-auto h-full w-full md:w-[30%] md:max-w-[30vw] min-w-0 flex flex-col border-l border-slate-300/60 dark:border-white/15 bg-white/40 dark:bg-[#14181F]/30 backdrop-blur-[2px] text-slate-900 dark:text-slate-100 shadow-2xl transform transition-transform duration-200 ease-out ${
           slideIn ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -498,6 +499,47 @@ export function OsdOptionsModal({
               />
             </div>
 
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label
+                  htmlFor="srt-bg-opacity-range"
+                  className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                >
+                  Background opacity
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                    {Math.round(
+                      (typeof options.srtBgOpacity === 'number' ? options.srtBgOpacity : 0.72) * 100
+                    )}
+                    %
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => update({ srtBgOpacity: 0.72 })}
+                    className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <input
+                id="srt-bg-opacity-range"
+                type="range"
+                aria-label="SRT background opacity"
+                min={0}
+                max={1}
+                step={0.02}
+                value={
+                  typeof options.srtBgOpacity === 'number'
+                    ? Math.max(0, Math.min(1, options.srtBgOpacity))
+                    : 0.72
+                }
+                onChange={(e) => update({ srtBgOpacity: Number(e.target.value) })}
+                className="w-full fpv-range rounded-full h-1"
+              />
+            </div>
+
             <div className="space-y-2.5 pt-0.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Margins
@@ -616,6 +658,7 @@ export function OsdOptionsModal({
                 srtScale: 1,
                 srtMargin: 28,
                 srtEdgeMargin: 12,
+                srtBgOpacity: 0.72,
               });
             }}
             className="text-xs font-medium text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] cursor-pointer"

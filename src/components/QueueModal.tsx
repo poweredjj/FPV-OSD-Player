@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Download, Film, Loader2, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Download, Film, GripHorizontal, Loader2, Trash2, X } from 'lucide-react';
 import { detectExportCapabilities, type ExportCapabilities } from '../export/videoExporter';
 import type { BatchQueueItem, RenderEncoderOption, RenderOptions } from '../types/osd';
 
@@ -9,8 +9,10 @@ interface QueueModalProps {
   items: BatchQueueItem[];
   renderOptions: RenderOptions;
   onChangeRenderOptions: (next: RenderOptions) => void;
+  onChangeItemTargetHeight: (id: string, targetHeight: number) => void;
   isBatchRendering: boolean;
   onRemoveItem: (id: string) => void;
+  onClearQueue: () => void;
   onRenderItem: (id: string) => void;
   onStartBatchRender: () => void;
   onCancelBatchRender: () => void;
@@ -19,6 +21,21 @@ interface QueueModalProps {
 }
 
 const BITRATE_CHOICES = [12, 20, 25, 40, 60, 80];
+const BASE_VERTICAL_RESOLUTIONS = [544, 720, 1080, 1440, 2160];
+
+function buildVerticalResolutionChoices(nativeHeight: number): number[] {
+  const set = new Set<number>(BASE_VERTICAL_RESOLUTIONS);
+  if (nativeHeight > 0 && Number.isFinite(nativeHeight)) {
+    set.add(Math.round(nativeHeight));
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+function formatEncoderTag(encoder: RenderEncoderOption): string {
+  if (encoder === 'webcodecs-hevc') return 'H.265';
+  if (encoder === 'quicktime-mov') return 'QuickTime (.mov)';
+  return 'H.264';
+}
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -33,8 +50,10 @@ export function QueueModal({
   items,
   renderOptions,
   onChangeRenderOptions,
+  onChangeItemTargetHeight,
   isBatchRendering,
   onRemoveItem,
+  onClearQueue,
   onRenderItem,
   onStartBatchRender,
   onCancelBatchRender,
@@ -42,18 +61,28 @@ export function QueueModal({
   onDownloadAllDone,
 }: QueueModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    width: number;
+    height: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    const refItem = items[0]?.videoInfo;
-    detectExportCapabilities(refItem?.width, refItem?.height).then((c) => {
+    detectExportCapabilities(1920, 1080).then((c) => {
       if (active) setCaps(c);
     });
     return () => {
       active = false;
     };
-  }, [open, items]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -64,15 +93,66 @@ export function QueueModal({
     (it) => it.progress.status === 'idle' || it.progress.status === 'error'
   ).length;
 
+  const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+    const aside = asideRef.current;
+    if (!aside) return;
+    const rect = aside.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  };
+
+  const handleHeaderPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const maxX = Math.max(8, window.innerWidth - Math.min(drag.width, 180));
+    const maxY = Math.max(8, window.innerHeight - 52);
+    const nextX = Math.max(8 - Math.max(0, drag.width - 180), Math.min(maxX, drag.origX + (e.clientX - drag.startX)));
+    const nextY = Math.max(8, Math.min(maxY, drag.origY + (e.clientY - drag.startY)));
+    setPosition({ x: Math.round(nextX), y: Math.round(nextY) });
+  };
+
+  const handleHeaderPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <aside
+      ref={asideRef}
       role="dialog"
       aria-label="Render queue"
-      className="fixed right-4 top-16 z-40 w-[min(560px,calc(100vw-2rem))] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md"
+      style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
+      className={`fixed z-40 w-[min(620px,calc(100vw-2rem))] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
+        position ? '' : 'right-4 top-16'
+      }`}
     >
-      {/* Floating Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-white/10 shrink-0">
+      {/* Draggable Floating Header */}
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
+        onPointerUp={handleHeaderPointerUp}
+        onPointerCancel={handleHeaderPointerUp}
+        className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-white/10 shrink-0 cursor-grab active:cursor-grabbing select-none"
+      >
         <div className="flex items-center gap-2">
+          <GripHorizontal className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <Film className="w-4 h-4 text-amber-500" />
           <h2 className="text-sm font-semibold">Render Queue</h2>
           <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -82,6 +162,7 @@ export function QueueModal({
 
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={onClose}
           aria-label="Close queue window"
           className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
@@ -106,13 +187,10 @@ export function QueueModal({
             const isDone = p.status === 'done' && Boolean(p.outputUrl);
             const isError = p.status === 'error';
 
-            const encoderTag =
-              item.renderOptions.encoder === 'webcodecs-h264' ? 'H.264' : 'H.265';
-            const resTag = item.renderOptions.upscale1440p
-              ? '1440p'
-              : item.videoInfo.height > 0
-                ? `${item.videoInfo.height}p`
-                : 'Source';
+            const encoderTag = formatEncoderTag(item.renderOptions.encoder);
+            const nativeH = Math.round(item.videoInfo.height) || 1080;
+            const resChoices = buildVerticalResolutionChoices(nativeH);
+            const selectedHeight = item.targetHeight > 0 ? item.targetHeight : nativeH;
             const fpsTag =
               item.videoInfo.fps > 0
                 ? `${Number(item.videoInfo.fps.toFixed(2))} fps`
@@ -123,14 +201,29 @@ export function QueueModal({
                 key={item.id}
                 className="rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#1A2029]/90 overflow-hidden"
               >
-                <div className="p-3 pb-2 flex items-start justify-between gap-2">
+                <div className="p-3 pb-2 flex items-start gap-3">
+                  {/* Left Preview Thumbnail */}
+                  <div className="w-24 aspect-video rounded overflow-hidden bg-black border border-slate-200 dark:border-white/10 shrink-0 flex items-center justify-center">
+                    {item.thumbnailUrl ? (
+                      <img
+                        src={item.thumbnailUrl}
+                        alt={item.file.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Film className="w-4 h-4 text-slate-500" />
+                    )}
+                  </div>
+
+                  {/* Center Metadata & Status */}
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                       {item.file.name}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                       <span>
-                        {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {resTag} · {fpsTag}
+                        {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {selectedHeight}p ·{' '}
+                        {fpsTag}
                       </span>
                       <span>OSD: {item.osdOptions.osdEnabled ? 'ON' : 'OFF'}</span>
                       <span>SRT: {item.osdOptions.srtEnabled ? 'ON' : 'OFF'}</span>
@@ -157,7 +250,10 @@ export function QueueModal({
                         {p.status === 'preparing' && 'Preparing...'}
                         {p.status === 'rendering' &&
                           `Rendering ${p.progress}%${p.fpsSpeed > 0 ? ` · ${p.fpsSpeed} fps` : ''}`}
-                        {p.status === 'muxing' && 'Muxing MP4...'}
+                        {p.status === 'muxing' &&
+                          (item.renderOptions.encoder === 'quicktime-mov'
+                            ? 'Muxing MOV...'
+                            : 'Muxing MP4...')}
                         {isDone && `Done · ${formatBytes(p.outputSizeBytes)}`}
                         {isError && (p.errorMessage || 'Render failed')}
                       </span>
@@ -169,8 +265,22 @@ export function QueueModal({
                     </div>
                   </div>
 
-                  {/* Right side controls: Download (when done) + Render + Trash */}
+                  {/* Right side controls: Resolution dropdown + Download + Render + Trash */}
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <select
+                      aria-label={`Output vertical resolution for ${item.file.name}`}
+                      disabled={activeItem || isBatchRendering}
+                      value={selectedHeight}
+                      onChange={(e) => onChangeItemTargetHeight(item.id, Number(e.target.value))}
+                      className="px-2 py-1 text-[11px] font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 disabled:opacity-45 cursor-pointer"
+                    >
+                      {resChoices.map((h) => (
+                        <option key={h} value={h}>
+                          {h}p{h === nativeH ? ' (native)' : ''}
+                        </option>
+                      ))}
+                    </select>
+
                     {isDone && (
                       <button
                         type="button"
@@ -238,8 +348,8 @@ export function QueueModal({
         )}
       </div>
 
-      {/* Render Options (same controls as Render Video modal) */}
-      <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 space-y-3 shrink-0 bg-slate-50/60 dark:bg-[#11151B]/60">
+      {/* Render Options */}
+      <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0 bg-slate-50/60 dark:bg-[#11151B]/60">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="space-y-1">
             <label
@@ -267,6 +377,10 @@ export function QueueModal({
               <option value="webcodecs-hevc" disabled={caps ? !caps.supportsHevc : false}>
                 H.265 / HEVC (MP4)
                 {caps && !caps.supportsHevc ? ' [Unavailable]' : ''}
+              </option>
+              <option value="quicktime-mov" disabled={caps ? !caps.supportsMov : false}>
+                QuickTime (.mov)
+                {caps && !caps.supportsMov ? ' [Unavailable]' : ''}
               </option>
             </select>
           </div>
@@ -298,27 +412,6 @@ export function QueueModal({
             </select>
           </div>
         </div>
-
-        <label className="flex items-center justify-between px-3 py-2 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] cursor-pointer">
-          <div>
-            <div className="text-xs font-semibold">Upscale to 1440p</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              GPU scale footage to 2560×1440 for crisp YouTube compression
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            disabled={isBatchRendering}
-            checked={renderOptions.upscale1440p}
-            onChange={(e) =>
-              onChangeRenderOptions({
-                ...renderOptions,
-                upscale1440p: e.target.checked,
-              })
-            }
-            className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
-          />
-        </label>
       </div>
 
       {/* Footer Actions */}
@@ -333,26 +426,38 @@ export function QueueModal({
           <span>Download all rendered videos ({doneCount})</span>
         </button>
 
-        {isBatchRendering ? (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onCancelBatchRender}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-md border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
+            disabled={isBatchRendering || items.length === 0}
+            onClick={onClearQueue}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            <span>Cancel</span>
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear</span>
           </button>
-        ) : (
-          <button
-            type="button"
-            disabled={pendingCount === 0}
-            onClick={onStartBatchRender}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <Film className="w-3.5 h-3.5" />
-            <span>Render all</span>
-          </button>
-        )}
+
+          {isBatchRendering ? (
+            <button
+              type="button"
+              onClick={onCancelBatchRender}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-md border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Cancel</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={pendingCount === 0}
+              onClick={onStartBatchRender}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Film className="w-3.5 h-3.5" />
+              <span>Render all</span>
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   );

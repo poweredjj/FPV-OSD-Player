@@ -853,6 +853,9 @@ export function PlayerViewport({
               Supports Walksnail Avatar, Caddx Ascent, and BetaFPV P1 / ArtLynk MP4 recordings with
               embedded or companion OSD streams, SRT telemetry, and custom PNG font sheets.
             </p>
+            <p className="text-xs leading-relaxed font-medium text-slate-600 dark:text-slate-300">
+              You can drop all needed files at once.
+            </p>
           </div>
 
           <button

@@ -80,6 +80,7 @@ export default function App() {
   const [srtTimeline, setSrtTimeline] = useState<SrtTimeline | null>(null);
   const [activeFont, setActiveFont] = useState<LoadedFontAsset | null>(null);
   const [hasCustomFont, setHasCustomFont] = useState(false);
+  const [fontBootstrapped, setFontBootstrapped] = useState(false);
 
   const [addingMask, setAddingMask] = useState(false);
   const [showMasks, setShowMasks] = useState(false);
@@ -98,6 +99,8 @@ export default function App() {
   const queueItemsRef = useRef<BatchQueueItem[]>([]);
   queueItemsRef.current = queueItems;
   const prevVideoNameRef = useRef<string | null>(null);
+  const fontRequestSeqRef = useRef(0);
+  const activeVideoQueueIdRef = useRef<string | null>(null);
 
   const mp4InputRef = useRef<HTMLInputElement | null>(null);
   const osdInputRef = useRef<HTMLInputElement | null>(null);
@@ -126,18 +129,20 @@ export default function App() {
     savePlaybackSpeed(playbackSpeed);
   }, [playbackSpeed]);
 
-  // Initialize cached custom font from IndexedDB or built-in Walksnail Avatar font
+  // Bootstrap cached custom font from IndexedDB before built-in font generation runs
   useEffect(() => {
     let cancelled = false;
+    const seq = ++fontRequestSeqRef.current;
 
-    async function initFont() {
+    async function bootstrapFont() {
       const cached = await loadCachedCustomFont();
-      if (cached && !cancelled) {
+      if (cached && !cancelled && seq === fontRequestSeqRef.current) {
         try {
           const customAsset = await loadCustomPngFont(cached.blob, cached.name);
-          if (!cancelled) {
+          if (!cancelled && seq === fontRequestSeqRef.current) {
             setActiveFont(customAsset);
             setHasCustomFont(true);
+            setFontBootstrapped(true);
             return;
           }
         } catch {
@@ -145,40 +150,40 @@ export default function App() {
         }
       }
 
-      const builtIn = await generateBuiltInFontAsset(
-        osdOptions.fontPreset,
-        firmware,
-        osdOptions.fontResolution,
-        osdOptions.fontVariant
-      );
       if (!cancelled) {
-        setActiveFont(builtIn);
         setHasCustomFont(false);
+        setFontBootstrapped(true);
       }
     }
 
-    initFont();
+    bootstrapFont();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Re-generate built-in font when firmware, fontPreset, fontResolution, or fontVariant changes
+  // Re-generate built-in font atomically whenever firmware, fontPreset, fontResolution, or fontVariant changes
   useEffect(() => {
-    if (hasCustomFont) return;
+    if (!fontBootstrapped || hasCustomFont) return;
     let cancelled = false;
+    const seq = ++fontRequestSeqRef.current;
+
     generateBuiltInFontAsset(
       osdOptions.fontPreset,
       firmware,
       osdOptions.fontResolution,
       osdOptions.fontVariant
     ).then((asset) => {
-      if (!cancelled) setActiveFont(asset);
+      if (!cancelled && seq === fontRequestSeqRef.current) {
+        setActiveFont(asset);
+      }
     });
+
     return () => {
       cancelled = true;
     };
   }, [
+    fontBootstrapped,
     firmware,
     hasCustomFont,
     osdOptions.fontPreset,
@@ -218,6 +223,7 @@ export default function App() {
       prevVideoNameRef.current = file.name;
 
       if (isDifferentMp4) {
+        activeVideoQueueIdRef.current = null;
         setOsdTimeline(null);
         setSrtTimeline(null);
         setOsdOptions((prev) => ({ ...prev, osdEnabled: false, srtEnabled: false }));
@@ -281,10 +287,13 @@ export default function App() {
 
   const loadPngFontFile = useCallback(async (file: File) => {
     try {
+      const seq = ++fontRequestSeqRef.current;
       const asset = await loadCustomPngFont(file, file.name);
       await saveCachedCustomFont(file, file.name);
-      setActiveFont(asset);
-      setHasCustomFont(true);
+      if (seq === fontRequestSeqRef.current) {
+        setActiveFont(asset);
+        setHasCustomFont(true);
+      }
     } catch (err) {
       setToastError(err instanceof Error ? err.message : 'Failed to load PNG font sheet.');
     }
@@ -324,6 +333,7 @@ export default function App() {
   );
 
   const handleClearCustomFont = useCallback(async () => {
+    const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
     setHasCustomFont(false);
     const builtIn = await generateBuiltInFontAsset(
@@ -332,10 +342,13 @@ export default function App() {
       osdOptions.fontResolution,
       osdOptions.fontVariant
     );
-    setActiveFont(builtIn);
+    if (seq === fontRequestSeqRef.current) {
+      setActiveFont(builtIn);
+    }
   }, [firmware, osdOptions.fontPreset, osdOptions.fontResolution, osdOptions.fontVariant]);
 
   const handleResetToDefaultFont = useCallback(async () => {
+    const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
     setHasCustomFont(false);
     setOsdOptions((prev) => ({
@@ -345,7 +358,9 @@ export default function App() {
       fontResolution: '1080p',
     }));
     const builtIn = await generateBuiltInFontAsset('europa', firmware, '1080p', 'regular');
-    setActiveFont(builtIn);
+    if (seq === fontRequestSeqRef.current) {
+      setActiveFont(builtIn);
+    }
   }, [firmware]);
 
   const handleResetAll = useCallback(async () => {
@@ -354,6 +369,8 @@ export default function App() {
       batchAbortRef.current = null;
     }
     setIsBatchRendering(false);
+    activeVideoQueueIdRef.current = null;
+    const seq = ++fontRequestSeqRef.current;
 
     setQueueItems((prev) => {
       for (const item of prev) {
@@ -393,7 +410,9 @@ export default function App() {
     setResetVersion((v) => v + 1);
 
     const builtIn = await generateBuiltInFontAsset('europa', 'betaflight', '1080p', 'regular');
-    setActiveFont(builtIn);
+    if (seq === fontRequestSeqRef.current) {
+      setActiveFont(builtIn);
+    }
   }, []);
 
   const handleIncomingFiles = useCallback(
@@ -435,11 +454,39 @@ export default function App() {
       }
     };
 
+  // Keep the active video's queued idle item synchronized with live font/OSD edits so queue matches display
+  useEffect(() => {
+    const activeId = activeVideoQueueIdRef.current;
+    if (!activeId || !videoFile) return;
+
+    setQueueItems((prev) => {
+      let changed = false;
+      const next = prev.map((it) => {
+        if (it.id !== activeId || it.file !== videoFile || it.progress.status !== 'idle') {
+          return it;
+        }
+        changed = true;
+        return {
+          ...it,
+          videoInfo: videoInfo ? { ...videoInfo } : it.videoInfo,
+          osdTimeline,
+          srtTimeline,
+          font: activeFont,
+          firmware,
+          osdOptions: cloneOsdOptions(osdOptions),
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, [activeFont, firmware, osdOptions, osdTimeline, srtTimeline, videoFile, videoInfo]);
+
   // Batch Queue Operations
   const handleAddToQueue = useCallback(() => {
     if (!videoFile || !videoInfo) return;
+    const itemId = `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    activeVideoQueueIdRef.current = itemId;
     const item: BatchQueueItem = {
-      id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: itemId,
       addedAt: Date.now(),
       file: videoFile,
       videoInfo: { ...videoInfo },
@@ -465,6 +512,9 @@ export default function App() {
   ]);
 
   const handleRemoveQueueItem = useCallback((id: string) => {
+    if (activeVideoQueueIdRef.current === id) {
+      activeVideoQueueIdRef.current = null;
+    }
     setQueueItems((prev) => {
       const target = prev.find((it) => it.id === id);
       if (target?.progress.outputUrl) {
@@ -475,7 +525,11 @@ export default function App() {
   }, []);
 
   const runQueueItems = useCallback(
-    async (itemIds: string[], overrideRenderOptions?: RenderOptions) => {
+    async (
+      itemIds: string[],
+      overrideRenderOptions?: RenderOptions,
+      liveSyncItemId?: string
+    ) => {
       if (isBatchRendering || itemIds.length === 0) return;
       const controller = new AbortController();
       batchAbortRef.current = controller;
@@ -491,33 +545,63 @@ export default function App() {
             URL.revokeObjectURL(current.progress.outputUrl);
           }
 
+          if (activeVideoQueueIdRef.current === itemId) {
+            activeVideoQueueIdRef.current = null;
+          }
+
+          const shouldSyncLive = Boolean(
+            liveSyncItemId === itemId && videoFile && current.file === videoFile
+          );
+
           const effectiveRenderOptions = overrideRenderOptions
             ? { ...overrideRenderOptions }
             : current.renderOptions;
+          const effectiveFirmware = shouldSyncLive ? firmware : current.firmware;
+          const effectiveOsdOptions = shouldSyncLive
+            ? cloneOsdOptions(osdOptions)
+            : current.osdOptions;
+          const effectiveOsdTimeline = shouldSyncLive ? osdTimeline : current.osdTimeline;
+          const effectiveSrtTimeline = shouldSyncLive ? srtTimeline : current.srtTimeline;
+          const candidateFont = shouldSyncLive ? activeFont : current.font;
 
-          if (overrideRenderOptions) {
-            setQueueItems((prev) =>
-              prev.map((it) =>
-                it.id === itemId
-                  ? {
-                      ...it,
-                      renderOptions: effectiveRenderOptions,
-                      progress: { ...INITIAL_RENDER_PROGRESS },
-                    }
-                  : it
-              )
+          // Always resolve the exact built-in font asset matching osdOptions + firmware
+          // so exported MP4 matches the active font preset, resolution, and Regular/Night mode.
+          let resolvedFont = candidateFont;
+          if (!resolvedFont || !resolvedFont.isCustom) {
+            resolvedFont = await generateBuiltInFontAsset(
+              effectiveOsdOptions.fontPreset,
+              effectiveFirmware,
+              effectiveOsdOptions.fontResolution,
+              effectiveOsdOptions.fontVariant
             );
           }
+
+          setQueueItems((prev) =>
+            prev.map((it) =>
+              it.id === itemId
+                ? {
+                    ...it,
+                    osdTimeline: effectiveOsdTimeline,
+                    srtTimeline: effectiveSrtTimeline,
+                    font: resolvedFont,
+                    firmware: effectiveFirmware,
+                    osdOptions: effectiveOsdOptions,
+                    renderOptions: effectiveRenderOptions,
+                    progress: { ...INITIAL_RENDER_PROGRESS },
+                  }
+                : it
+            )
+          );
 
           try {
             await exportVideoWithOsd({
               file: current.file,
               videoInfo: current.videoInfo,
-              osdTimeline: current.osdTimeline,
-              srtTimeline: current.srtTimeline,
-              font: current.font,
-              firmware: current.firmware,
-              osdOptions: current.osdOptions,
+              osdTimeline: effectiveOsdTimeline,
+              srtTimeline: effectiveSrtTimeline,
+              font: resolvedFont,
+              firmware: effectiveFirmware,
+              osdOptions: effectiveOsdOptions,
               renderOptions: effectiveRenderOptions,
               signal: controller.signal,
               onProgress: (p) => {
@@ -550,7 +634,7 @@ export default function App() {
         setIsBatchRendering(false);
       }
     },
-    [isBatchRendering]
+    [activeFont, firmware, isBatchRendering, osdOptions, osdTimeline, srtTimeline, videoFile]
   );
 
   const handleStartBatchRender = useCallback(() => {
@@ -562,7 +646,7 @@ export default function App() {
 
   const handleStartSingleQueueRender = useCallback(
     (itemId: string) => {
-      void runQueueItems([itemId], renderOptions);
+      void runQueueItems([itemId], renderOptions, itemId);
     },
     [renderOptions, runQueueItems]
   );

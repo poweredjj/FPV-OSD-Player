@@ -1,5 +1,6 @@
 import type {
   FirmwareType,
+  FontAtlasStrip,
   FontPresetId,
   FontResolution,
   FontVariant,
@@ -65,14 +66,42 @@ const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
 
 const fontAssetCache = new Map<string, Promise<LoadedFontAsset>>();
 
+export function getSupportedFontResolutions(
+  preset: FontPresetId,
+  firmware: FirmwareType
+): FontResolution[] {
+  if (preset === 'neue') {
+    return ['1080p'];
+  }
+  if (
+    preset === 'hemi' ||
+    preset === 'scribble' ||
+    (preset === 'europa' && firmware === 'quicksilver')
+  ) {
+    return ['720p', '1080p'];
+  }
+  return ['720p', '1080p', '1440p', '2160p'];
+}
+
+export function resolveEffectiveFontResolution(
+  preset: FontPresetId,
+  firmware: FirmwareType,
+  requested: FontResolution
+): FontResolution {
+  const supported = getSupportedFontResolutions(preset, firmware);
+  if (supported.includes(requested)) return requested;
+  return supported.includes('1080p') ? '1080p' : supported[0];
+}
+
 function resolveFontSheetUrl(
   preset: FontPresetId,
   firmware: FirmwareType,
   resolution: FontResolution,
   variant: FontVariant
-): { url: string; needsSyntheticNightTint: boolean } {
-  const resSuffix = RESOLUTION_SUFFIX[resolution] ?? '1080p';
-  const sizeNum = resolution === '720p' ? 24 : 36;
+): { url: string; needsSyntheticNightTint: boolean; effectiveResolution: FontResolution } {
+  const effectiveResolution = resolveEffectiveFontResolution(preset, firmware, resolution);
+  const resSuffix = RESOLUTION_SUFFIX[effectiveResolution] ?? '1080p';
+  const sizeNum = effectiveResolution === '720p' ? 24 : 36;
   const isNight = variant === 'night';
 
   if (preset === 'europa') {
@@ -81,6 +110,7 @@ function resolveFontSheetUrl(
       return {
         url: `/fonts/sneaky-fpv/${tag}_${resSuffix}.png`,
         needsSyntheticNightTint: false,
+        effectiveResolution,
       };
     }
     if (firmware === 'ardupilot') {
@@ -88,12 +118,14 @@ function resolveFontSheetUrl(
       return {
         url: `/fonts/sneaky-fpv/${tag}_${resSuffix}.png`,
         needsSyntheticNightTint: false,
+        effectiveResolution,
       };
     }
     if (firmware === 'quicksilver') {
       return {
         url: `/fonts/sneaky-fpv/WS_QS_EUROPA_${sizeNum}.png`,
         needsSyntheticNightTint: isNight,
+        effectiveResolution,
       };
     }
   }
@@ -104,6 +136,7 @@ function resolveFontSheetUrl(
     return {
       url: `/fonts/sneaky-fpv/${tag}_${resSuffix}.png`,
       needsSyntheticNightTint: false,
+      effectiveResolution,
     };
   }
 
@@ -111,24 +144,28 @@ function resolveFontSheetUrl(
     return {
       url: `/fonts/sneaky-fpv/WS_BFx4_Hemi_${sizeNum}.png`,
       needsSyntheticNightTint: isNight,
+      effectiveResolution,
     };
   }
   if (preset === 'scribble') {
     return {
       url: `/fonts/sneaky-fpv/WS_BFx4_Scribble_${sizeNum}.png`,
       needsSyntheticNightTint: isNight,
+      effectiveResolution,
     };
   }
   if (preset === 'neue') {
     return {
       url: '/fonts/sneaky-fpv/WS_BTFL_Neue_36.png',
       needsSyntheticNightTint: isNight,
+      effectiveResolution,
     };
   }
 
   return {
     url: `/fonts/sneaky-fpv/${isNight ? 'WS_BTFL_Europa_Night' : 'WS_BTFL_Europa'}_${resSuffix}.png`,
     needsSyntheticNightTint: false,
+    effectiveResolution,
   };
 }
 
@@ -153,6 +190,49 @@ async function applyNightVisionTint(source: ImageBitmap): Promise<ImageBitmap> {
   }
   ctx.putImageData(imgData, 0, 0);
   return createImageBitmap(canvas);
+}
+
+const STRIP_CHUNK_ROWS = 32;
+
+/**
+ * Slices tall vertical strip PNG sheets (1440p=18432px, 2160p=27648px, Quicksilver=55296px)
+ * into <=3456px ImageBitmap strips so GPU texture limits (e.g. 16384px) never clip or corrupt glyphs.
+ */
+async function buildSafeFontStrips(
+  blob: Blob,
+  rawBitmap: ImageBitmap,
+  geom: FontAtlasGeometry,
+  needsNightTint: boolean
+): Promise<FontAtlasStrip[] | undefined> {
+  if (rawBitmap.height <= 4096 || geom.colsInSheet !== geom.pages) {
+    return undefined;
+  }
+
+  const strips: FontAtlasStrip[] = [];
+  for (let startRow = 0; startRow < geom.rowsInSheet; startRow += STRIP_CHUNK_ROWS) {
+    const rows = Math.min(STRIP_CHUNK_ROWS, geom.rowsInSheet - startRow);
+    const sy = startRow * geom.glyphHeight;
+    const sh = rows * geom.glyphHeight;
+
+    let stripBitmap: ImageBitmap;
+    try {
+      stripBitmap = await createImageBitmap(blob, 0, sy, rawBitmap.width, sh);
+    } catch {
+      stripBitmap = await createImageBitmap(rawBitmap, 0, sy, rawBitmap.width, sh);
+    }
+
+    if (needsNightTint) {
+      const tinted = await applyNightVisionTint(stripBitmap);
+      if (tinted !== stripBitmap) {
+        stripBitmap.close();
+        stripBitmap = tinted;
+      }
+    }
+
+    strips.push({ startRow, rows, bitmap: stripBitmap });
+  }
+
+  return strips;
 }
 
 /**
@@ -243,11 +323,13 @@ export function detectFontAtlasGeometry(width: number, height: number): FontAtla
 export async function loadCustomPngFont(blob: Blob, name: string): Promise<LoadedFontAsset> {
   const imageBitmap = await createImageBitmap(blob);
   const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
+  const strips = await buildSafeFontStrips(blob, imageBitmap, geom, false);
   return {
     id: `custom-${name}`,
     name,
     isCustom: true,
     imageBitmap,
+    strips,
     imageWidth: imageBitmap.width,
     imageHeight: imageBitmap.height,
     glyphWidth: geom.glyphWidth,
@@ -268,14 +350,13 @@ export async function generateBuiltInFontAsset(
   resolution: FontResolution = '1080p',
   variant: FontVariant = 'regular'
 ): Promise<LoadedFontAsset> {
-  const { url: sheetUrl, needsSyntheticNightTint } = resolveFontSheetUrl(
-    preset,
-    firmware,
-    resolution,
-    variant
-  );
+  const {
+    url: sheetUrl,
+    needsSyntheticNightTint,
+    effectiveResolution,
+  } = resolveFontSheetUrl(preset, firmware, resolution, variant);
 
-  const cacheKey = `${preset}:${resolution}:${variant}:${firmware}:${sheetUrl}`;
+  const cacheKey = `${preset}:${effectiveResolution}:${variant}:${firmware}:${sheetUrl}`;
   let pending = fontAssetCache.get(cacheKey);
 
   if (!pending) {
@@ -290,22 +371,25 @@ export async function generateBuiltInFontAsset(
       }
       const blob = await res.blob();
       const rawBitmap = await createImageBitmap(blob);
-      const imageBitmap = needsSyntheticNightTint
-        ? await applyNightVisionTint(rawBitmap)
-        : rawBitmap;
-      if (needsSyntheticNightTint && imageBitmap !== rawBitmap) {
+      const geom = detectFontAtlasGeometry(rawBitmap.width, rawBitmap.height);
+      const strips = await buildSafeFontStrips(blob, rawBitmap, geom, needsSyntheticNightTint);
+      const imageBitmap =
+        needsSyntheticNightTint && !strips
+          ? await applyNightVisionTint(rawBitmap)
+          : rawBitmap;
+      if (imageBitmap !== rawBitmap) {
         rawBitmap.close();
       }
-      const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
       const rawLabel =
         BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
       const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
       const variantSuffix = variant === 'night' ? ' · Night' : '';
       return {
-        id: `${preset}-${resolution}-${variant}-${firmware}`,
-        name: `${cleanLabel} (${resolution})${variantSuffix}`,
+        id: `${preset}-${effectiveResolution}-${variant}-${firmware}`,
+        name: `${cleanLabel} (${effectiveResolution})${variantSuffix}`,
         isCustom: false,
         imageBitmap,
+        strips,
         imageWidth: imageBitmap.width,
         imageHeight: imageBitmap.height,
         glyphWidth: geom.glyphWidth,

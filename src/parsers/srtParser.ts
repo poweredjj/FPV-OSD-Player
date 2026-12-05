@@ -159,7 +159,10 @@ export function findSrtCueAtTime(timeline: SrtTimeline | null, timeMs: number): 
 
 export type SrtRenderToken =
   | { kind: 'signal'; level: number }
+  | { kind: 'ch'; value: string }
   | { kind: 'flighttime'; value: string }
+  | { kind: 'delay'; value: string }
+  | { kind: 'bitrate'; value: string }
   | { kind: 'distance'; value: string }
   | { kind: 'sbat'; value: string }
   | { kind: 'gbat'; value: string }
@@ -190,8 +193,20 @@ export function buildSrtRenderTokens(
         continue;
       }
     }
+    if (keyLower === 'ch') {
+      tokens.push({ kind: 'ch', value: val });
+      continue;
+    }
     if (keyLower === 'flighttime') {
       tokens.push({ kind: 'flighttime', value: val });
+      continue;
+    }
+    if (keyLower === 'delay') {
+      tokens.push({ kind: 'delay', value: val });
+      continue;
+    }
+    if (keyLower === 'bitrate') {
+      tokens.push({ kind: 'bitrate', value: val });
       continue;
     }
     if (keyLower === 'distance') {

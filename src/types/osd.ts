@@ -92,11 +92,18 @@ export interface OsdOptions {
   masks: OsdMask[];
 }
 
+export interface FontAtlasStrip {
+  startRow: number;
+  rows: number;
+  bitmap: ImageBitmap;
+}
+
 export interface LoadedFontAsset {
   id: string;
   name: string;
   isCustom: boolean;
   imageBitmap: ImageBitmap;
+  strips?: FontAtlasStrip[];
   imageWidth: number;
   imageHeight: number;
   glyphWidth: number;

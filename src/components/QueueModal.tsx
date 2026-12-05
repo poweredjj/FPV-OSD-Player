@@ -113,6 +113,10 @@ export function QueueModal({
               : item.videoInfo.height > 0
                 ? `${item.videoInfo.height}p`
                 : 'Source';
+            const fpsTag =
+              item.videoInfo.fps > 0
+                ? `${Number(item.videoInfo.fps.toFixed(2))} fps`
+                : '— fps';
 
             return (
               <div
@@ -126,14 +130,14 @@ export function QueueModal({
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                       <span>
-                        {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {resTag}
+                        {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {resTag} · {fpsTag}
                       </span>
                       <span>OSD: {item.osdOptions.osdEnabled ? 'ON' : 'OFF'}</span>
                       <span>SRT: {item.osdOptions.srtEnabled ? 'ON' : 'OFF'}</span>
                       {item.osdOptions.masks.length > 0 && (
                         <span>Masks: {item.osdOptions.masks.length}</span>
                       )}
-                      {item.font && <span className="truncate max-w-[140px]">{item.font.name}</span>}
+                      {item.font && <span className="truncate max-w-[210px]">{item.font.name}</span>}
                     </div>
 
                     {/* Status row */}

@@ -22,12 +22,8 @@ export interface RenderOverlayParams {
 
 type GlyphSurface = HTMLCanvasElement | OffscreenCanvas;
 
-interface GlyphMipCache {
-  key: string;
-  glyphs: Map<string, GlyphSurface>;
-}
-
-let activeMipCache: GlyphMipCache = { key: '', glyphs: new Map() };
+const mipCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
+const MAX_MIP_BUCKETS = 4;
 
 function createScratchSurface(w: number, h: number): GlyphSurface {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -39,20 +35,38 @@ function createScratchSurface(w: number, h: number): GlyphSurface {
   return c;
 }
 
+function getOrCreateMipBucket(cacheKey: string): Map<string, GlyphSurface> {
+  let bucket = mipCacheBuckets.get(cacheKey);
+  if (bucket) {
+    // Refresh insertion order for LRU
+    mipCacheBuckets.delete(cacheKey);
+    mipCacheBuckets.set(cacheKey, bucket);
+    return bucket;
+  }
+  if (mipCacheBuckets.size >= MAX_MIP_BUCKETS) {
+    const oldestKey = mipCacheBuckets.keys().next().value;
+    if (oldestKey !== undefined) {
+      mipCacheBuckets.delete(oldestKey);
+    }
+  }
+  bucket = new Map();
+  mipCacheBuckets.set(cacheKey, bucket);
+  return bucket;
+}
+
 function getSmoothCachedGlyph(
   font: LoadedFontAsset,
+  sourceBitmap: ImageBitmap,
   sx: number,
   sy: number,
+  slotKey: string,
   targetW: number,
   targetH: number
 ): GlyphSurface {
   const cacheKey = `${font.id}:${font.imageWidth}x${font.imageHeight}:${targetW}x${targetH}`;
-  if (activeMipCache.key !== cacheKey) {
-    activeMipCache = { key: cacheKey, glyphs: new Map() };
-  }
+  const bucket = getOrCreateMipBucket(cacheKey);
 
-  const slotKey = `${sx},${sy}`;
-  const existing = activeMipCache.glyphs.get(slotKey);
+  const existing = bucket.get(slotKey);
   if (existing) return existing;
 
   let curW = font.glyphWidth;
@@ -65,7 +79,7 @@ function getSmoothCachedGlyph(
   if (c0) {
     c0.clearRect(0, 0, curW, curH);
     c0.drawImage(
-      font.imageBitmap,
+      sourceBitmap,
       sx,
       sy,
       font.glyphWidth,
@@ -109,10 +123,10 @@ function getSmoothCachedGlyph(
     current = finalSurface;
   }
 
-  if (activeMipCache.glyphs.size > 1500) {
-    activeMipCache.glyphs.clear();
+  if (bucket.size > 1500) {
+    bucket.clear();
   }
-  activeMipCache.glyphs.set(slotKey, current);
+  bucket.set(slotKey, current);
   return current;
 }
 
@@ -219,9 +233,10 @@ export function renderOsdAndSrtOverlay({
 
         let sx = 0;
         let sy = 0;
+        let sRow = glyphIndex;
         if (sheetCols > 1) {
           const sCol = glyphIndex % sheetCols;
-          const sRow = Math.floor(glyphIndex / sheetCols);
+          sRow = Math.floor(glyphIndex / sheetCols);
           sx = (sCol + colorPage * sheetCols) * font.glyphWidth;
           sy = sRow * font.glyphHeight;
         } else {
@@ -233,7 +248,25 @@ export function renderOsdAndSrtOverlay({
           continue;
         }
 
-        const smoothGlyph = getSmoothCachedGlyph(font, sx, sy, targetCellW, targetCellH);
+        let sourceBitmap = font.imageBitmap;
+        let sampleSy = sy;
+        if (font.strips && font.strips.length > 0 && sheetCols === 1) {
+          const strip = font.strips[Math.floor(sRow / 32)];
+          if (strip && sRow >= strip.startRow && sRow < strip.startRow + strip.rows) {
+            sourceBitmap = strip.bitmap;
+            sampleSy = (sRow - strip.startRow) * font.glyphHeight;
+          }
+        }
+
+        const smoothGlyph = getSmoothCachedGlyph(
+          font,
+          sourceBitmap,
+          sx,
+          sampleSy,
+          `${sx},${sy}`,
+          targetCellW,
+          targetCellH
+        );
         ctx.drawImage(smoothGlyph, dx, dy, cellW, cellH);
       }
     }
@@ -333,8 +366,44 @@ function measureSrtTokensLayout(
         items.push({ token, width: meterW, iconW: meterW, iconGap: 0, text: '' });
         break;
       }
+      case 'ch': {
+        const iconW = Math.round(fontSize * 0.96);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
       case 'flighttime': {
         const iconW = Math.round(fontSize * 0.96);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
+      case 'delay': {
+        const iconW = Math.round(fontSize * 1.04);
+        const textW = ctx.measureText(token.value).width;
+        items.push({
+          token,
+          width: iconW + iconGap + textW,
+          iconW,
+          iconGap,
+          text: token.value,
+        });
+        break;
+      }
+      case 'bitrate': {
+        const iconW = Math.round(fontSize * 0.92);
         const textW = ctx.measureText(token.value).width;
         items.push({
           token,
@@ -434,8 +503,26 @@ function drawSrtToken(
     return;
   }
 
+  if (token.kind === 'ch') {
+    drawAntennaIcon(ctx, x, cy, iconW);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
   if (token.kind === 'flighttime') {
     drawStopwatchIcon(ctx, x, cy, iconW);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'delay') {
+    drawBouncingWaveIcon(ctx, x, cy, iconW);
+    drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
+    return;
+  }
+
+  if (token.kind === 'bitrate') {
+    drawUpDownArrowsIcon(ctx, x, cy, iconW);
     drawOutlinedText(ctx, text, x + iconW + iconGap, cy, strokeW);
     return;
   }
@@ -459,6 +546,144 @@ function drawSrtToken(
   }
 
   drawOutlinedText(ctx, text, x, cy, strokeW);
+}
+
+/** Radio antenna icon for CH */
+function drawAntennaIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  size: number
+): void {
+  const cx = x + size / 2;
+  const topY = cy - size * 0.24;
+  const botY = cy + size * 0.48;
+  const lw = Math.max(1.3, size * 0.1);
+
+  ctx.save();
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.fillStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineWidth = pass === 'halo' ? lw * 1.95 : lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Vertical mast + small tripod legs
+    ctx.beginPath();
+    ctx.moveTo(cx, topY);
+    ctx.lineTo(cx, botY);
+    ctx.moveTo(cx - size * 0.2, botY);
+    ctx.lineTo(cx + size * 0.2, botY);
+    ctx.stroke();
+
+    // Top emitter dot
+    ctx.beginPath();
+    ctx.arc(cx, topY, Math.max(1.3, size * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner & outer radio wave arcs on left & right sides
+    for (const rScale of [0.22, 0.4]) {
+      const r = size * rScale;
+      ctx.beginPath();
+      ctx.arc(cx, topY, r, -Math.PI * 0.28, Math.PI * 0.28, false);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, topY, r, Math.PI * 0.72, Math.PI * 1.28, false);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Bouncing / reflected wave icon for Delay */
+function drawBouncingWaveIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  size: number
+): void {
+  const leftX = x + size * 0.1;
+  const bounceX = x + size * 0.48;
+  const rightX = x + size * 0.9;
+  const floorY = cy + size * 0.36;
+  const topY = cy - size * 0.34;
+  const midY = cy - size * 0.08;
+  const lw = Math.max(1.3, size * 0.095);
+
+  ctx.save();
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineWidth = pass === 'halo' ? lw * 1.95 : lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Reflecting surface baseline
+    ctx.beginPath();
+    ctx.moveTo(leftX, floorY);
+    ctx.lineTo(rightX, floorY);
+    ctx.stroke();
+
+    // Incoming sinusoidal wave dropping to bounce point, then reflecting upward with arrowhead
+    ctx.beginPath();
+    ctx.moveTo(leftX + size * 0.02, topY + size * 0.06);
+    ctx.quadraticCurveTo(x + size * 0.28, topY - size * 0.08, bounceX, floorY - lw * 0.4);
+    ctx.quadraticCurveTo(x + size * 0.68, topY + size * 0.04, rightX - size * 0.02, midY);
+    ctx.stroke();
+
+    // Small arrowhead at reflected wave tip
+    const ax = rightX - size * 0.02;
+    const ay = midY;
+    const hs = size * 0.14;
+    ctx.beginPath();
+    ctx.moveTo(ax - hs * 0.95, ay - hs * 0.35);
+    ctx.lineTo(ax, ay);
+    ctx.lineTo(ax - hs * 0.35, ay + hs * 0.95);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Dual up/down transfer arrows icon for Bitrate */
+function drawUpDownArrowsIcon(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  cy: number,
+  size: number
+): void {
+  const upX = x + size * 0.3;
+  const downX = x + size * 0.7;
+  const topY = cy - size * 0.38;
+  const botY = cy + size * 0.38;
+  const head = size * 0.17;
+  const lw = Math.max(1.3, size * 0.105);
+
+  ctx.save();
+  for (const pass of ['halo', 'fg'] as const) {
+    ctx.strokeStyle = pass === 'halo' ? 'rgba(0,0,0,0.9)' : '#F8FAFC';
+    ctx.lineWidth = pass === 'halo' ? lw * 1.95 : lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Up arrow (left)
+    ctx.beginPath();
+    ctx.moveTo(upX, botY);
+    ctx.lineTo(upX, topY);
+    ctx.moveTo(upX - head, topY + head);
+    ctx.lineTo(upX, topY);
+    ctx.lineTo(upX + head, topY + head);
+    ctx.stroke();
+
+    // Down arrow (right)
+    ctx.beginPath();
+    ctx.moveTo(downX, topY);
+    ctx.lineTo(downX, botY);
+    ctx.moveTo(downX - head, botY - head);
+    ctx.lineTo(downX, botY);
+    ctx.lineTo(downX + head, botY - head);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Stopwatch icon for FlightTime */
@@ -731,7 +956,10 @@ export function hasSrtFieldIcon(fieldName: string): boolean {
   const key = fieldName.toLowerCase();
   return (
     key === 'signal' ||
+    key === 'ch' ||
     key === 'flighttime' ||
+    key === 'delay' ||
+    key === 'bitrate' ||
     key === 'distance' ||
     key === 'gbat' ||
     key === 'sbat'
@@ -757,9 +985,18 @@ export function drawSrtFieldPreviewIcon(
     const barGap = Math.max(1.5, Math.round(fontSize * 0.12));
     const meterW = 4 * barW + 3 * barGap;
     drawSignalBarsIcon(ctx, (width - meterW) / 2, cy, fontSize, 4);
+  } else if (key === 'ch') {
+    const iconW = Math.round(fontSize * 0.96);
+    drawAntennaIcon(ctx, (width - iconW) / 2, cy, iconW);
   } else if (key === 'flighttime') {
     const iconW = Math.round(fontSize * 0.96);
     drawStopwatchIcon(ctx, (width - iconW) / 2, cy, iconW);
+  } else if (key === 'delay') {
+    const iconW = Math.round(fontSize * 1.04);
+    drawBouncingWaveIcon(ctx, (width - iconW) / 2, cy, iconW);
+  } else if (key === 'bitrate') {
+    const iconW = Math.round(fontSize * 0.92);
+    drawUpDownArrowsIcon(ctx, (width - iconW) / 2, cy, iconW);
   } else if (key === 'distance') {
     const iconW = Math.round(fontSize * 0.88);
     drawHomePinIcon(ctx, (width - iconW) / 2, cy, iconW);

@@ -244,7 +244,7 @@ export function OsdOptionsModal({
                     <select
                       aria-label="Font resolution"
                       value={effectiveResolution}
-                      disabled={hasCustomFont || supportedResolutions.length <= 1}
+                      disabled={hasCustomFont}
                       onChange={(e) =>
                         update({ fontResolution: e.target.value as FontResolution })
                       }
@@ -255,7 +255,6 @@ export function OsdOptionsModal({
                         return (
                           <option key={res.id} value={res.id} disabled={!supported}>
                             {res.label}
-                            {!supported ? ' (N/A)' : ''}
                           </option>
                         );
                       })}

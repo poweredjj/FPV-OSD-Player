@@ -54,6 +54,93 @@ function getOrCreateMipBucket(cacheKey: string): Map<string, GlyphSurface> {
   return bucket;
 }
 
+function downsampleGlyphGammaAware(
+  srcCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number
+): GlyphSurface | null {
+  try {
+    const src = srcCtx.getImageData(0, 0, srcW, srcH).data;
+    const dstSurface = createScratchSurface(dstW, dstH);
+    const dstCtx = dstSurface.getContext('2d') as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (!dstCtx) return null;
+
+    const dstImg = dstCtx.createImageData(dstW, dstH);
+    const dst = dstImg.data;
+    const scaleX = srcW / dstW;
+    const scaleY = srcH / dstH;
+
+    for (let oy = 0; oy < dstH; oy++) {
+      const sy0 = oy * scaleY;
+      const sy1 = (oy + 1) * scaleY;
+      const iy0 = Math.max(0, Math.floor(sy0));
+      const iy1 = Math.min(srcH - 1, Math.ceil(sy1) - 1);
+
+      for (let ox = 0; ox < dstW; ox++) {
+        const sx0 = ox * scaleX;
+        const sx1 = (ox + 1) * scaleX;
+        const ix0 = Math.max(0, Math.floor(sx0));
+        const ix1 = Math.min(srcW - 1, Math.ceil(sx1) - 1);
+
+        let sumW = 0;
+        let sumA = 0;
+        let sumR2 = 0;
+        let sumG2 = 0;
+        let sumB2 = 0;
+
+        for (let iy = iy0; iy <= iy1; iy++) {
+          const wy = Math.min(sy1, iy + 1) - Math.max(sy0, iy);
+          if (wy <= 0) continue;
+          const rowOff = iy * srcW;
+
+          for (let ix = ix0; ix <= ix1; ix++) {
+            const wx = Math.min(sx1, ix + 1) - Math.max(sx0, ix);
+            if (wx <= 0) continue;
+            const w = wx * wy;
+            const idx = (rowOff + ix) * 4;
+            const a = src[idx + 3] / 255;
+            const aw = a * w;
+            sumW += w;
+            sumA += aw;
+            if (aw > 0) {
+              const r = src[idx];
+              const g = src[idx + 1];
+              const b = src[idx + 2];
+              sumR2 += r * r * aw;
+              sumG2 += g * g * aw;
+              sumB2 += b * b * aw;
+            }
+          }
+        }
+
+        const outIdx = (oy * dstW + ox) * 4;
+        if (sumW <= 0 || sumA <= 0) {
+          dst[outIdx] = 0;
+          dst[outIdx + 1] = 0;
+          dst[outIdx + 2] = 0;
+          dst[outIdx + 3] = 0;
+        } else {
+          const invA = 1 / sumA;
+          dst[outIdx] = Math.min(255, Math.round(Math.sqrt(sumR2 * invA)));
+          dst[outIdx + 1] = Math.min(255, Math.round(Math.sqrt(sumG2 * invA)));
+          dst[outIdx + 2] = Math.min(255, Math.round(Math.sqrt(sumB2 * invA)));
+          dst[outIdx + 3] = Math.min(255, Math.round((sumA / sumW) * 255));
+        }
+      }
+    }
+
+    dstCtx.putImageData(dstImg, 0, 0);
+    return dstSurface;
+  } catch {
+    return null;
+  }
+}
+
 function getSmoothCachedGlyph(
   font: LoadedFontAsset,
   sourceBitmap: ImageBitmap,
@@ -89,6 +176,15 @@ function getSmoothCachedGlyph(
       curW,
       curH
     );
+  }
+
+  if (c0 && targetW < curW && targetH < curH) {
+    const gammaDown = downsampleGlyphGammaAware(c0, curW, curH, targetW, targetH);
+    if (gammaDown) {
+      current = gammaDown;
+      curW = targetW;
+      curH = targetH;
+    }
   }
 
   while (curW * 0.55 > targetW && curH * 0.55 > targetH && curW > 4 && curH > 4) {

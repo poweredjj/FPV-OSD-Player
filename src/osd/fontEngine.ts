@@ -66,31 +66,26 @@ const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
 
 const fontAssetCache = new Map<string, Promise<LoadedFontAsset>>();
 
+const TARGET_GLYPH_DIMS: Record<FontResolution, { gw: number; gh: number }> = {
+  '720p': { gw: 24, gh: 36 },
+  '1080p': { gw: 36, gh: 54 },
+  '1440p': { gw: 48, gh: 72 },
+  '2160p': { gw: 72, gh: 108 },
+};
+
 export function getSupportedFontResolutions(
-  preset: FontPresetId,
-  firmware: FirmwareType
+  _preset: FontPresetId,
+  _firmware: FirmwareType
 ): FontResolution[] {
-  if (preset === 'neue') {
-    return ['1080p'];
-  }
-  if (
-    preset === 'hemi' ||
-    preset === 'scribble' ||
-    (preset === 'europa' && firmware === 'quicksilver')
-  ) {
-    return ['720p', '1080p'];
-  }
   return ['720p', '1080p', '1440p', '2160p'];
 }
 
 export function resolveEffectiveFontResolution(
-  preset: FontPresetId,
-  firmware: FirmwareType,
+  _preset: FontPresetId,
+  _firmware: FirmwareType,
   requested: FontResolution
 ): FontResolution {
-  const supported = getSupportedFontResolutions(preset, firmware);
-  if (supported.includes(requested)) return requested;
-  return supported.includes('1080p') ? '1080p' : supported[0];
+  return requested in TARGET_GLYPH_DIMS ? requested : '1080p';
 }
 
 function resolveFontSheetUrl(
@@ -194,17 +189,134 @@ async function applyNightVisionTint(source: ImageBitmap): Promise<ImageBitmap> {
 
 const STRIP_CHUNK_ROWS = 32;
 
+async function resizeStripBitmap(
+  stripBitmap: ImageBitmap,
+  targetStripWidth: number,
+  targetStripHeight: number
+): Promise<ImageBitmap> {
+  const srcW = stripBitmap.width;
+  const srcH = stripBitmap.height;
+  if (srcW === targetStripWidth && srcH === targetStripHeight) {
+    return stripBitmap;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetStripWidth;
+  canvas.height = targetStripHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return stripBitmap;
+
+  if (targetStripWidth < srcW && targetStripHeight < srcH) {
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = srcW;
+    srcCanvas.height = srcH;
+    const srcCtx = srcCanvas.getContext('2d');
+    if (srcCtx) {
+      srcCtx.drawImage(stripBitmap, 0, 0);
+      const src = srcCtx.getImageData(0, 0, srcW, srcH).data;
+      const dstImg = ctx.createImageData(targetStripWidth, targetStripHeight);
+      const dst = dstImg.data;
+      const scaleX = srcW / targetStripWidth;
+      const scaleY = srcH / targetStripHeight;
+
+      for (let oy = 0; oy < targetStripHeight; oy++) {
+        const sy0 = oy * scaleY;
+        const sy1 = (oy + 1) * scaleY;
+        const iy0 = Math.max(0, Math.floor(sy0));
+        const iy1 = Math.min(srcH - 1, Math.ceil(sy1) - 1);
+
+        for (let ox = 0; ox < targetStripWidth; ox++) {
+          const sx0 = ox * scaleX;
+          const sx1 = (ox + 1) * scaleX;
+          const ix0 = Math.max(0, Math.floor(sx0));
+          const ix1 = Math.min(srcW - 1, Math.ceil(sx1) - 1);
+
+          let sumW = 0;
+          let sumA = 0;
+          let sumR2 = 0;
+          let sumG2 = 0;
+          let sumB2 = 0;
+
+          for (let iy = iy0; iy <= iy1; iy++) {
+            const wy = Math.min(sy1, iy + 1) - Math.max(sy0, iy);
+            if (wy <= 0) continue;
+            const rowOff = iy * srcW;
+
+            for (let ix = ix0; ix <= ix1; ix++) {
+              const wx = Math.min(sx1, ix + 1) - Math.max(sx0, ix);
+              if (wx <= 0) continue;
+              const w = wx * wy;
+              const idx = (rowOff + ix) * 4;
+              const a = src[idx + 3] / 255;
+              const aw = a * w;
+              sumW += w;
+              sumA += aw;
+              if (aw > 0) {
+                const r = src[idx];
+                const g = src[idx + 1];
+                const b = src[idx + 2];
+                sumR2 += r * r * aw;
+                sumG2 += g * g * aw;
+                sumB2 += b * b * aw;
+              }
+            }
+          }
+
+          const outIdx = (oy * targetStripWidth + ox) * 4;
+          if (sumW <= 0 || sumA <= 0) {
+            dst[outIdx] = 0;
+            dst[outIdx + 1] = 0;
+            dst[outIdx + 2] = 0;
+            dst[outIdx + 3] = 0;
+          } else {
+            const invA = 1 / sumA;
+            dst[outIdx] = Math.min(255, Math.round(Math.sqrt(sumR2 * invA)));
+            dst[outIdx + 1] = Math.min(255, Math.round(Math.sqrt(sumG2 * invA)));
+            dst[outIdx + 2] = Math.min(255, Math.round(Math.sqrt(sumB2 * invA)));
+            dst[outIdx + 3] = Math.min(255, Math.round((sumA / sumW) * 255));
+          }
+        }
+      }
+
+      ctx.putImageData(dstImg, 0, 0);
+      return createImageBitmap(canvas);
+    }
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    stripBitmap,
+    0,
+    0,
+    srcW,
+    srcH,
+    0,
+    0,
+    targetStripWidth,
+    targetStripHeight
+  );
+  return createImageBitmap(canvas);
+}
+
 /**
  * Slices tall vertical strip PNG sheets (1440p=18432px, 2160p=27648px, Quicksilver=55296px)
- * into <=3456px ImageBitmap strips so GPU texture limits (e.g. 16384px) never clip or corrupt glyphs.
+ * into <=3456px ImageBitmap strips so GPU texture limits (e.g. 16384px) never clip or corrupt glyphs,
+ * and resizes strips cleanly when a preset lacks a dedicated PNG at the requested resolution.
  */
 async function buildSafeFontStrips(
   blob: Blob,
   rawBitmap: ImageBitmap,
   geom: FontAtlasGeometry,
-  needsNightTint: boolean
+  needsNightTint: boolean,
+  targetGlyphW = geom.glyphWidth,
+  targetGlyphH = geom.glyphHeight
 ): Promise<FontAtlasStrip[] | undefined> {
-  if (rawBitmap.height <= 4096 || geom.colsInSheet !== geom.pages) {
+  const needsResize = targetGlyphW !== geom.glyphWidth || targetGlyphH !== geom.glyphHeight;
+  if (
+    geom.colsInSheet !== geom.pages ||
+    (!needsResize && rawBitmap.height <= 4096)
+  ) {
     return undefined;
   }
 
@@ -226,6 +338,18 @@ async function buildSafeFontStrips(
       if (tinted !== stripBitmap) {
         stripBitmap.close();
         stripBitmap = tinted;
+      }
+    }
+
+    if (needsResize) {
+      const resized = await resizeStripBitmap(
+        stripBitmap,
+        targetGlyphW * geom.pages,
+        rows * targetGlyphH
+      );
+      if (resized !== stripBitmap) {
+        stripBitmap.close();
+        stripBitmap = resized;
       }
     }
 
@@ -372,7 +496,21 @@ export async function generateBuiltInFontAsset(
       const blob = await res.blob();
       const rawBitmap = await createImageBitmap(blob);
       const geom = detectFontAtlasGeometry(rawBitmap.width, rawBitmap.height);
-      const strips = await buildSafeFontStrips(blob, rawBitmap, geom, needsSyntheticNightTint);
+      const targetDims = TARGET_GLYPH_DIMS[effectiveResolution] ?? {
+        gw: geom.glyphWidth,
+        gh: geom.glyphHeight,
+      };
+      const isStripSheet = geom.colsInSheet === geom.pages;
+      const finalGlyphW = isStripSheet ? targetDims.gw : geom.glyphWidth;
+      const finalGlyphH = isStripSheet ? targetDims.gh : geom.glyphHeight;
+      const strips = await buildSafeFontStrips(
+        blob,
+        rawBitmap,
+        geom,
+        needsSyntheticNightTint,
+        finalGlyphW,
+        finalGlyphH
+      );
       const imageBitmap =
         needsSyntheticNightTint && !strips
           ? await applyNightVisionTint(rawBitmap)
@@ -390,10 +528,10 @@ export async function generateBuiltInFontAsset(
         isCustom: false,
         imageBitmap,
         strips,
-        imageWidth: imageBitmap.width,
-        imageHeight: imageBitmap.height,
-        glyphWidth: geom.glyphWidth,
-        glyphHeight: geom.glyphHeight,
+        imageWidth: isStripSheet ? finalGlyphW * geom.pages : imageBitmap.width,
+        imageHeight: isStripSheet ? finalGlyphH * geom.rowsInSheet : imageBitmap.height,
+        glyphWidth: finalGlyphW,
+        glyphHeight: finalGlyphH,
         glyphCount: geom.glyphCount,
         pages: geom.pages,
         colorMode: geom.colorMode,

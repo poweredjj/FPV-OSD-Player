@@ -462,7 +462,11 @@ export default function App() {
     setQueueItems((prev) => {
       let changed = false;
       const next = prev.map((it) => {
-        if (it.id !== activeId || it.file !== videoFile || it.progress.status !== 'idle') {
+        if (
+          it.id !== activeId ||
+          it.file !== videoFile ||
+          (it.progress.status !== 'idle' && it.progress.status !== 'error')
+        ) {
           return it;
         }
         changed = true;
@@ -545,10 +549,6 @@ export default function App() {
             URL.revokeObjectURL(current.progress.outputUrl);
           }
 
-          if (activeVideoQueueIdRef.current === itemId) {
-            activeVideoQueueIdRef.current = null;
-          }
-
           const shouldSyncLive = Boolean(
             liveSyncItemId === itemId && videoFile && current.file === videoFile
           );
@@ -610,6 +610,9 @@ export default function App() {
                 );
               },
             });
+            if (activeVideoQueueIdRef.current === itemId) {
+              activeVideoQueueIdRef.current = null;
+            }
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Render failed.';
             setQueueItems((prev) =>
@@ -641,7 +644,7 @@ export default function App() {
     const snapshotIds = queueItemsRef.current
       .filter((it) => it.progress.status === 'idle' || it.progress.status === 'error')
       .map((it) => it.id);
-    void runQueueItems(snapshotIds);
+    void runQueueItems(snapshotIds, undefined, activeVideoQueueIdRef.current ?? undefined);
   }, [runQueueItems]);
 
   const handleStartSingleQueueRender = useCallback(

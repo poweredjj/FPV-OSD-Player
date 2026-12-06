@@ -4,6 +4,7 @@ import type {
   FontResolution,
   OsdMask,
   OsdOptions,
+  PlayerAspectRatio,
   RenderOptions,
   ScalingQuality,
   ThemeMode,
@@ -18,6 +19,7 @@ const ENCODER_H264_MIGRATION_KEY = 'fpv-osd-encoder-h264-v1';
 const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
 const PLAYER_MODE_KEY = 'fpv-osd-player-mode';
+const ASPECT_RATIO_KEY = 'fpv-osd-aspect-ratio';
 
 const DB_NAME = 'fpv-osd-player-cache';
 const DB_VERSION = 1;
@@ -400,6 +402,23 @@ export function savePlayerMode(enabled: boolean): void {
   }
 }
 
+export function loadAspectRatio(): PlayerAspectRatio {
+  try {
+    const val = localStorage.getItem(ASPECT_RATIO_KEY);
+    return val === '4:3' || val === '16:9' ? val : 'native';
+  } catch {
+    return 'native';
+  }
+}
+
+export function saveAspectRatio(ratio: PlayerAspectRatio): void {
+  try {
+    localStorage.setItem(ASPECT_RATIO_KEY, ratio);
+  } catch {
+    // ignore
+  }
+}
+
 export async function resetAllPersistedSettings(): Promise<void> {
   try {
     localStorage.removeItem(THEME_KEY);
@@ -408,6 +427,7 @@ export async function resetAllPersistedSettings(): Promise<void> {
     localStorage.removeItem(RENDER_KEY);
     localStorage.removeItem(PLAYER_AUDIO_KEY);
     localStorage.removeItem(PLAYBACK_SPEED_KEY);
+    localStorage.removeItem(ASPECT_RATIO_KEY);
   } catch {
     // ignore
   }

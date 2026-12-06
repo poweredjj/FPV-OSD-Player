@@ -11,6 +11,7 @@ import {
   Loader2,
   Moon,
   Plus,
+  Ratio,
   Save,
   SlidersHorizontal,
   SquarePlus,
@@ -18,13 +19,15 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
-import type { ThemeMode } from '../types/osd';
+import type { PlayerAspectRatio, ThemeMode } from '../types/osd';
 
 interface TopBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   playerMode: boolean;
   onTogglePlayerMode: () => void;
+  aspectRatio: PlayerAspectRatio;
+  onChangeAspectRatio: (ratio: PlayerAspectRatio) => void;
   playlistCount: number;
   onOpenPlaylist: () => void;
   hasVideo: boolean;
@@ -74,6 +77,8 @@ export function TopBar({
   onToggleTheme,
   playerMode,
   onTogglePlayerMode,
+  aspectRatio,
+  onChangeAspectRatio,
   playlistCount,
   onOpenPlaylist,
   hasVideo,
@@ -177,6 +182,18 @@ export function TopBar({
             </div>
           </div>
 
+          {playerMode && (
+            <button
+              type="button"
+              onClick={onOpenPlaylist}
+              title="Open floating playlist window"
+              className={btnNeutral}
+            >
+              <ListVideo className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>playlist{playlistCount > 0 ? ` (${playlistCount})` : ''}</span>
+            </button>
+          )}
+
           <button type="button" onClick={onOpenOptions} className={`${btnNeutral} py-1`}>
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
             <span className="flex flex-col items-start leading-[1.05] text-[11px]">
@@ -264,7 +281,40 @@ export function TopBar({
             </span>
           </button>
 
-          {!playerMode && (
+          {playerMode ? (
+            <>
+              <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
+
+              {/* Aspect Ratio Controls */}
+              <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+                <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+                  <Ratio className="w-3 h-3 shrink-0" />
+                  <span>aspect ratio</span>
+                </span>
+                <div className="inline-flex flex-nowrap items-center gap-1">
+                  {(['native', '4:3', '16:9'] as const).map((ratio) => {
+                    const active = aspectRatio === ratio;
+                    return (
+                      <button
+                        key={ratio}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onChangeAspectRatio(ratio)}
+                        title={`Display video with ${ratio} aspect ratio`}
+                        className={`inline-flex items-center px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
+                        }`}
+                      >
+                        {ratio}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
             <>
               <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
 
@@ -331,17 +381,7 @@ export function TopBar({
             </span>
           </button>
 
-          {playerMode ? (
-            <button
-              type="button"
-              onClick={onOpenPlaylist}
-              title="Open floating playlist window"
-              className={btnNeutral}
-            >
-              <ListVideo className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span>playlist{playlistCount > 0 ? ` (${playlistCount})` : ''}</span>
-            </button>
-          ) : (
+          {!playerMode && (
             /* Batch Queue Group */
             <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
               <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">

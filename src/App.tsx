@@ -21,6 +21,7 @@ import {
   clearCachedCustomFont,
   DEFAULT_OSD_OPTIONS,
   DEFAULT_RENDER_OPTIONS,
+  loadAspectRatio,
   loadCachedCustomFont,
   loadFirmwareChoice,
   loadOsdOptions,
@@ -29,6 +30,7 @@ import {
   loadRenderOptions,
   loadThemeMode,
   resetAllPersistedSettings,
+  saveAspectRatio,
   saveCachedCustomFont,
   saveFirmwareChoice,
   saveOsdOptions,
@@ -43,6 +45,7 @@ import type {
   LoadedFontAsset,
   OsdOptions,
   OsdTimeline,
+  PlayerAspectRatio,
   PlaylistItem,
   RenderOptions,
   RenderProgress,
@@ -85,6 +88,7 @@ function sortPlaylistAlphabetically(items: PlaylistItem[]): PlaylistItem[] {
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [playerMode, setPlayerMode] = useState<boolean>(() => loadPlayerMode());
+  const [aspectRatio, setAspectRatio] = useState<PlayerAspectRatio>(() => loadAspectRatio());
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
   const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => ({
     ...loadOsdOptions(),
@@ -154,6 +158,10 @@ export default function App() {
   useEffect(() => {
     savePlayerMode(playerMode);
   }, [playerMode]);
+
+  useEffect(() => {
+    saveAspectRatio(aspectRatio);
+  }, [aspectRatio]);
 
   useEffect(() => {
     return () => {
@@ -752,6 +760,7 @@ export default function App() {
 
     await resetAllPersistedSettings();
     setTheme('dark');
+    setAspectRatio('native');
     setFirmware('betaflight');
     setOsdOptions(DEFAULT_OSD_OPTIONS);
     setRenderOptions(DEFAULT_RENDER_OPTIONS);
@@ -1367,6 +1376,8 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         playerMode={playerMode}
         onTogglePlayerMode={handleTogglePlayerMode}
+        aspectRatio={aspectRatio}
+        onChangeAspectRatio={setAspectRatio}
         playlistCount={playlistItems.length}
         onOpenPlaylist={() => setPlaylistOpen((prev) => !prev)}
         hasVideo={Boolean(videoFile)}
@@ -1431,6 +1442,7 @@ export default function App() {
         onOpenMp4={() => mp4InputRef.current?.click()}
         onFilesDropped={handleIncomingFiles}
         playerMode={playerMode}
+        aspectRatio={aspectRatio}
         hasPrevVideo={hasPrevVideo}
         hasNextVideo={hasNextVideo}
         onPrevVideo={handlePrevVideo}

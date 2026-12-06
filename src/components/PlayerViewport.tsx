@@ -36,6 +36,7 @@ import type {
   OsdMask,
   OsdOptions,
   OsdTimeline,
+  PlayerAspectRatio,
   SrtCue,
   SrtTimeline,
   VideoInfo,
@@ -67,6 +68,7 @@ interface PlayerViewportProps {
   onOpenMp4: () => void;
   onFilesDropped: (files: FileList | File[]) => void;
   playerMode?: boolean;
+  aspectRatio?: PlayerAspectRatio;
   hasPrevVideo?: boolean;
   hasNextVideo?: boolean;
   onPrevVideo?: () => void;
@@ -121,6 +123,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     onOpenMp4,
     onFilesDropped,
     playerMode = false,
+    aspectRatio = 'native',
     hasPrevVideo = false,
     hasNextVideo = false,
     onPrevVideo,
@@ -274,7 +277,13 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) return;
 
       const containerRatio = cw / ch;
-      const videoRatio = vw / vh;
+      const effectiveAspect = playerMode ? aspectRatio : 'native';
+      const videoRatio =
+        effectiveAspect === '4:3'
+          ? 4 / 3
+          : effectiveAspect === '16:9'
+            ? 16 / 9
+            : vw / vh;
 
       let drawW = cw;
       let drawH = ch;
@@ -303,7 +312,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
       setCanvasRect({ left, top, width: drawW, height: drawH });
     },
-    [videoInfo?.height, videoInfo?.width]
+    [aspectRatio, playerMode, videoInfo?.height, videoInfo?.width]
   );
 
   const drawCurrentOverlay = useCallback(
@@ -1162,82 +1171,100 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
               />
             </div>
           ) : (
-            <video
-              ref={videoRef}
-              src={videoUrl}
-              playsInline
+            <div
               onClick={handleVideoSurfaceClick}
-              onLoadedMetadata={(e) => {
-                const v = e.currentTarget;
-                const dur = Number.isFinite(v.duration) ? v.duration : 0;
-                mediaDimsRef.current = {
-                  width: v.videoWidth || 0,
-                  height: v.videoHeight || 0,
-                };
-                setDuration(dur);
-                v.playbackRate = playbackSpeed;
-                v.preservesPitch = false;
-                onVideoMetadata({
-                  width: v.videoWidth || 0,
-                  height: v.videoHeight || 0,
-                  durationSec: dur,
-                });
-                updateCanvasBounds(v.videoWidth || 0, v.videoHeight || 0);
-                drawCurrentOverlay(0);
-              }}
-              onTimeUpdate={(e) => {
-                const v = e.currentTarget;
-                if (!isScrubbingRef.current) {
-                  setCurrentTime(v.currentTime);
-                }
-                if (v.paused) {
-                  latestMediaMsRef.current = v.currentTime * 1000;
-                  drawCurrentOverlay(v.currentTime, true);
-                }
-              }}
-              onSeeked={(e) => {
-                latestMediaMsRef.current = e.currentTarget.currentTime * 1000;
-                drawCurrentOverlay(e.currentTarget.currentTime);
-              }}
-              onPlay={(e) => {
-                e.currentTarget.playbackRate = playbackSpeed;
-                e.currentTarget.preservesPitch = false;
-                setIsPlaying(true);
-                onPlayStateChangeRef.current?.(true);
-                if (isFullscreenRef.current) {
-                  scheduleFullscreenHide(1000);
-                }
-              }}
-              onPause={() => {
-                setIsPlaying(false);
-                onPlayStateChangeRef.current?.(false);
-                if (!isFullscreenRef.current) {
-                  setControlsVisible(true);
-                } else {
-                  clearHideTimer();
-                  setControlsVisible(true);
-                }
-              }}
-              onEnded={() => {
-                setIsPlaying(false);
-                onPlayStateChangeRef.current?.(false);
-                if (isFullscreenRef.current) {
-                  setControlsVisible(true);
-                  scheduleFullscreenHide(1000);
-                } else {
-                  setControlsVisible(true);
-                }
-                onVideoEndedRef.current?.();
-              }}
-              onError={() => {
-                setPlaybackError(
-                  'Browser video element could not decode this MP4 codec natively (e.g. HEVC in an unsupported browser).'
-                );
-              }}
-              className={`w-full h-full object-contain bg-black ${
+              className={`relative w-full h-full bg-black ${
                 isFullscreen && !showBottomBar ? 'cursor-none' : 'cursor-pointer'
               }`}
-            />
+            >
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                playsInline
+                onLoadedMetadata={(e) => {
+                  const v = e.currentTarget;
+                  const dur = Number.isFinite(v.duration) ? v.duration : 0;
+                  mediaDimsRef.current = {
+                    width: v.videoWidth || 0,
+                    height: v.videoHeight || 0,
+                  };
+                  setDuration(dur);
+                  v.playbackRate = playbackSpeed;
+                  v.preservesPitch = false;
+                  onVideoMetadata({
+                    width: v.videoWidth || 0,
+                    height: v.videoHeight || 0,
+                    durationSec: dur,
+                  });
+                  updateCanvasBounds(v.videoWidth || 0, v.videoHeight || 0);
+                  drawCurrentOverlay(0);
+                }}
+                onTimeUpdate={(e) => {
+                  const v = e.currentTarget;
+                  if (!isScrubbingRef.current) {
+                    setCurrentTime(v.currentTime);
+                  }
+                  if (v.paused) {
+                    latestMediaMsRef.current = v.currentTime * 1000;
+                    drawCurrentOverlay(v.currentTime, true);
+                  }
+                }}
+                onSeeked={(e) => {
+                  latestMediaMsRef.current = e.currentTarget.currentTime * 1000;
+                  drawCurrentOverlay(e.currentTarget.currentTime);
+                }}
+                onPlay={(e) => {
+                  e.currentTarget.playbackRate = playbackSpeed;
+                  e.currentTarget.preservesPitch = false;
+                  setIsPlaying(true);
+                  onPlayStateChangeRef.current?.(true);
+                  if (isFullscreenRef.current) {
+                    scheduleFullscreenHide(1000);
+                  }
+                }}
+                onPause={() => {
+                  setIsPlaying(false);
+                  onPlayStateChangeRef.current?.(false);
+                  if (!isFullscreenRef.current) {
+                    setControlsVisible(true);
+                  } else {
+                    clearHideTimer();
+                    setControlsVisible(true);
+                  }
+                }}
+                onEnded={() => {
+                  setIsPlaying(false);
+                  onPlayStateChangeRef.current?.(false);
+                  if (isFullscreenRef.current) {
+                    setControlsVisible(true);
+                    scheduleFullscreenHide(1000);
+                  } else {
+                    setControlsVisible(true);
+                  }
+                  onVideoEndedRef.current?.();
+                }}
+                onError={() => {
+                  setPlaybackError(
+                    'Browser video element could not decode this MP4 codec natively (e.g. HEVC in an unsupported browser).'
+                  );
+                }}
+                style={
+                  canvasRect.width > 0 && canvasRect.height > 0
+                    ? {
+                        left: `${canvasRect.left}px`,
+                        top: `${canvasRect.top}px`,
+                        width: `${canvasRect.width}px`,
+                        height: `${canvasRect.height}px`,
+                      }
+                    : undefined
+                }
+                className={
+                  canvasRect.width > 0 && canvasRect.height > 0
+                    ? 'absolute object-fill bg-black pointer-events-none'
+                    : 'w-full h-full object-contain bg-black pointer-events-none'
+                }
+              />
+            </div>
           )}
 
           <canvas
@@ -1442,6 +1469,23 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   </button>
 
+                  {playerMode && (
+                    <button
+                      type="button"
+                      disabled={!hasNextVideo}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNextVideo?.();
+                      }}
+                      aria-label="Next video"
+                      title="Next video"
+                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <SkipForward className="w-4 h-4" />
+                    </button>
+                  )}
+
                   <span className="text-xs font-mono tabular-nums text-slate-200">
                     {formatTimecode(currentTime)} <span className="text-slate-400">/</span>{' '}
                     {formatTimecode(duration)}
@@ -1531,23 +1575,6 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                       <Maximize2 className="w-4 h-4" />
                     )}
                   </button>
-
-                  {playerMode && (
-                    <button
-                      type="button"
-                      disabled={!hasNextVideo}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onNextVideo?.();
-                      }}
-                      aria-label="Next video"
-                      title="Next video"
-                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    >
-                      <SkipForward className="w-4 h-4" />
-                    </button>
-                  )}
                 </div>
               </div>
             </div>

@@ -239,7 +239,7 @@ export function QueueModal({
               >
                 <div className="p-3 pb-2 flex items-start gap-3">
                   {/* Left Preview Thumbnail */}
-                  <div className="w-24 aspect-video rounded overflow-hidden bg-black border border-slate-200 dark:border-white/10 shrink-0 flex items-center justify-center">
+                  <div className="w-[120px] aspect-video rounded overflow-hidden bg-black border border-slate-200 dark:border-white/10 shrink-0 flex items-center justify-center">
                     {item.thumbnailUrl ? (
                       <img
                         src={item.thumbnailUrl}

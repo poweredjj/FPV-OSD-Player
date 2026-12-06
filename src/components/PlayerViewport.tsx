@@ -170,8 +170,8 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
         if (!videoSource || srcW <= 0 || srcH <= 0) return null;
 
-        const thumbW = 160;
-        const thumbH = Math.max(40, Math.round((srcH / srcW) * thumbW));
+        const thumbW = 240;
+        const thumbH = Math.max(50, Math.round((srcH / srcW) * thumbW));
         const thumbCanvas = document.createElement('canvas');
         thumbCanvas.width = thumbW;
         thumbCanvas.height = thumbH;

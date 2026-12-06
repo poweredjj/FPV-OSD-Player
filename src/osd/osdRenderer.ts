@@ -172,6 +172,7 @@ function getSmoothCachedGlyph(
     | OffscreenCanvasRenderingContext2D
     | null;
   if (c0) {
+    c0.imageSmoothingEnabled = false;
     c0.clearRect(0, 0, curW, curH);
     c0.drawImage(
       sourceBitmap,

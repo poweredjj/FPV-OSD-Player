@@ -248,112 +248,182 @@ const STRIP_CHUNK_ROWS = 32;
 
 async function resizeStripBitmap(
   stripBitmap: ImageBitmap,
-  targetStripWidth: number,
-  targetStripHeight: number
+  srcGlyphW: number,
+  srcGlyphH: number,
+  targetGlyphW: number,
+  targetGlyphH: number,
+  cols: number,
+  rows: number
 ): Promise<ImageBitmap> {
   const srcW = stripBitmap.width;
   const srcH = stripBitmap.height;
+  const targetStripWidth = cols * targetGlyphW;
+  const targetStripHeight = rows * targetGlyphH;
   if (srcW === targetStripWidth && srcH === targetStripHeight) {
     return stripBitmap;
   }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = targetStripWidth;
-  canvas.height = targetStripHeight;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return stripBitmap;
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = srcW;
+  srcCanvas.height = srcH;
+  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  if (!srcCtx) return stripBitmap;
+  srcCtx.imageSmoothingEnabled = false;
+  srcCtx.drawImage(stripBitmap, 0, 0);
+  const src = srcCtx.getImageData(0, 0, srcW, srcH).data;
 
-  if (targetStripWidth < srcW && targetStripHeight < srcH) {
-    const srcCanvas = document.createElement('canvas');
-    srcCanvas.width = srcW;
-    srcCanvas.height = srcH;
-    const srcCtx = srcCanvas.getContext('2d');
-    if (srcCtx) {
-      srcCtx.drawImage(stripBitmap, 0, 0);
-      const src = srcCtx.getImageData(0, 0, srcW, srcH).data;
-      const dstImg = ctx.createImageData(targetStripWidth, targetStripHeight);
-      const dst = dstImg.data;
-      const scaleX = srcW / targetStripWidth;
-      const scaleY = srcH / targetStripHeight;
+  const dstCanvas = document.createElement('canvas');
+  dstCanvas.width = targetStripWidth;
+  dstCanvas.height = targetStripHeight;
+  const dstCtx = dstCanvas.getContext('2d');
+  if (!dstCtx) return stripBitmap;
 
-      for (let oy = 0; oy < targetStripHeight; oy++) {
-        const sy0 = oy * scaleY;
-        const sy1 = (oy + 1) * scaleY;
-        const iy0 = Math.max(0, Math.floor(sy0));
-        const iy1 = Math.min(srcH - 1, Math.ceil(sy1) - 1);
+  if (targetGlyphW < srcGlyphW && targetGlyphH < srcGlyphH) {
+    const dstImg = dstCtx.createImageData(targetStripWidth, targetStripHeight);
+    const dst = dstImg.data;
+    const scaleX = srcGlyphW / targetGlyphW;
+    const scaleY = srcGlyphH / targetGlyphH;
 
-        for (let ox = 0; ox < targetStripWidth; ox++) {
-          const sx0 = ox * scaleX;
-          const sx1 = (ox + 1) * scaleX;
-          const ix0 = Math.max(0, Math.floor(sx0));
-          const ix1 = Math.min(srcW - 1, Math.ceil(sx1) - 1);
+    for (let row = 0; row < rows; row++) {
+      const baseSrcY = row * srcGlyphH;
+      const baseDstY = row * targetGlyphH;
 
-          let sumW = 0;
-          let sumA = 0;
-          let sumR2 = 0;
-          let sumG2 = 0;
-          let sumB2 = 0;
+      for (let col = 0; col < cols; col++) {
+        const baseSrcX = col * srcGlyphW;
+        const baseDstX = col * targetGlyphW;
 
-          for (let iy = iy0; iy <= iy1; iy++) {
-            const wy = Math.min(sy1, iy + 1) - Math.max(sy0, iy);
-            if (wy <= 0) continue;
-            const rowOff = iy * srcW;
-
-            for (let ix = ix0; ix <= ix1; ix++) {
-              const wx = Math.min(sx1, ix + 1) - Math.max(sx0, ix);
-              if (wx <= 0) continue;
-              const w = wx * wy;
-              const idx = (rowOff + ix) * 4;
-              const a = src[idx + 3] / 255;
-              const aw = a * w;
-              sumW += w;
-              sumA += aw;
-              if (aw > 0) {
-                const r = src[idx];
-                const g = src[idx + 1];
-                const b = src[idx + 2];
-                sumR2 += r * r * aw;
-                sumG2 += g * g * aw;
-                sumB2 += b * b * aw;
-              }
+        let hasInk = false;
+        for (let sy = 0; sy < srcGlyphH && !hasInk; sy++) {
+          const rowOff = (baseSrcY + sy) * srcW + baseSrcX;
+          for (let sx = 0; sx < srcGlyphW; sx++) {
+            if (src[(rowOff + sx) * 4 + 3] > 0) {
+              hasInk = true;
+              break;
             }
           }
+        }
+        if (!hasInk) continue;
 
-          const outIdx = (oy * targetStripWidth + ox) * 4;
-          if (sumW <= 0 || sumA <= 0) {
-            dst[outIdx] = 0;
-            dst[outIdx + 1] = 0;
-            dst[outIdx + 2] = 0;
-            dst[outIdx + 3] = 0;
-          } else {
-            const invA = 1 / sumA;
-            dst[outIdx] = Math.min(255, Math.round(Math.sqrt(sumR2 * invA)));
-            dst[outIdx + 1] = Math.min(255, Math.round(Math.sqrt(sumG2 * invA)));
-            dst[outIdx + 2] = Math.min(255, Math.round(Math.sqrt(sumB2 * invA)));
-            dst[outIdx + 3] = Math.min(255, Math.round((sumA / sumW) * 255));
+        for (let oy = 0; oy < targetGlyphH; oy++) {
+          const sy0 = oy * scaleY;
+          const sy1 = (oy + 1) * scaleY;
+          const iy0 = Math.max(0, Math.floor(sy0));
+          const iy1 = Math.min(srcGlyphH - 1, Math.ceil(sy1) - 1);
+
+          for (let ox = 0; ox < targetGlyphW; ox++) {
+            const sx0 = ox * scaleX;
+            const sx1 = (ox + 1) * scaleX;
+            const ix0 = Math.max(0, Math.floor(sx0));
+            const ix1 = Math.min(srcGlyphW - 1, Math.ceil(sx1) - 1);
+
+            let sumW = 0;
+            let sumA = 0;
+            let sumR2 = 0;
+            let sumG2 = 0;
+            let sumB2 = 0;
+
+            for (let iy = iy0; iy <= iy1; iy++) {
+              const wy = Math.min(sy1, iy + 1) - Math.max(sy0, iy);
+              if (wy <= 0) continue;
+              const rowOff = (baseSrcY + iy) * srcW + baseSrcX;
+
+              for (let ix = ix0; ix <= ix1; ix++) {
+                const wx = Math.min(sx1, ix + 1) - Math.max(sx0, ix);
+                if (wx <= 0) continue;
+                const w = wx * wy;
+                const idx = (rowOff + ix) * 4;
+                const a = src[idx + 3] / 255;
+                const aw = a * w;
+                sumW += w;
+                sumA += aw;
+                if (aw > 0) {
+                  const r = src[idx];
+                  const g = src[idx + 1];
+                  const b = src[idx + 2];
+                  sumR2 += r * r * aw;
+                  sumG2 += g * g * aw;
+                  sumB2 += b * b * aw;
+                }
+              }
+            }
+
+            const outIdx = ((baseDstY + oy) * targetStripWidth + (baseDstX + ox)) * 4;
+            if (sumW > 0 && sumA > 0) {
+              const invA = 1 / sumA;
+              dst[outIdx] = Math.min(255, Math.round(Math.sqrt(sumR2 * invA)));
+              dst[outIdx + 1] = Math.min(255, Math.round(Math.sqrt(sumG2 * invA)));
+              dst[outIdx + 2] = Math.min(255, Math.round(Math.sqrt(sumB2 * invA)));
+              dst[outIdx + 3] = Math.min(255, Math.round((sumA / sumW) * 255));
+            }
           }
         }
       }
+    }
 
-      ctx.putImageData(dstImg, 0, 0);
-      return createImageBitmap(canvas);
+    dstCtx.putImageData(dstImg, 0, 0);
+    return createImageBitmap(dstCanvas);
+  }
+
+  // Isolate each glyph cell onto its own scratch canvas before upscaling so bicubic
+  // filtering clamps strictly to that glyph's boundaries and never bleeds adjacent rows/pages.
+  const cellSrcCanvas = document.createElement('canvas');
+  cellSrcCanvas.width = srcGlyphW;
+  cellSrcCanvas.height = srcGlyphH;
+  const cellSrcCtx = cellSrcCanvas.getContext('2d');
+  const cellDstCanvas = document.createElement('canvas');
+  cellDstCanvas.width = targetGlyphW;
+  cellDstCanvas.height = targetGlyphH;
+  const cellDstCtx = cellDstCanvas.getContext('2d');
+
+  if (!cellSrcCtx || !cellDstCtx) return stripBitmap;
+
+  const cellSrcImg = cellSrcCtx.createImageData(srcGlyphW, srcGlyphH);
+  const cellSrcData = cellSrcImg.data;
+  const cellRowBytes = srcGlyphW * 4;
+  cellDstCtx.imageSmoothingEnabled = true;
+  cellDstCtx.imageSmoothingQuality = 'high';
+  dstCtx.imageSmoothingEnabled = false;
+
+  for (let row = 0; row < rows; row++) {
+    const baseSrcY = row * srcGlyphH;
+    const baseDstY = row * targetGlyphH;
+
+    for (let col = 0; col < cols; col++) {
+      const baseSrcX = col * srcGlyphW;
+      const baseDstX = col * targetGlyphW;
+
+      let hasInk = false;
+      for (let sy = 0; sy < srcGlyphH; sy++) {
+        const srcOff = ((baseSrcY + sy) * srcW + baseSrcX) * 4;
+        const dstOff = sy * cellRowBytes;
+        for (let b = 0; b < cellRowBytes; b++) {
+          const v = src[srcOff + b];
+          cellSrcData[dstOff + b] = v;
+          if ((b & 3) === 3 && v > 0) {
+            hasInk = true;
+          }
+        }
+      }
+      if (!hasInk) continue;
+
+      cellSrcCtx.putImageData(cellSrcImg, 0, 0);
+      cellDstCtx.clearRect(0, 0, targetGlyphW, targetGlyphH);
+      cellDstCtx.drawImage(
+        cellSrcCanvas,
+        0,
+        0,
+        srcGlyphW,
+        srcGlyphH,
+        0,
+        0,
+        targetGlyphW,
+        targetGlyphH
+      );
+      dstCtx.drawImage(cellDstCanvas, baseDstX, baseDstY);
     }
   }
 
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(
-    stripBitmap,
-    0,
-    0,
-    srcW,
-    srcH,
-    0,
-    0,
-    targetStripWidth,
-    targetStripHeight
-  );
-  return createImageBitmap(canvas);
+  return createImageBitmap(dstCanvas);
 }
 
 /**
@@ -401,8 +471,12 @@ async function buildSafeFontStrips(
     if (needsResize) {
       const resized = await resizeStripBitmap(
         stripBitmap,
-        targetGlyphW * geom.pages,
-        rows * targetGlyphH
+        geom.glyphWidth,
+        geom.glyphHeight,
+        targetGlyphW,
+        targetGlyphH,
+        geom.pages,
+        rows
       );
       if (resized !== stripBitmap) {
         stripBitmap.close();

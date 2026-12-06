@@ -138,12 +138,15 @@ export function TopBar({
             </div>
           </div>
 
-          <button type="button" onClick={onOpenOptions} className={btnNeutral}>
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>OSD options</span>
+          <button type="button" onClick={onOpenOptions} className={`${btnNeutral} py-1`}>
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="flex flex-col items-start leading-[1.05] text-[11px]">
+              <span>OSD</span>
+              <span>options</span>
+            </span>
           </button>
 
-          <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
+          <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
 
           {/* OSD & SRT Visibility Toggles (label above switch pill) */}
           <button
@@ -157,7 +160,7 @@ export function TopBar({
                 ? 'Toggle OSD overlay visibility during playback and render'
                 : 'Load an OSD file or MP4 with embedded OSD to enable'
             }
-            className="inline-flex flex-col items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
+            className="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
           >
             <span
               className={`leading-none ${
@@ -195,7 +198,7 @@ export function TopBar({
                 ? 'Toggle SRT telemetry visibility during playback and render'
                 : 'Load an SRT file or MP4 with embedded SRT to enable'
             }
-            className="inline-flex flex-col items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
+            className="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
           >
             <span
               className={`leading-none ${
@@ -222,7 +225,7 @@ export function TopBar({
             </span>
           </button>
 
-          <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
+          <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
 
           {/* OSD Mask Controls */}
           <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">

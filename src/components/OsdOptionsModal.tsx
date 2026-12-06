@@ -167,7 +167,16 @@ export function OsdOptionsModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end pointer-events-none">
+    <div
+      onPointerDown={(e) => {
+        if (open && e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className={`fixed inset-0 z-50 flex justify-end ${
+        open ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
+    >
       <div
         role="dialog"
         aria-modal="false"

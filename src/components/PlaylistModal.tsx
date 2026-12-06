@@ -1,13 +1,25 @@
 import { useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Film, GripHorizontal, ListVideo, Loader2, Play, Trash2, X } from 'lucide-react';
+import {
+  Film,
+  GripHorizontal,
+  GripVertical,
+  ListVideo,
+  Loader2,
+  Play,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { extractDroppedFiles } from '../utils/droppedFiles';
-import type { PlaylistItem } from '../types/osd';
+import type { PlaylistItem, PlaylistSortMode } from '../types/osd';
 
 interface PlaylistModalProps {
   open: boolean;
   onClose: () => void;
   items: PlaylistItem[];
   activeItemId: string | null;
+  sortMode: PlaylistSortMode;
+  onChangeSortMode: (mode: PlaylistSortMode) => void;
+  onReorderItems: (fromIndex: number, toIndex: number) => void;
   onSelectItem: (id: string) => void;
   onRemoveItem: (id: string) => void;
   onClearPlaylist: () => void;
@@ -34,12 +46,20 @@ export function PlaylistModal({
   onClose,
   items,
   activeItemId,
+  sortMode,
+  onChangeSortMode,
+  onReorderItems,
   onSelectItem,
   onRemoveItem,
   onClearPlaylist,
   onFilesDropped,
 }: PlaylistModalProps) {
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ index: number; pos: 'before' | 'after' } | null>(
+    null
+  );
+  const draggedIndexRef = useRef<number | null>(null);
   const asideRef = useRef<HTMLElement | null>(null);
   const dragStateRef = useRef<{
     pointerId: number;
@@ -101,7 +121,21 @@ export function PlaylistModal({
     }
   };
 
+  const isInternalReorderDrag = (e: DragEvent<HTMLElement>): boolean => {
+    if (draggedIndexRef.current !== null) return true;
+    const types = e.dataTransfer?.types;
+    return Boolean(types && Array.from(types).includes('application/x-fpv-playlist-reorder'));
+  };
+
   const handleDrop = (e: DragEvent<HTMLElement>) => {
+    if (isInternalReorderDrag(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      draggedIndexRef.current = null;
+      setDraggedIndex(null);
+      setDropTarget(null);
+      return;
+    }
     if (!onFilesDropped) return;
     e.preventDefault();
     e.stopPropagation();
@@ -120,6 +154,11 @@ export function PlaylistModal({
       role="dialog"
       aria-label="Playlist"
       onDragOver={(e) => {
+        if (isInternalReorderDrag(e)) {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          return;
+        }
         if (onFilesDropped) {
           e.preventDefault();
           if (e.dataTransfer) {
@@ -185,16 +224,83 @@ export function PlaylistModal({
             const srtSourceTag =
               item.srtTimeline?.source === 'embedded-mp4' ? 'metadata' : 'file';
 
+            const isDraggingThis = draggedIndex === idx;
+            const showDropBefore = dropTarget?.index === idx && dropTarget.pos === 'before';
+            const showDropAfter = dropTarget?.index === idx && dropTarget.pos === 'after';
+
             return (
               <div
                 key={item.id}
+                draggable
+                onDragStart={(e) => {
+                  if ((e.target as HTMLElement | null)?.closest('button')) {
+                    e.preventDefault();
+                    return;
+                  }
+                  e.stopPropagation();
+                  draggedIndexRef.current = idx;
+                  setDraggedIndex(idx);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('application/x-fpv-playlist-reorder', item.id);
+                }}
+                onDragOver={(e) => {
+                  if (!isInternalReorderDrag(e)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pos: 'before' | 'after' =
+                    e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  setDropTarget((prev) =>
+                    prev && prev.index === idx && prev.pos === pos ? prev : { index: idx, pos }
+                  );
+                }}
+                onDrop={(e) => {
+                  if (!isInternalReorderDrag(e)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const fromIdx = draggedIndexRef.current;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pos: 'before' | 'after' =
+                    e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  draggedIndexRef.current = null;
+                  setDraggedIndex(null);
+                  setDropTarget(null);
+                  if (fromIdx === null) return;
+                  const rawInsertIdx = pos === 'before' ? idx : idx + 1;
+                  const finalIdx = fromIdx < rawInsertIdx ? rawInsertIdx - 1 : rawInsertIdx;
+                  if (finalIdx !== fromIdx) {
+                    onReorderItems(fromIdx, finalIdx);
+                  }
+                }}
+                onDragEnd={() => {
+                  draggedIndexRef.current = null;
+                  setDraggedIndex(null);
+                  setDropTarget(null);
+                }}
                 onClick={() => onSelectItem(item.id)}
-                className={`rounded-md border p-3 flex items-center gap-3 cursor-pointer transition-colors ${
+                className={`relative rounded-md border p-3 flex items-center gap-3 cursor-pointer transition-colors ${
+                  isDraggingThis ? 'opacity-45' : ''
+                } ${
                   isActive
                     ? 'border-amber-500/80 bg-amber-500/10 dark:bg-amber-500/12'
                     : 'border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#1A2029]/90 hover:bg-slate-100/90 dark:hover:bg-[#212834]'
                 }`}
               >
+                {showDropBefore && (
+                  <div className="pointer-events-none absolute inset-x-1 -top-1.5 h-0.5 rounded-full bg-amber-500 z-10" />
+                )}
+                {showDropAfter && (
+                  <div className="pointer-events-none absolute inset-x-1 -bottom-1.5 h-0.5 rounded-full bg-amber-500 z-10" />
+                )}
+
+                <span
+                  title="Drag to reorder"
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
+                >
+                  <GripVertical className="w-4 h-4" />
+                </span>
+
                 {/* Left Preview Thumbnail (first frame) */}
                 <div className="w-[120px] aspect-video rounded overflow-hidden bg-black border border-slate-200 dark:border-white/10 shrink-0 flex items-center justify-center relative">
                   {item.thumbnailUrl ? (
@@ -292,21 +398,54 @@ export function PlaylistModal({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-6 px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0">
         <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
           {items.length} {items.length === 1 ? 'video' : 'videos'}
           {totalDurationSec > 0 ? ` · Total ${formatDuration(totalDurationSec)}` : ''}
         </div>
 
-        <button
-          type="button"
-          disabled={items.length === 0}
-          onClick={onClearPlaylist}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-          <span>Clear playlist</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#1A2029]">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1">
+              sorting
+            </span>
+            <div className="inline-flex items-center gap-1">
+              {(['automatic', 'custom'] as const).map((mode) => {
+                const active = sortMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeSortMode(mode)}
+                    title={
+                      mode === 'automatic'
+                        ? 'Sort playlist alphabetically by filename'
+                        : 'Preserve manual drag-and-drop playlist order'
+                    }
+                    className={`px-2 py-0.5 text-xs font-medium rounded border transition-colors cursor-pointer ${
+                      active
+                        ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
+                        : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={onClearPlaylist}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear playlist</span>
+          </button>
+        </div>
       </div>
     </aside>
   );

@@ -24,6 +24,8 @@ export type ThemeMode = 'dark' | 'light';
 
 export type PlayerAspectRatio = 'native' | '4:3' | '16:9';
 
+export type PlaylistSortMode = 'automatic' | 'custom';
+
 export interface OsdMask {
   id: string;
   /** Normalized 0..1 coordinates relative to the video canvas */

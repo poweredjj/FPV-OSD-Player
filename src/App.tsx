@@ -27,6 +27,7 @@ import {
   loadOsdOptions,
   loadPlaybackSpeed,
   loadPlayerMode,
+  loadPlaylistSortMode,
   loadRenderOptions,
   loadThemeMode,
   resetAllPersistedSettings,
@@ -36,6 +37,7 @@ import {
   saveOsdOptions,
   savePlaybackSpeed,
   savePlayerMode,
+  savePlaylistSortMode,
   saveRenderOptions,
   saveThemeMode,
 } from './storage/persistence';
@@ -47,6 +49,7 @@ import type {
   OsdTimeline,
   PlayerAspectRatio,
   PlaylistItem,
+  PlaylistSortMode,
   RenderOptions,
   RenderProgress,
   SrtTimeline,
@@ -152,6 +155,9 @@ export default function App() {
   const [isBatchRendering, setIsBatchRendering] = useState(false);
 
   const [playlistItems, setPlaylistItems] = useState<PlaylistItem[]>([]);
+  const [playlistSortMode, setPlaylistSortMode] = useState<PlaylistSortMode>(() =>
+    loadPlaylistSortMode()
+  );
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
@@ -164,6 +170,8 @@ export default function App() {
   queueItemsRef.current = queueItems;
   const playlistItemsRef = useRef<PlaylistItem[]>([]);
   playlistItemsRef.current = playlistItems;
+  const playlistSortModeRef = useRef<PlaylistSortMode>(playlistSortMode);
+  playlistSortModeRef.current = playlistSortMode;
   const activePlaylistIdRef = useRef<string | null>(null);
   activePlaylistIdRef.current = activePlaylistId;
   const isPlayerPlayingRef = useRef(false);
@@ -195,6 +203,10 @@ export default function App() {
   useEffect(() => {
     saveAspectRatio(aspectRatio);
   }, [aspectRatio]);
+
+  useEffect(() => {
+    savePlaylistSortMode(playlistSortMode);
+  }, [playlistSortMode]);
 
   useEffect(() => {
     return () => {
@@ -496,7 +508,11 @@ export default function App() {
             inspecting: true,
           };
 
-          setPlaylistItems((prev) => sortPlaylistAlphabetically([...prev, newItem]));
+          setPlaylistItems((prev) =>
+            playlistSortModeRef.current === 'automatic'
+              ? sortPlaylistAlphabetically([...prev, newItem])
+              : [...prev, newItem]
+          );
           activatePlaylistItem(newItem, { autoPlay, showBanner: false });
           enqueuePlaylistInspection(newItem.id, file, playerSessionRef.current);
           return;
@@ -797,6 +813,7 @@ export default function App() {
     await resetAllPersistedSettings();
     setTheme('dark');
     setAspectRatio('native');
+    setPlaylistSortMode('automatic');
     setFirmware('betaflight');
     setOsdOptions(DEFAULT_OSD_OPTIONS);
     setRenderOptions(DEFAULT_RENDER_OPTIONS);
@@ -905,6 +922,32 @@ export default function App() {
     setVideoInfo(null);
     setOsdTimeline(null);
     setSrtTimeline(null);
+  }, []);
+
+  const handleReorderPlaylistItems = useCallback((fromIndex: number, toIndex: number) => {
+    setPlaylistSortMode('custom');
+    setPlaylistItems((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.length ||
+        toIndex >= prev.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }, []);
+
+  const handleChangePlaylistSortMode = useCallback((mode: PlaylistSortMode) => {
+    setPlaylistSortMode(mode);
+    if (mode === 'automatic') {
+      setPlaylistItems((prev) => sortPlaylistAlphabetically(prev));
+    }
   }, []);
 
   const handlePrevVideo = useCallback(() => {
@@ -1078,7 +1121,10 @@ export default function App() {
           updatedExisting = [...updatedExisting, item];
         }
 
-        const nextSorted = sortPlaylistAlphabetically(updatedExisting);
+        const nextSorted =
+          playlistSortModeRef.current === 'automatic'
+            ? sortPlaylistAlphabetically(updatedExisting)
+            : updatedExisting;
         setPlaylistItems(nextSorted);
 
         // If the currently playing item received a companion OSD or SRT, apply it immediately
@@ -1539,6 +1585,9 @@ export default function App() {
           onClose={() => setPlaylistOpen(false)}
           items={playlistItems}
           activeItemId={activePlaylistId}
+          sortMode={playlistSortMode}
+          onChangeSortMode={handleChangePlaylistSortMode}
+          onReorderItems={handleReorderPlaylistItems}
           onSelectItem={handleSelectPlaylistItem}
           onRemoveItem={handleRemovePlaylistItem}
           onClearPlaylist={handleClearPlaylist}

@@ -5,6 +5,7 @@ import type {
   OsdMask,
   OsdOptions,
   PlayerAspectRatio,
+  PlaylistSortMode,
   RenderOptions,
   ScalingQuality,
   ThemeMode,
@@ -20,6 +21,7 @@ const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
 const PLAYER_MODE_KEY = 'fpv-osd-player-mode';
 const ASPECT_RATIO_KEY = 'fpv-osd-aspect-ratio';
+const PLAYLIST_SORT_KEY = 'fpv-osd-playlist-sort';
 
 const DB_NAME = 'fpv-osd-player-cache';
 const DB_VERSION = 1;
@@ -419,6 +421,22 @@ export function saveAspectRatio(ratio: PlayerAspectRatio): void {
   }
 }
 
+export function loadPlaylistSortMode(): PlaylistSortMode {
+  try {
+    return localStorage.getItem(PLAYLIST_SORT_KEY) === 'custom' ? 'custom' : 'automatic';
+  } catch {
+    return 'automatic';
+  }
+}
+
+export function savePlaylistSortMode(mode: PlaylistSortMode): void {
+  try {
+    localStorage.setItem(PLAYLIST_SORT_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+
 export async function resetAllPersistedSettings(): Promise<void> {
   try {
     localStorage.removeItem(THEME_KEY);
@@ -428,6 +446,7 @@ export async function resetAllPersistedSettings(): Promise<void> {
     localStorage.removeItem(PLAYER_AUDIO_KEY);
     localStorage.removeItem(PLAYBACK_SPEED_KEY);
     localStorage.removeItem(ASPECT_RATIO_KEY);
+    localStorage.removeItem(PLAYLIST_SORT_KEY);
   } catch {
     // ignore
   }

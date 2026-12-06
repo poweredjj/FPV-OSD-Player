@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Download, Film, GripHorizontal, Loader2, Trash2, X } from 'lucide-react';
-import { detectExportCapabilities, type ExportCapabilities } from '../export/videoExporter';
-import type { BatchQueueItem, RenderEncoderOption, RenderOptions } from '../types/osd';
+import { Download, Film, GripHorizontal, Loader2, Lock, Trash2, X } from 'lucide-react';
+import {
+  detectExportCapabilities,
+  QUEUE_BITRATE_CHOICES,
+  type ExportCapabilities,
+} from '../export/videoExporter';
+import type {
+  BatchQueueItem,
+  RenderEncoderOption,
+  RenderOptions,
+  ScalingQuality,
+} from '../types/osd';
 
 interface QueueModalProps {
   open: boolean;
@@ -10,6 +19,8 @@ interface QueueModalProps {
   renderOptions: RenderOptions;
   onChangeRenderOptions: (next: RenderOptions) => void;
   onChangeItemTargetHeight: (id: string, targetHeight: number) => void;
+  onChangeItemBitrate: (id: string, bitrateMbps: number) => void;
+  onUnlockItemBitrate: (id: string) => void;
   isBatchRendering: boolean;
   onRemoveItem: (id: string) => void;
   onClearQueue: () => void;
@@ -20,7 +31,25 @@ interface QueueModalProps {
   onDownloadAllDone: () => void;
 }
 
-const BITRATE_CHOICES = [12, 20, 25, 40, 60, 80];
+const SCALING_QUALITY_OPTIONS: Array<{ id: ScalingQuality; label: string }> = [
+  {
+    id: 'lanczos',
+    label: 'Lanczos — best upscaling & sharpest downscaling (slower)',
+  },
+  {
+    id: 'bicubic',
+    label: 'Bicubic — balanced speed, crisp downscaling & smooth edges',
+  },
+  {
+    id: 'bilinear',
+    label: 'Bilinear — fast, smooth blend (softer when upscaling)',
+  },
+  {
+    id: 'nearest',
+    label: 'Nearest Neighbor — fastest, sharp pixels (blocky on video)',
+  },
+];
+
 const BASE_VERTICAL_RESOLUTIONS = [544, 720, 1080, 1440, 2160];
 
 function buildVerticalResolutionChoices(nativeHeight: number): number[] {
@@ -51,6 +80,8 @@ export function QueueModal({
   renderOptions,
   onChangeRenderOptions,
   onChangeItemTargetHeight,
+  onChangeItemBitrate,
+  onUnlockItemBitrate,
   isBatchRendering,
   onRemoveItem,
   onClearQueue,
@@ -92,6 +123,11 @@ export function QueueModal({
   const pendingCount = items.filter(
     (it) => it.progress.status === 'idle' || it.progress.status === 'error'
   ).length;
+  const hasScaledItem = items.some((it) => {
+    const nativeH = Math.round(it.videoInfo.height) || 1080;
+    const selectedH = it.targetHeight > 0 ? it.targetHeight : nativeH;
+    return selectedH !== nativeH;
+  });
 
   const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement | null)?.closest('button')) return;
@@ -139,7 +175,7 @@ export function QueueModal({
       role="dialog"
       aria-label="Render queue"
       style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
-      className={`fixed z-40 w-[min(620px,calc(100vw-2rem))] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
+      className={`fixed z-40 w-[min(680px,calc(100vw-2rem))] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
         position ? '' : 'right-4 top-16'
       }`}
     >
@@ -265,7 +301,7 @@ export function QueueModal({
                     </div>
                   </div>
 
-                  {/* Right side controls: Resolution dropdown + Download + Render + Trash */}
+                  {/* Right side controls: Resolution + Bitrate + Download + Render + Trash */}
                   <div className="flex items-center gap-1.5 shrink-0">
                     <select
                       aria-label={`Output vertical resolution for ${item.file.name}`}
@@ -280,6 +316,39 @@ export function QueueModal({
                         </option>
                       ))}
                     </select>
+
+                    <div className="inline-flex items-center gap-0.5">
+                      <select
+                        aria-label={`Encoding bitrate for ${item.file.name}`}
+                        disabled={activeItem || isBatchRendering}
+                        value={item.renderOptions.bitrateMbps}
+                        onChange={(e) => onChangeItemBitrate(item.id, Number(e.target.value))}
+                        title={
+                          item.bitrateLocked
+                            ? 'Manual bitrate (locked against auto-recalc on resolution changes)'
+                            : 'Auto bitrate calculated from resolution and FPS'
+                        }
+                        className="px-2 py-1 text-[11px] font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 disabled:opacity-45 cursor-pointer"
+                      >
+                        {QUEUE_BITRATE_CHOICES.map((mbps) => (
+                          <option key={mbps} value={mbps}>
+                            {mbps} Mbps
+                          </option>
+                        ))}
+                      </select>
+                      {item.bitrateLocked && (
+                        <button
+                          type="button"
+                          disabled={activeItem || isBatchRendering}
+                          onClick={() => onUnlockItemBitrate(item.id)}
+                          title="Manual bitrate locked — click to revert to automatic resolution/FPS bitrate"
+                          aria-label={`Unlock automatic bitrate for ${item.file.name}`}
+                          className="p-1 rounded text-amber-500 hover:bg-amber-500/15 disabled:opacity-45 cursor-pointer"
+                        >
+                          <Lock className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
 
                     {isDone && (
                       <button
@@ -349,68 +418,77 @@ export function QueueModal({
       </div>
 
       {/* Render Options */}
-      <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0 bg-slate-50/60 dark:bg-[#11151B]/60">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div className="space-y-1">
-            <label
-              htmlFor="queue-encoder-select"
-              className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-            >
-              Encoder
-            </label>
-            <select
-              id="queue-encoder-select"
-              disabled={isBatchRendering}
-              value={renderOptions.encoder}
-              onChange={(e) =>
-                onChangeRenderOptions({
-                  ...renderOptions,
-                  encoder: e.target.value as RenderEncoderOption,
-                })
-              }
-              className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] disabled:opacity-50"
-            >
-              <option value="webcodecs-h264" disabled={caps ? !caps.supportsH264 : false}>
-                H.264 / AVC (MP4 — Default)
-                {caps && !caps.supportsH264 ? ' [Unavailable]' : ''}
-              </option>
-              <option value="webcodecs-hevc" disabled={caps ? !caps.supportsHevc : false}>
-                H.265 / HEVC (MP4)
-                {caps && !caps.supportsHevc ? ' [Unavailable]' : ''}
-              </option>
-              <option value="quicktime-mov" disabled={caps ? !caps.supportsMov : false}>
-                QuickTime (.mov)
-                {caps && !caps.supportsMov ? ' [Unavailable]' : ''}
-              </option>
-            </select>
-          </div>
+      <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0 bg-slate-50/60 dark:bg-[#11151B]/60 space-y-2.5">
+        <div className="space-y-1">
+          <label
+            htmlFor="queue-encoder-select"
+            className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+          >
+            Encoder
+          </label>
+          <select
+            id="queue-encoder-select"
+            disabled={isBatchRendering}
+            value={renderOptions.encoder}
+            onChange={(e) =>
+              onChangeRenderOptions({
+                ...renderOptions,
+                encoder: e.target.value as RenderEncoderOption,
+              })
+            }
+            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] disabled:opacity-50"
+          >
+            <option value="webcodecs-h264" disabled={caps ? !caps.supportsH264 : false}>
+              H.264 / AVC (MP4 — Default)
+              {caps && !caps.supportsH264 ? ' [Unavailable]' : ''}
+            </option>
+            <option value="webcodecs-hevc" disabled={caps ? !caps.supportsHevc : false}>
+              H.265 / HEVC (MP4)
+              {caps && !caps.supportsHevc ? ' [Unavailable]' : ''}
+            </option>
+            <option value="quicktime-mov" disabled={caps ? !caps.supportsMov : false}>
+              QuickTime (.mov)
+              {caps && !caps.supportsMov ? ' [Unavailable]' : ''}
+            </option>
+          </select>
+        </div>
 
-          <div className="space-y-1">
+        <div
+          className={`space-y-1 transition-opacity duration-150 ${
+            hasScaledItem ? 'opacity-100' : 'opacity-45'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
             <label
-              htmlFor="queue-bitrate-select"
+              htmlFor="queue-scaling-quality-select"
               className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
             >
-              Encoding bitrate
+              Scaling quality
             </label>
-            <select
-              id="queue-bitrate-select"
-              disabled={isBatchRendering}
-              value={renderOptions.bitrateMbps}
-              onChange={(e) =>
-                onChangeRenderOptions({
-                  ...renderOptions,
-                  bitrateMbps: Number(e.target.value),
-                })
-              }
-              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] disabled:opacity-50"
-            >
-              {BITRATE_CHOICES.map((mbps) => (
-                <option key={mbps} value={mbps}>
-                  {mbps} Mbps
-                </option>
-              ))}
-            </select>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+              {hasScaledItem
+                ? 'Active for non-native resolution'
+                : 'Unused while all items are native resolution'}
+            </span>
           </div>
+          <select
+            id="queue-scaling-quality-select"
+            disabled={isBatchRendering}
+            value={renderOptions.scalingQuality ?? 'lanczos'}
+            onChange={(e) =>
+              onChangeRenderOptions({
+                ...renderOptions,
+                scalingQuality: e.target.value as ScalingQuality,
+              })
+            }
+            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] disabled:opacity-50 cursor-pointer"
+          >
+            {SCALING_QUALITY_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

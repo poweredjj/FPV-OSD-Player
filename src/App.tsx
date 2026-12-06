@@ -5,7 +5,7 @@ import { OsdOptionsModal } from './components/OsdOptionsModal';
 import { PlayerViewport, type PlayerViewportHandle } from './components/PlayerViewport';
 import { QueueModal } from './components/QueueModal';
 import { TopBar } from './components/TopBar';
-import { exportVideoWithOsd } from './export/videoExporter';
+import { computeRecommendedBitrateMbps, exportVideoWithOsd } from './export/videoExporter';
 import { generateBuiltInFontAsset, loadCustomPngFont } from './osd/fontEngine';
 import { inspectMp4File } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
@@ -463,7 +463,14 @@ export default function App() {
       osdEnabled: Boolean(osdTimeline) && osdOptions.osdEnabled,
       srtEnabled: Boolean(srtTimeline) && osdOptions.srtEnabled,
     });
+    const srcW = Math.round(videoInfo.width) || 1920;
     const nativeH = Math.round(videoInfo.height) || 1080;
+    const recommendedBitrate = computeRecommendedBitrateMbps(
+      srcW,
+      nativeH,
+      nativeH,
+      videoInfo.fps || 60
+    );
     const thumbnailUrl = playerViewportRef.current?.captureThumbnailDataUrl() ?? null;
     const item: BatchQueueItem = {
       id: itemId,
@@ -475,8 +482,12 @@ export default function App() {
       font: activeFont,
       firmware,
       osdOptions: snapshotOptions,
-      renderOptions: { ...renderOptions },
+      renderOptions: {
+        ...renderOptions,
+        bitrateMbps: recommendedBitrate,
+      },
       targetHeight: nativeH,
+      bitrateLocked: false,
       thumbnailUrl,
       progress: { ...INITIAL_RENDER_PROGRESS },
     };
@@ -517,7 +528,58 @@ export default function App() {
 
   const handleChangeQueueItemTargetHeight = useCallback((id: string, targetHeight: number) => {
     setQueueItems((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, targetHeight } : it))
+      prev.map((it) => {
+        if (it.id !== id) return it;
+        const nextBitrate = it.bitrateLocked
+          ? it.renderOptions.bitrateMbps
+          : computeRecommendedBitrateMbps(
+              it.videoInfo.width,
+              it.videoInfo.height,
+              targetHeight,
+              it.videoInfo.fps
+            );
+        return {
+          ...it,
+          targetHeight,
+          renderOptions: {
+            ...it.renderOptions,
+            bitrateMbps: nextBitrate,
+          },
+        };
+      })
+    );
+  }, []);
+
+  const handleChangeQueueItemBitrate = useCallback((id: string, bitrateMbps: number) => {
+    setQueueItems((prev) =>
+      prev.map((it) =>
+        it.id === id
+          ? {
+              ...it,
+              bitrateLocked: true,
+              renderOptions: { ...it.renderOptions, bitrateMbps },
+            }
+          : it
+      )
+    );
+  }, []);
+
+  const handleUnlockQueueItemBitrate = useCallback((id: string) => {
+    setQueueItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== id) return it;
+        const recomputed = computeRecommendedBitrateMbps(
+          it.videoInfo.width,
+          it.videoInfo.height,
+          it.targetHeight,
+          it.videoInfo.fps
+        );
+        return {
+          ...it,
+          bitrateLocked: false,
+          renderOptions: { ...it.renderOptions, bitrateMbps: recomputed },
+        };
+      })
     );
   }, []);
 
@@ -661,7 +723,13 @@ export default function App() {
     setQueueItems((prev) =>
       prev.map((it) =>
         it.progress.status === 'idle' || it.progress.status === 'error'
-          ? { ...it, renderOptions: { ...next } }
+          ? {
+              ...it,
+              renderOptions: {
+                ...next,
+                bitrateMbps: it.renderOptions.bitrateMbps,
+              },
+            }
           : it
       )
     );
@@ -744,6 +812,8 @@ export default function App() {
         renderOptions={renderOptions}
         onChangeRenderOptions={handleChangeQueueRenderOptions}
         onChangeItemTargetHeight={handleChangeQueueItemTargetHeight}
+        onChangeItemBitrate={handleChangeQueueItemBitrate}
+        onUnlockItemBitrate={handleUnlockQueueItemBitrate}
         isBatchRendering={isBatchRendering}
         onRemoveItem={handleRemoveQueueItem}
         onClearQueue={handleClearQueue}

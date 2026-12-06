@@ -1,4 +1,9 @@
-import { buildSrtRenderTokens, type SrtRenderToken } from '../parsers/srtParser';
+import {
+  buildSrtRenderTokens,
+  getSrtTokenDisplayText,
+  getSrtTokenSlotKey,
+  type SrtRenderToken,
+} from '../parsers/srtParser';
 import type {
   FirmwareType,
   LoadedFontAsset,
@@ -15,10 +20,13 @@ export interface RenderOverlayParams {
   canvasHeight: number;
   osdFrame: OsdFrame | null;
   srtCue: SrtCue | null;
+  srtMaxFieldTexts?: Record<string, string>;
   font: LoadedFontAsset | null;
   firmware: FirmwareType;
   options: OsdOptions;
 }
+
+const srtWidthInertiaCache = new WeakMap<object, Map<string, number>>();
 
 type GlyphSurface = HTMLCanvasElement | OffscreenCanvas;
 
@@ -275,6 +283,7 @@ export function renderOsdAndSrtOverlay({
   canvasHeight,
   osdFrame,
   srtCue,
+  srtMaxFieldTexts,
   font,
   firmware,
   options,
@@ -389,12 +398,33 @@ export function renderOsdAndSrtOverlay({
       typeof options.srtMargin === 'number' && Number.isFinite(options.srtMargin)
         ? options.srtMargin
         : 28;
-    let layout = measureSrtTokensLayout(ctx, tokens, fontSize, srtMargin);
+    const surfaceKey: object = ctx.canvas ?? ctx;
+    let inertiaRatios = srtWidthInertiaCache.get(surfaceKey);
+    if (!inertiaRatios) {
+      inertiaRatios = new Map<string, number>();
+      srtWidthInertiaCache.set(surfaceKey, inertiaRatios);
+    }
+
+    let layout = measureSrtTokensLayout(
+      ctx,
+      tokens,
+      fontSize,
+      srtMargin,
+      srtMaxFieldTexts,
+      inertiaRatios
+    );
     if (layout.boxW > maxBoxW && layout.boxW > 0) {
       const shrink = Math.max(0.55, maxBoxW / layout.boxW);
       fontSize = Math.max(10, Math.floor(fontSize * shrink));
       setFontForSize(fontSize);
-      layout = measureSrtTokensLayout(ctx, tokens, fontSize, srtMargin);
+      layout = measureSrtTokensLayout(
+        ctx,
+        tokens,
+        fontSize,
+        srtMargin,
+        srtMaxFieldTexts,
+        inertiaRatios
+      );
     }
 
     ctx.textBaseline = 'middle';
@@ -453,7 +483,9 @@ function measureSrtTokensLayout(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   tokens: SrtRenderToken[],
   fontSize: number,
-  srtMargin: number
+  srtMargin: number,
+  srtMaxFieldTexts?: Record<string, string>,
+  inertiaRatios?: Map<string, number>
 ): {
   items: MeasuredToken[];
   contentW: number;
@@ -464,6 +496,19 @@ function measureSrtTokensLayout(
   const tokenGap = Math.max(2, Math.round((fontSize / 20) * srtMargin));
   const iconGap = Math.round(fontSize * 0.28);
   const items: MeasuredToken[] = [];
+
+  const measureWithInertia = (token: SrtRenderToken, liveText: string): number => {
+    const slotKey = getSrtTokenSlotKey(token);
+    const liveW = ctx.measureText(liveText).width;
+    const maxSample = srtMaxFieldTexts?.[slotKey];
+    const maxSampleW = maxSample ? ctx.measureText(maxSample).width : 0;
+    const prevRatio = inertiaRatios?.get(slotKey) ?? 0;
+    const nextRatio = Math.max(prevRatio, liveW / fontSize, maxSampleW / fontSize);
+    if (inertiaRatios && nextRatio > prevRatio) {
+      inertiaRatios.set(slotKey, nextRatio);
+    }
+    return Math.max(liveW, maxSampleW, prevRatio * fontSize);
+  };
 
   for (const token of tokens) {
     switch (token.kind) {
@@ -476,7 +521,7 @@ function measureSrtTokensLayout(
       }
       case 'ch': {
         const iconW = Math.round(fontSize * 0.96);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -488,7 +533,7 @@ function measureSrtTokensLayout(
       }
       case 'flighttime': {
         const iconW = Math.round(fontSize * 0.96);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -500,7 +545,7 @@ function measureSrtTokensLayout(
       }
       case 'delay': {
         const iconW = Math.round(fontSize * 1.04);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -512,7 +557,7 @@ function measureSrtTokensLayout(
       }
       case 'bitrate': {
         const iconW = Math.round(fontSize * 0.92);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -524,7 +569,7 @@ function measureSrtTokensLayout(
       }
       case 'distance': {
         const iconW = Math.round(fontSize * 0.88);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -537,7 +582,7 @@ function measureSrtTokensLayout(
       case 'gbat':
       case 'sbat': {
         const iconW = Math.round(fontSize * 1.48);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -550,7 +595,7 @@ function measureSrtTokensLayout(
       case 'airtemp':
       case 'gndtemp': {
         const iconW = Math.round(fontSize * 1.48);
-        const textW = ctx.measureText(token.value).width;
+        const textW = measureWithInertia(token, token.value);
         items.push({
           token,
           width: iconW + iconGap + textW,
@@ -561,13 +606,13 @@ function measureSrtTokensLayout(
         break;
       }
       case 'field': {
-        const text = `${token.key}:${token.value}`;
-        const textW = ctx.measureText(text).width;
+        const text = getSrtTokenDisplayText(token);
+        const textW = measureWithInertia(token, text);
         items.push({ token, width: textW, iconW: 0, iconGap: 0, text });
         break;
       }
       case 'raw': {
-        const textW = ctx.measureText(token.text).width;
+        const textW = measureWithInertia(token, token.text);
         items.push({ token, width: textW, iconW: 0, iconGap: 0, text: token.text });
         break;
       }

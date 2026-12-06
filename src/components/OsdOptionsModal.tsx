@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Moon, Sun, X } from 'lucide-react';
+import { ChevronDown, Moon, Sun, X } from 'lucide-react';
 import {
   BUILTIN_FONT_PRESETS,
   FIRMWARE_LABELS,
@@ -84,6 +84,8 @@ export function OsdOptionsModal({
 }: OsdOptionsModalProps) {
   const [shouldRender, setShouldRender] = useState(open);
   const [slideIn, setSlideIn] = useState(open);
+  const [fontMenuOpen, setFontMenuOpen] = useState(false);
+  const fontMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -93,6 +95,7 @@ export function OsdOptionsModal({
       });
       return () => cancelAnimationFrame(raf);
     } else {
+      setFontMenuOpen(false);
       setSlideIn(false);
       const t = window.setTimeout(() => setShouldRender(false), 220);
       return () => window.clearTimeout(t);
@@ -100,13 +103,30 @@ export function OsdOptionsModal({
   }, [open]);
 
   useEffect(() => {
+    if (!fontMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (fontMenuRef.current && !fontMenuRef.current.contains(e.target as Node)) {
+        setFontMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    return () => window.removeEventListener('pointerdown', handlePointerDown);
+  }, [fontMenuOpen]);
+
+  useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (fontMenuOpen) {
+          setFontMenuOpen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, open]);
+  }, [fontMenuOpen, onClose, open]);
 
   if (!shouldRender) return null;
 
@@ -143,7 +163,7 @@ export function OsdOptionsModal({
         role="dialog"
         aria-modal="false"
         aria-labelledby="osd-options-title"
-        className={`pointer-events-auto h-full w-full md:w-[30%] md:max-w-[30vw] min-w-0 flex flex-col border-l border-slate-300/60 dark:border-white/15 bg-white/40 dark:bg-[#14181F]/30 backdrop-blur-[2px] text-slate-900 dark:text-slate-100 shadow-2xl transform transition-transform duration-200 ease-out ${
+        className={`pointer-events-auto h-full w-full md:w-[30%] md:max-w-[30vw] min-w-0 flex flex-col border-l border-slate-300/60 dark:border-white/15 bg-white/40 dark:bg-[#14181F]/40 backdrop-blur-[2px] text-slate-900 dark:text-slate-100 shadow-2xl transform transition-transform duration-200 ease-out ${
           slideIn ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -231,27 +251,73 @@ export function OsdOptionsModal({
               return (
                 <>
                   <div className="grid grid-cols-[1fr_auto] gap-2">
-                    <select
-                      id="builtin-font-select"
-                      value={options.fontPreset}
-                      disabled={hasCustomFont}
-                      onChange={(e) => {
-                        const nextPreset = e.target.value as FontPresetId;
-                        const nextRes = resolveEffectiveFontResolution(
-                          nextPreset,
-                          firmware,
-                          options.fontResolution
+                    <div ref={fontMenuRef} className="relative min-w-0">
+                      {(() => {
+                        const selectedPreset =
+                          BUILTIN_FONT_PRESETS.find((p) => p.id === options.fontPreset) ??
+                          BUILTIN_FONT_PRESETS[0];
+                        return (
+                          <>
+                            <button
+                              id="builtin-font-select"
+                              type="button"
+                              disabled={hasCustomFont}
+                              aria-haspopup="listbox"
+                              aria-expanded={fontMenuOpen}
+                              onClick={() => setFontMenuOpen((v) => !v)}
+                              className="w-full min-w-0 flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 disabled:opacity-50 cursor-pointer"
+                            >
+                              <span className="truncate font-medium">{selectedPreset.label}</span>
+                              <span className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                  {selectedPreset.author}
+                                </span>
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                              </span>
+                            </button>
+
+                            {fontMenuOpen && !hasCustomFont && (
+                              <ul
+                                role="listbox"
+                                aria-labelledby="builtin-font-select"
+                                className="absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto z-30 rounded-md border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1A2029] shadow-xl py-1"
+                              >
+                                {BUILTIN_FONT_PRESETS.map((preset) => {
+                                  const isSelected = preset.id === options.fontPreset;
+                                  return (
+                                    <li key={preset.id} role="option" aria-selected={isSelected}>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextPreset = preset.id as FontPresetId;
+                                          const nextRes = resolveEffectiveFontResolution(
+                                            nextPreset,
+                                            firmware,
+                                            options.fontResolution
+                                          );
+                                          update({ fontPreset: nextPreset, fontResolution: nextRes });
+                                          setFontMenuOpen(false);
+                                        }}
+                                        className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
+                                          isSelected
+                                            ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold'
+                                            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                                        }`}
+                                      >
+                                        <span className="truncate">{preset.label}</span>
+                                        <span className="shrink-0 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                          {preset.author}
+                                        </span>
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                          </>
                         );
-                        update({ fontPreset: nextPreset, fontResolution: nextRes });
-                      }}
-                      className="w-full min-w-0 px-3 py-2 text-xs rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 disabled:opacity-50"
-                    >
-                      {BUILTIN_FONT_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </select>
+                      })()}
+                    </div>
 
                     <select
                       aria-label="Font resolution"

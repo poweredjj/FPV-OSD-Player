@@ -1,17 +1,21 @@
 export type FirmwareType = 'betaflight' | 'inav' | 'ardupilot' | 'kiss' | 'quicksilver';
 
 export type FontPresetId =
-  | 'europa'
   | 'ascent'
   | 'blinder'
   | 'clash'
   | 'conthrax'
   | 'dji'
+  | 'europa'
+  | 'evilm1'
   | 'hemi'
+  | 'material-osd'
   | 'neue'
   | 'nexus'
   | 'scribble'
-  | 'sphere';
+  | 'sphere'
+  | 'vicewize'
+  | 'ws-neue';
 
 export type FontVariant = 'regular' | 'night';
 
@@ -61,6 +65,8 @@ export interface SrtTimeline {
   fileName: string;
   cues: SrtCue[];
   availableFields: string[];
+  /** Worst-case width placeholder text per token slot key across the timeline for stable SRT layout inertia. */
+  maxFieldTexts?: Record<string, string>;
 }
 
 export interface VideoInfo {
@@ -117,9 +123,12 @@ export interface LoadedFontAsset {
 
 export type RenderEncoderOption = 'webcodecs-hevc' | 'webcodecs-h264' | 'quicktime-mov';
 
+export type ScalingQuality = 'nearest' | 'bilinear' | 'bicubic' | 'lanczos';
+
 export interface RenderOptions {
   encoder: RenderEncoderOption;
   bitrateMbps: number;
+  scalingQuality: ScalingQuality;
 }
 
 export interface RenderProgress {
@@ -147,6 +156,8 @@ export interface BatchQueueItem {
   osdOptions: OsdOptions;
   renderOptions: RenderOptions;
   targetHeight: number;
+  /** True when the user manually overrode this queue item's bitrate so resolution changes preserve it. */
+  bitrateLocked: boolean;
   thumbnailUrl: string | null;
   progress: RenderProgress;
 }

@@ -126,11 +126,28 @@ export function parseSrtText(
     return a.localeCompare(b);
   });
 
+  const maxFieldTexts: Record<string, string> = {};
+  for (const cue of cues) {
+    const tokens = buildSrtRenderTokens(cue, []);
+    for (const token of tokens) {
+      if (token.kind === 'signal') continue;
+      const slotKey = getSrtTokenSlotKey(token);
+      const display = getSrtTokenDisplayText(token);
+      if (!display) continue;
+      const padded = display.replace(/\d/g, '8');
+      const prev = maxFieldTexts[slotKey];
+      if (!prev || padded.length > prev.length) {
+        maxFieldTexts[slotKey] = padded;
+      }
+    }
+  }
+
   return {
     source,
     fileName,
     cues,
     availableFields,
+    maxFieldTexts,
   };
 }
 
@@ -171,6 +188,26 @@ export type SrtRenderToken =
   | { kind: 'gndtemp'; value: string }
   | { kind: 'field'; key: string; value: string }
   | { kind: 'raw'; text: string };
+
+export function getSrtTokenSlotKey(token: SrtRenderToken): string {
+  if (token.kind === 'field') {
+    return `field:${token.key.toLowerCase()}`;
+  }
+  return token.kind;
+}
+
+export function getSrtTokenDisplayText(token: SrtRenderToken): string {
+  switch (token.kind) {
+    case 'signal':
+      return '';
+    case 'field':
+      return `${token.key}:${token.value}`;
+    case 'raw':
+      return token.text;
+    default:
+      return token.value;
+  }
+}
 
 function formatVoltageUnit(raw: string): string {
   const trimmed = raw.trim();

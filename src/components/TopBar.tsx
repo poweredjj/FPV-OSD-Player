@@ -1,19 +1,22 @@
 import {
-  FileVideo,
+  ClipboardList,
+  Drama,
+  Eraser,
   FileCode2,
-  Subtitles,
+  FileVideo,
+  HeartHandshake,
   Image as ImageIcon,
   Info,
-  SlidersHorizontal,
-  Trash2,
-  HeartHandshake,
-  Sun,
-  Moon,
-  SquarePlus,
-  Eraser,
   ListVideo,
-  Plus,
   Loader2,
+  Moon,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  SquarePlus,
+  Subtitles,
+  Sun,
+  Trash2,
 } from 'lucide-react';
 import type { ThemeMode } from '../types/osd';
 
@@ -105,8 +108,9 @@ export function TopBar({
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Load File Group */}
           <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              load file
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <Save className="w-3.5 h-3.5 shrink-0" />
+              <span>load file</span>
             </span>
             <button type="button" onClick={onOpenMp4} className={groupBtnPrimary}>
               <FileVideo className="w-3 h-3" />
@@ -129,9 +133,14 @@ export function TopBar({
             </button>
           </div>
 
+          <button type="button" onClick={onOpenOptions} className={btnNeutral}>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>OSD options</span>
+          </button>
+
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
-          {/* OSD & SRT Visibility Toggles */}
+          {/* OSD & SRT Visibility Toggles (label above switch pill) */}
           <button
             type="button"
             role="switch"
@@ -143,27 +152,27 @@ export function TopBar({
                 ? 'Toggle OSD overlay visibility during playback and render'
                 : 'Load an OSD file or MP4 with embedded OSD to enable'
             }
-            className={`${btnNeutral} gap-2`}
+            className="inline-flex flex-col items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
           >
             <span
-              className={
+              className={`leading-none ${
                 hasOsd && osdEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
-              }
+              }`}
             >
               osd
             </span>
             <span
               aria-hidden="true"
-              className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+              className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
                 hasOsd && osdEnabled
                   ? 'bg-orange-500 border-orange-400'
                   : 'bg-neutral-950 border-orange-500/35'
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-3 w-3 rounded-full transition-transform duration-150 ${
+                className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
                   hasOsd && osdEnabled
-                    ? 'translate-x-[17px] bg-neutral-950'
+                    ? 'translate-x-[15px] bg-neutral-950'
                     : 'translate-x-[2px] bg-neutral-400'
                 }`}
               />
@@ -181,27 +190,27 @@ export function TopBar({
                 ? 'Toggle SRT telemetry visibility during playback and render'
                 : 'Load an SRT file or MP4 with embedded SRT to enable'
             }
-            className={`${btnNeutral} gap-2`}
+            className="inline-flex flex-col items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
           >
             <span
-              className={
+              className={`leading-none ${
                 hasSrt && srtEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
-              }
+              }`}
             >
               srt
             </span>
             <span
               aria-hidden="true"
-              className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+              className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
                 hasSrt && srtEnabled
                   ? 'bg-orange-500 border-orange-400'
                   : 'bg-neutral-950 border-orange-500/35'
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-3 w-3 rounded-full transition-transform duration-150 ${
+                className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
                   hasSrt && srtEnabled
-                    ? 'translate-x-[17px] bg-neutral-950'
+                    ? 'translate-x-[15px] bg-neutral-950'
                     : 'translate-x-[2px] bg-neutral-400'
                 }`}
               />
@@ -212,8 +221,9 @@ export function TopBar({
 
           {/* OSD Mask Controls */}
           <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              masks
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <Drama className="w-3.5 h-3.5 shrink-0" />
+              <span>masks</span>
             </span>
             <button
               type="button"
@@ -259,21 +269,20 @@ export function TopBar({
             type="button"
             onClick={onOpenInfo}
             disabled={!hasVideo}
-            className={btnNeutral}
+            className={`${btnNeutral} py-1`}
           >
-            <Info className="w-3.5 h-3.5" />
-            <span>info</span>
-          </button>
-
-          <button type="button" onClick={onOpenOptions} className={btnNeutral}>
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>OSD options</span>
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            <span className="flex flex-col items-start leading-[1.05] text-[11px]">
+              <span>video</span>
+              <span>info</span>
+            </span>
           </button>
 
           {/* Batch Queue Group */}
           <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F]">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              render queue
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+              <span>render queue</span>
             </span>
             <button
               type="button"

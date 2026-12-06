@@ -326,6 +326,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         canvasHeight: canvas.height,
         osdFrame,
         srtCue,
+        srtMaxFieldTexts: srtTimeline?.maxFieldTexts,
         font: activeFont,
         firmware,
         options: osdOptions,

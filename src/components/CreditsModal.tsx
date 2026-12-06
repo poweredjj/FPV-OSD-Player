@@ -100,6 +100,62 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
             </p>
           </div>
 
+          <div className="space-y-2 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">
+              Community HD &amp; Colorized Font Packs
+            </div>
+            <ul className="space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/Kw0ngk4n/WS-Neue"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>WS-Neue by Kw0ngk4n</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">CC-BY-SA 4.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/Knifa/material-osd"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>Material OSD by Knifa</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">CC-BY-SA 4.0 / GPL-3.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/vicewize/vicewizeosdfontset"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>Vicewize Colorized by Matt Renshaw (vicewize)</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">GPL-3.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/EVilm1/EVilm1-OSD-Font"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>EVilm1 OSD by EVilm1</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">GPL-3.0</span>
+              </li>
+            </ul>
+          </div>
+
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Application source code is licensed under{' '}
             <strong className="text-slate-700 dark:text-slate-200">

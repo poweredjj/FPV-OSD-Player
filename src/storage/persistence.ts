@@ -5,6 +5,7 @@ import type {
   OsdMask,
   OsdOptions,
   RenderOptions,
+  ScalingQuality,
   ThemeMode,
 } from '../types/osd';
 
@@ -23,17 +24,28 @@ const FONT_STORE = 'customFonts';
 const CUSTOM_FONT_RECORD_KEY = 'activeCustomFont';
 
 const VALID_FONT_PRESETS = new Set<FontPresetId>([
-  'europa',
   'ascent',
   'blinder',
   'clash',
   'conthrax',
   'dji',
+  'europa',
+  'evilm1',
   'hemi',
+  'material-osd',
   'neue',
   'nexus',
   'scribble',
   'sphere',
+  'vicewize',
+  'ws-neue',
+]);
+
+const VALID_SCALING_QUALITIES = new Set<ScalingQuality>([
+  'nearest',
+  'bilinear',
+  'bicubic',
+  'lanczos',
 ]);
 
 const VALID_FONT_RESOLUTIONS = new Set<FontResolution>(['720p', '1080p', '1440p', '2160p']);
@@ -60,6 +72,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   encoder: 'webcodecs-h264',
   bitrateMbps: 25,
+  scalingQuality: 'lanczos',
 };
 
 export interface CachedCustomFontRecord {
@@ -229,9 +242,15 @@ export function loadRenderOptions(): RenderOptions {
       (parsed.encoder === 'webcodecs-hevc' || parsed.encoder === 'quicktime-mov')
         ? parsed.encoder
         : 'webcodecs-h264';
+    const rawQuality = parsed.scalingQuality as string | undefined;
+    const scalingQuality: ScalingQuality =
+      rawQuality && VALID_SCALING_QUALITIES.has(rawQuality as ScalingQuality)
+        ? (rawQuality as ScalingQuality)
+        : 'lanczos';
     const next: RenderOptions = {
       encoder,
       bitrateMbps: typeof parsed.bitrateMbps === 'number' ? parsed.bitrateMbps : 25,
+      scalingQuality,
     };
     if (!migrated) {
       localStorage.setItem(RENDER_KEY, JSON.stringify(next));

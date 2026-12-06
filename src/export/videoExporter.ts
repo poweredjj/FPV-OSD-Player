@@ -19,6 +19,7 @@ import type {
   RenderEncoderOption,
   RenderOptions,
   RenderProgress,
+  ScalingQuality,
   SrtTimeline,
   VideoInfo,
 } from '../types/osd';
@@ -136,6 +137,8 @@ export interface ExportVideoJobParams {
   onProgress: (state: RenderProgress) => void;
 }
 
+export const QUEUE_BITRATE_CHOICES = [8, 12, 16, 20, 25, 35, 40, 50, 60, 80, 100] as const;
+
 /**
  * Scales source dimensions proportionally to `targetHeight` while keeping both width and height
  * aligned to multiples of 4 for hardware/software codec compatibility.
@@ -152,6 +155,34 @@ export function computeTargetDimensions(
   const rawW = (safeW / safeH) * outH;
   const outW = Math.max(4, Math.round(rawW / 4) * 4);
   return { width: outW, height: outH };
+}
+
+/**
+ * Computes a recommended encoding bitrate (snapped to `QUEUE_BITRATE_CHOICES`)
+ * based on output pixel area and frame rate relative to 1080p @ 60fps = 25 Mbps.
+ */
+export function computeRecommendedBitrateMbps(
+  srcWidth: number,
+  srcHeight: number,
+  targetHeight: number,
+  fps: number
+): number {
+  const { width, height } = computeTargetDimensions(srcWidth, srcHeight, targetHeight);
+  const pxRatio = Math.max(0.1, (width * height) / (1920 * 1080));
+  const safeFps = fps > 0 && Number.isFinite(fps) ? Math.max(24, Math.min(240, fps)) : 60;
+  const fpsRatio = safeFps / 60;
+  const rawMbps = 25 * Math.pow(pxRatio, 0.85) * Math.pow(fpsRatio, 0.72);
+
+  let best: number = QUEUE_BITRATE_CHOICES[0];
+  let bestDiff = Math.abs(rawMbps - best);
+  for (const candidate of QUEUE_BITRATE_CHOICES) {
+    const diff = Math.abs(rawMbps - candidate);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 function buildOutputFileName(
@@ -598,6 +629,273 @@ async function demuxSourceFileSamples(
   };
 }
 
+interface VideoFrameScaler {
+  drawFrame: (
+    ctx: OffscreenCanvasRenderingContext2D,
+    frame: VideoFrame
+  ) => void;
+  dispose: () => void;
+}
+
+const SCALER_VERTEX_SHADER = `#version 300 es
+precision highp float;
+const vec2 POS[4] = vec2[4](
+  vec2(-1.0,  1.0),
+  vec2(-1.0, -1.0),
+  vec2( 1.0,  1.0),
+  vec2( 1.0, -1.0)
+);
+uniform float uFlipY;
+out vec2 vUv;
+void main() {
+  vec2 p = POS[gl_VertexID];
+  gl_Position = vec4(p, 0.0, 1.0);
+  float v = uFlipY > 0.5 ? (0.5 - p.y * 0.5) : (p.y * 0.5 + 0.5);
+  vUv = vec2(p.x * 0.5 + 0.5, v);
+}`;
+
+const SCALER_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+uniform float uSrcDim;
+uniform float uDstDim;
+uniform int uMode; // 0 = bicubic (Catmull-Rom), 1 = lanczos3
+in vec2 vUv;
+out vec4 outColor;
+
+const float PI = 3.14159265358979323846;
+
+float catmullRom(float x) {
+  float ax = abs(x);
+  if (ax >= 2.0) return 0.0;
+  if (ax < 1.0) {
+    return 1.5 * ax * ax * ax - 2.5 * ax * ax + 1.0;
+  }
+  return -0.5 * ax * ax * ax + 2.5 * ax * ax - 4.0 * ax + 2.0;
+}
+
+float lanczos3(float x) {
+  float ax = abs(x);
+  if (ax < 1e-5) return 1.0;
+  if (ax >= 3.0) return 0.0;
+  float px = PI * ax;
+  return (sin(px) / px) * (sin(px / 3.0) / (px / 3.0));
+}
+
+void main() {
+  float coord = (uDir.x > 0.5 ? vUv.x : vUv.y) * uSrcDim - 0.5;
+  float base = floor(coord);
+  float frac = coord - base;
+  float downRatio = max(1.0, uSrcDim / max(1.0, uDstDim));
+  float a = (uMode == 1) ? 3.0 : 2.0;
+  int radius = int(ceil(a * downRatio));
+  radius = clamp(radius, 2, 10);
+
+  vec4 sum = vec4(0.0);
+  float wSum = 0.0;
+  for (int i = -10; i <= 10; i++) {
+    if (i < -radius + 1 || i > radius) continue;
+    float d = (float(i) - frac) / downRatio;
+    float w = (uMode == 1) ? lanczos3(d) : catmullRom(d);
+    if (abs(w) < 1e-6) continue;
+    float sampleCoord = (base + float(i) + 0.5) / uSrcDim;
+    vec2 uv = uDir.x > 0.5 ? vec2(sampleCoord, vUv.y) : vec2(vUv.x, sampleCoord);
+    sum += texture(uTex, clamp(uv, vec2(0.0), vec2(1.0))) * w;
+    wSum += w;
+  }
+
+  vec3 rgb = (wSum > 1e-5) ? clamp(sum.rgb / wSum, 0.0, 1.0) : texture(uTex, vUv).rgb;
+  outColor = vec4(rgb, 1.0);
+}`;
+
+function compileGlShader(
+  gl: WebGL2RenderingContext,
+  type: number,
+  src: string
+): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, src);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function createVideoFrameScaler(
+  srcWidth: number,
+  srcHeight: number,
+  outWidth: number,
+  outHeight: number,
+  quality: ScalingQuality
+): VideoFrameScaler {
+  const needsScale = srcWidth !== outWidth || srcHeight !== outHeight;
+  if (!needsScale) {
+    return {
+      drawFrame: (ctx, frame) => {
+        ctx.drawImage(frame, 0, 0, outWidth, outHeight);
+      },
+      dispose: () => {},
+    };
+  }
+
+  if (quality === 'nearest' || quality === 'bilinear') {
+    const smooth = quality === 'bilinear';
+    return {
+      drawFrame: (ctx, frame) => {
+        ctx.imageSmoothingEnabled = smooth;
+        if (smooth) ctx.imageSmoothingQuality = 'low';
+        ctx.drawImage(frame, 0, 0, outWidth, outHeight);
+      },
+      dispose: () => {},
+    };
+  }
+
+  // GPU WebGL2 separable Bicubic / Lanczos-3 scaler with clean 2D fallback
+  try {
+    const glCanvas = new OffscreenCanvas(outWidth, outHeight);
+    const gl = glCanvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+    });
+    if (gl) {
+      const vs = compileGlShader(gl, gl.VERTEX_SHADER, SCALER_VERTEX_SHADER);
+      const fs = compileGlShader(gl, gl.FRAGMENT_SHADER, SCALER_FRAGMENT_SHADER);
+      const prog = vs && fs ? gl.createProgram() : null;
+      if (vs && fs && prog) {
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          const vao = gl.createVertexArray();
+          const srcTex = gl.createTexture();
+          const midTex = gl.createTexture();
+          const fbo = gl.createFramebuffer();
+
+          gl.bindTexture(gl.TEXTURE_2D, srcTex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+          gl.bindTexture(gl.TEXTURE_2D, midTex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA8,
+            outWidth,
+            srcHeight,
+            0,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            null
+          );
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(
+            gl.FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            gl.TEXTURE_2D,
+            midTex,
+            0
+          );
+
+          const uFlipY = gl.getUniformLocation(prog, 'uFlipY');
+          const uDir = gl.getUniformLocation(prog, 'uDir');
+          const uSrcDim = gl.getUniformLocation(prog, 'uSrcDim');
+          const uDstDim = gl.getUniformLocation(prog, 'uDstDim');
+          const uMode = gl.getUniformLocation(prog, 'uMode');
+          const modeVal = quality === 'lanczos' ? 1 : 0;
+
+          return {
+            drawFrame: (ctx, frame) => {
+              const fw = frame.displayWidth || srcWidth;
+              const fh = frame.displayHeight || srcHeight;
+              if (fh !== srcHeight) {
+                gl.bindTexture(gl.TEXTURE_2D, midTex);
+                gl.texImage2D(
+                  gl.TEXTURE_2D,
+                  0,
+                  gl.RGBA8,
+                  outWidth,
+                  fh,
+                  0,
+                  gl.RGBA,
+                  gl.UNSIGNED_BYTE,
+                  null
+                );
+              }
+
+              gl.useProgram(prog);
+              gl.bindVertexArray(vao);
+              gl.uniform1i(uMode, modeVal);
+
+              // Upload VideoFrame top-left origin
+              gl.activeTexture(gl.TEXTURE0);
+              gl.bindTexture(gl.TEXTURE_2D, srcTex);
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+
+              // Pass 1: Horizontal (fw x fh -> outWidth x fh) into FBO
+              gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+              gl.viewport(0, 0, outWidth, fh);
+              gl.uniform1f(uFlipY, 0.0);
+              gl.uniform2f(uDir, 1.0, 0.0);
+              gl.uniform1f(uSrcDim, fw);
+              gl.uniform1f(uDstDim, outWidth);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+              // Pass 2: Vertical (outWidth x fh -> outWidth x outHeight) to screen canvas (flip Y)
+              gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+              gl.viewport(0, 0, outWidth, outHeight);
+              gl.bindTexture(gl.TEXTURE_2D, midTex);
+              gl.uniform1f(uFlipY, 1.0);
+              gl.uniform2f(uDir, 0.0, 1.0);
+              gl.uniform1f(uSrcDim, fh);
+              gl.uniform1f(uDstDim, outHeight);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+              ctx.drawImage(glCanvas, 0, 0, outWidth, outHeight);
+            },
+            dispose: () => {
+              gl.deleteTexture(srcTex);
+              gl.deleteTexture(midTex);
+              gl.deleteFramebuffer(fbo);
+              gl.deleteVertexArray(vao);
+              gl.deleteProgram(prog);
+              gl.deleteShader(vs);
+              gl.deleteShader(fs);
+            },
+          };
+        }
+      }
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      if (prog) gl.deleteProgram(prog);
+    }
+  } catch {
+    // Fallback below
+  }
+
+  return {
+    drawFrame: (ctx, frame) => {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(frame, 0, 0, outWidth, outHeight);
+    },
+    dispose: () => {},
+  };
+}
+
 async function exportViaWebCodecs(
   params: ExportVideoJobParams,
   encoderChoice: RenderEncoderOption
@@ -736,6 +1034,13 @@ async function exportViaWebCodecs(
 
   const overlayCanvas = new OffscreenCanvas(outWidth, outHeight);
   const overlayCtx = overlayCanvas.getContext('2d');
+  const frameScaler = createVideoFrameScaler(
+    srcWidth,
+    srcHeight,
+    outWidth,
+    outHeight,
+    renderOptions.scalingQuality ?? 'lanczos'
+  );
   let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
   let lastSrtCue: ReturnType<typeof findSrtCueAtTime> | undefined = undefined;
   let overlayHasContent = false;
@@ -779,7 +1084,7 @@ async function exportViaWebCodecs(
   const videoDecoder = new VideoDecoder({
     output: (frame) => {
       try {
-        ctx.drawImage(frame, 0, 0, outWidth, outHeight);
+        frameScaler.drawFrame(ctx, frame);
         const timeMs = (frame.timestamp ?? 0) / 1000;
         const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
         const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
@@ -799,6 +1104,7 @@ async function exportViaWebCodecs(
                 canvasHeight: outHeight,
                 osdFrame,
                 srtCue,
+                srtMaxFieldTexts: srtTimeline?.maxFieldTexts,
                 font,
                 firmware,
                 options: osdOptions,
@@ -815,6 +1121,7 @@ async function exportViaWebCodecs(
             canvasHeight: outHeight,
             osdFrame,
             srtCue,
+            srtMaxFieldTexts: srtTimeline?.maxFieldTexts,
             font,
             firmware,
             options: osdOptions,
@@ -879,44 +1186,48 @@ async function exportViaWebCodecs(
 
   const videoReader = new RollingExportSampleReader(file);
 
-  for (let i = 0; i < videoSamples.length; i++) {
-    if (signal.aborted) {
-      videoDecoder.close();
-      videoEncoder.close();
-      throw new Error('Render cancelled.');
+  try {
+    for (let i = 0; i < videoSamples.length; i++) {
+      if (signal.aborted) {
+        videoDecoder.close();
+        videoEncoder.close();
+        throw new Error('Render cancelled.');
+      }
+      if (encodeError) throw encodeError;
+
+      while (videoDecoder.decodeQueueSize > 24 || videoEncoder.encodeQueueSize > 24) {
+        await waitForQueueSlot();
+        if (signal.aborted) break;
+      }
+
+      const s = videoSamples[i];
+      const sampleData = samplesContainInlineData
+        ? s.data
+        : await videoReader.readSample(s.offset, s.size);
+      if (!sampleData || sampleData.byteLength === 0) continue;
+
+      const timescale = s.timescale || vTimescale;
+      const timestampUs = Math.max(0, Math.round(((s.cts - baseCts) / timescale) * 1_000_000));
+      const durationUs = Math.max(1, Math.round((s.duration / timescale) * 1_000_000));
+
+      videoDecoder.decode(
+        new EncodedVideoChunk({
+          type: s.is_sync ? 'key' : 'delta',
+          timestamp: timestampUs,
+          duration: durationUs,
+          data: sampleData,
+        })
+      );
     }
-    if (encodeError) throw encodeError;
 
-    while (videoDecoder.decodeQueueSize > 24 || videoEncoder.encodeQueueSize > 24) {
-      await waitForQueueSlot();
-      if (signal.aborted) break;
-    }
+    await videoDecoder.flush();
+    videoDecoder.close();
 
-    const s = videoSamples[i];
-    const sampleData = samplesContainInlineData
-      ? s.data
-      : await videoReader.readSample(s.offset, s.size);
-    if (!sampleData || sampleData.byteLength === 0) continue;
-
-    const timescale = s.timescale || vTimescale;
-    const timestampUs = Math.max(0, Math.round(((s.cts - baseCts) / timescale) * 1_000_000));
-    const durationUs = Math.max(1, Math.round((s.duration / timescale) * 1_000_000));
-
-    videoDecoder.decode(
-      new EncodedVideoChunk({
-        type: s.is_sync ? 'key' : 'delta',
-        timestamp: timestampUs,
-        duration: durationUs,
-        data: sampleData,
-      })
-    );
+    await videoEncoder.flush();
+    videoEncoder.close();
+  } finally {
+    frameScaler.dispose();
   }
-
-  await videoDecoder.flush();
-  videoDecoder.close();
-
-  await videoEncoder.flush();
-  videoEncoder.close();
 
   if (encodeError) throw encodeError;
 

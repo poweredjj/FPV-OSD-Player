@@ -17,18 +17,26 @@ export interface FontAtlasGeometry {
   colorMode: '4-color' | '2-color' | 'mono';
 }
 
-export const BUILTIN_FONT_PRESETS: Array<{ id: FontPresetId; label: string }> = [
-  { id: 'europa', label: 'Europa (Default)' },
-  { id: 'ascent', label: 'Ascent' },
-  { id: 'blinder', label: 'Blinder' },
-  { id: 'clash', label: 'Clash' },
-  { id: 'conthrax', label: 'Conthrax' },
-  { id: 'dji', label: 'DJI' },
-  { id: 'hemi', label: 'Hemi' },
-  { id: 'neue', label: 'Neue' },
-  { id: 'nexus', label: 'Nexus' },
-  { id: 'scribble', label: 'Scribble' },
-  { id: 'sphere', label: 'Sphere' },
+export const BUILTIN_FONT_PRESETS: Array<{
+  id: FontPresetId;
+  label: string;
+  author: string;
+}> = [
+  { id: 'ascent', label: 'Ascent', author: 'SNEAKY_FPV' },
+  { id: 'blinder', label: 'Blinder', author: 'SNEAKY_FPV' },
+  { id: 'clash', label: 'Clash', author: 'SNEAKY_FPV' },
+  { id: 'conthrax', label: 'Conthrax', author: 'SNEAKY_FPV' },
+  { id: 'dji', label: 'DJI', author: 'SNEAKY_FPV' },
+  { id: 'europa', label: 'Europa (Default)', author: 'SNEAKY_FPV' },
+  { id: 'evilm1', label: 'EVilm1 OSD', author: 'EVilm1' },
+  { id: 'hemi', label: 'Hemi', author: 'SNEAKY_FPV' },
+  { id: 'material-osd', label: 'Material OSD', author: 'Knifa' },
+  { id: 'neue', label: 'Neue', author: 'SNEAKY_FPV' },
+  { id: 'nexus', label: 'Nexus', author: 'SNEAKY_FPV' },
+  { id: 'scribble', label: 'Scribble', author: 'SNEAKY_FPV' },
+  { id: 'sphere', label: 'Sphere', author: 'SNEAKY_FPV' },
+  { id: 'vicewize', label: 'Vicewize Colorized', author: 'vicewize' },
+  { id: 'ws-neue', label: 'WS-Neue', author: 'Kw0ngk4n' },
 ];
 
 export const FONT_RESOLUTIONS: Array<{ id: FontResolution; label: string }> = [
@@ -55,6 +63,13 @@ const MULTI_RES_STEMS: Partial<Record<FontPresetId, string>> = {
   dji: 'WS_BTFL_4_DJI',
   nexus: 'WS_BTFL_Nexus',
   sphere: 'WS_BTFL_Sphere',
+};
+
+const COMMUNITY_FONT_STEMS: Partial<Record<FontPresetId, string>> = {
+  evilm1: 'EVilm1_OSD',
+  'material-osd': 'Material_OSD',
+  vicewize: 'Vicewize',
+  'ws-neue': 'WS_Neue',
 };
 
 const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
@@ -98,6 +113,15 @@ function resolveFontSheetUrl(
   const resSuffix = RESOLUTION_SUFFIX[effectiveResolution] ?? '1080p';
   const sizeNum = effectiveResolution === '720p' ? 24 : 36;
   const isNight = variant === 'night';
+
+  const communityStem = COMMUNITY_FONT_STEMS[preset];
+  if (communityStem) {
+    return {
+      url: `/fonts/community/${communityStem}_${sizeNum}.png`,
+      needsSyntheticNightTint: isNight,
+      effectiveResolution,
+    };
+  }
 
   if (preset === 'europa') {
     if (firmware === 'inav') {

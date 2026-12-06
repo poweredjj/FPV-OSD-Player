@@ -127,9 +127,12 @@ export function TopBar({
               <span>SRT</span>
             </button>
 
-            <button type="button" onClick={onLoadFont} className={groupBtnNeutral}>
-              <ImageIcon className="w-3 h-3" />
-              <span>PNG (font)</span>
+            <button type="button" onClick={onLoadFont} className={`${groupBtnNeutral} py-0.5`}>
+              <ImageIcon className="w-3 h-3 shrink-0" />
+              <span className="flex flex-col items-center leading-[1.05]">
+                <span className="text-[11px] font-medium">PNG</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">(font)</span>
+              </span>
             </button>
           </div>
 

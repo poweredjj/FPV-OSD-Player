@@ -86,6 +86,7 @@ export function OsdOptionsModal({
   const [slideIn, setSlideIn] = useState(open);
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
   const fontMenuRef = useRef<HTMLDivElement | null>(null);
+  const fontListRef = useRef<HTMLUListElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -112,6 +113,14 @@ export function OsdOptionsModal({
     window.addEventListener('pointerdown', handlePointerDown);
     return () => window.removeEventListener('pointerdown', handlePointerDown);
   }, [fontMenuOpen]);
+
+  useEffect(() => {
+    if (!fontMenuOpen || !fontListRef.current) return;
+    const activeEl = fontListRef.current.querySelector<HTMLElement>(
+      `[data-font-id="${options.fontPreset}"]`
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [fontMenuOpen, options.fontPreset]);
 
   useEffect(() => {
     if (!open) return;
@@ -251,7 +260,48 @@ export function OsdOptionsModal({
               return (
                 <>
                   <div className="grid grid-cols-[1fr_auto] gap-2">
-                    <div ref={fontMenuRef} className="relative min-w-0">
+                    <div
+                      ref={fontMenuRef}
+                      onKeyDown={(e) => {
+                        if (hasCustomFont) return;
+                        const currentIndex = BUILTIN_FONT_PRESETS.findIndex(
+                          (p) => p.id === options.fontPreset
+                        );
+                        const safeIndex = currentIndex >= 0 ? currentIndex : 0;
+
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          let nextIndex = safeIndex;
+                          if (e.key === 'ArrowDown') {
+                            nextIndex = Math.min(BUILTIN_FONT_PRESETS.length - 1, safeIndex + 1);
+                          } else if (e.key === 'ArrowUp') {
+                            nextIndex = Math.max(0, safeIndex - 1);
+                          } else if (e.key === 'Home') {
+                            nextIndex = 0;
+                          } else if (e.key === 'End') {
+                            nextIndex = BUILTIN_FONT_PRESETS.length - 1;
+                          }
+                          if (nextIndex !== safeIndex) {
+                            const nextPreset = BUILTIN_FONT_PRESETS[nextIndex].id as FontPresetId;
+                            const nextRes = resolveEffectiveFontResolution(
+                              nextPreset,
+                              firmware,
+                              options.fontResolution
+                            );
+                            update({ fontPreset: nextPreset, fontResolution: nextRes });
+                          }
+                        } else if (e.key === 'Enter' && fontMenuOpen) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setFontMenuOpen(false);
+                          fontMenuRef.current
+                            ?.querySelector<HTMLButtonElement>('#builtin-font-select')
+                            ?.focus();
+                        }
+                      }}
+                      className="relative min-w-0"
+                    >
                       {(() => {
                         const selectedPreset =
                           BUILTIN_FONT_PRESETS.find((p) => p.id === options.fontPreset) ??
@@ -265,7 +315,7 @@ export function OsdOptionsModal({
                               aria-haspopup="listbox"
                               aria-expanded={fontMenuOpen}
                               onClick={() => setFontMenuOpen((v) => !v)}
-                              className="w-full min-w-0 flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 disabled:opacity-50 cursor-pointer"
+                              className="w-full min-w-0 flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-md border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 text-slate-900 dark:text-slate-100 disabled:opacity-50 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-500"
                             >
                               <span className="truncate font-medium">{selectedPreset.label}</span>
                               <span className="flex items-center gap-1.5 shrink-0">
@@ -278,6 +328,7 @@ export function OsdOptionsModal({
 
                             {fontMenuOpen && !hasCustomFont && (
                               <ul
+                                ref={fontListRef}
                                 role="listbox"
                                 aria-labelledby="builtin-font-select"
                                 className="absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto z-30 rounded-md border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1A2029] shadow-xl py-1"
@@ -285,7 +336,12 @@ export function OsdOptionsModal({
                                 {BUILTIN_FONT_PRESETS.map((preset) => {
                                   const isSelected = preset.id === options.fontPreset;
                                   return (
-                                    <li key={preset.id} role="option" aria-selected={isSelected}>
+                                    <li
+                                      key={preset.id}
+                                      data-font-id={preset.id}
+                                      role="option"
+                                      aria-selected={isSelected}
+                                    >
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -297,6 +353,9 @@ export function OsdOptionsModal({
                                           );
                                           update({ fontPreset: nextPreset, fontResolution: nextRes });
                                           setFontMenuOpen(false);
+                                          fontMenuRef.current
+                                            ?.querySelector<HTMLButtonElement>('#builtin-font-select')
+                                            ?.focus();
                                         }}
                                         className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
                                           isSelected

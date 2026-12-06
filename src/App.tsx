@@ -3,6 +3,7 @@ import { CreditsModal } from './components/CreditsModal';
 import { InfoModal } from './components/InfoModal';
 import { OsdOptionsModal } from './components/OsdOptionsModal';
 import { PlayerViewport, type PlayerViewportHandle } from './components/PlayerViewport';
+import { PlaylistModal } from './components/PlaylistModal';
 import { QueueModal } from './components/QueueModal';
 import { TopBar } from './components/TopBar';
 import { computeRecommendedBitrateMbps, exportVideoWithOsd } from './export/videoExporter';
@@ -15,6 +16,7 @@ import {
 import { inspectMp4File } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
 import { parseSrtText } from './parsers/srtParser';
+import { extractFirstVideoFrameThumbnail } from './parsers/videoThumbnail';
 import {
   clearCachedCustomFont,
   DEFAULT_OSD_OPTIONS,
@@ -23,6 +25,7 @@ import {
   loadFirmwareChoice,
   loadOsdOptions,
   loadPlaybackSpeed,
+  loadPlayerMode,
   loadRenderOptions,
   loadThemeMode,
   resetAllPersistedSettings,
@@ -30,6 +33,7 @@ import {
   saveFirmwareChoice,
   saveOsdOptions,
   savePlaybackSpeed,
+  savePlayerMode,
   saveRenderOptions,
   saveThemeMode,
 } from './storage/persistence';
@@ -39,6 +43,7 @@ import type {
   LoadedFontAsset,
   OsdOptions,
   OsdTimeline,
+  PlaylistItem,
   RenderOptions,
   RenderProgress,
   SrtTimeline,
@@ -67,8 +72,19 @@ function cloneOsdOptions(opts: OsdOptions): OsdOptions {
   };
 }
 
+function getFileTitleStem(fileName: string): string {
+  return fileName.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+}
+
+function sortPlaylistAlphabetically(items: PlaylistItem[]): PlaylistItem[] {
+  return [...items].sort((a, b) =>
+    a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' })
+  );
+}
+
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
+  const [playerMode, setPlayerMode] = useState<boolean>(() => loadPlayerMode());
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
   const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => ({
     ...loadOsdOptions(),
@@ -99,12 +115,29 @@ export default function App() {
   const [queueItems, setQueueItems] = useState<BatchQueueItem[]>([]);
   const [isBatchRendering, setIsBatchRendering] = useState(false);
 
+  const [playlistItems, setPlaylistItems] = useState<PlaylistItem[]>([]);
+  const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
+
   const [resetVersion, setResetVersion] = useState(0);
   const [autoPlayOnLoad, setAutoPlayOnLoad] = useState(true);
   const batchAbortRef = useRef<AbortController | null>(null);
   const playerViewportRef = useRef<PlayerViewportHandle | null>(null);
   const queueItemsRef = useRef<BatchQueueItem[]>([]);
   queueItemsRef.current = queueItems;
+  const playlistItemsRef = useRef<PlaylistItem[]>([]);
+  playlistItemsRef.current = playlistItems;
+  const activePlaylistIdRef = useRef<string | null>(null);
+  activePlaylistIdRef.current = activePlaylistId;
+  const isPlayerPlayingRef = useRef(false);
+  const playerSessionRef = useRef(0);
+  const inspectionChainRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingCompanionsRef = useRef<{
+    osd: Map<string, OsdTimeline>;
+    srt: Map<string, SrtTimeline>;
+  }>({ osd: new Map(), srt: new Map() });
+  const trackBannerTimerRef = useRef<number | null>(null);
   const prevVideoNameRef = useRef<string | null>(null);
   const fontRequestSeqRef = useRef(0);
 
@@ -117,6 +150,18 @@ export default function App() {
   useEffect(() => {
     saveThemeMode(theme);
   }, [theme]);
+
+  useEffect(() => {
+    savePlayerMode(playerMode);
+  }, [playerMode]);
+
+  useEffect(() => {
+    return () => {
+      if (trackBannerTimerRef.current !== null) {
+        window.clearTimeout(trackBannerTimerRef.current);
+      }
+    };
+  }, []);
 
   // Persist firmware, OSD options, render options, and playback speed
   useEffect(() => {
@@ -255,74 +300,306 @@ export default function App() {
     };
   }, []);
 
-  const loadMp4File = useCallback(async (file: File, autoPlay = true) => {
-    try {
-      setAutoPlayOnLoad(autoPlay);
-      const isDifferentMp4 =
-        prevVideoNameRef.current !== null && prevVideoNameRef.current !== file.name;
-      prevVideoNameRef.current = file.name;
+  const showTrackBanner = useCallback((name: string) => {
+    if (trackBannerTimerRef.current !== null) {
+      window.clearTimeout(trackBannerTimerRef.current);
+      trackBannerTimerRef.current = null;
+    }
+    setTrackBannerName(name);
+    trackBannerTimerRef.current = window.setTimeout(() => {
+      trackBannerTimerRef.current = null;
+      setTrackBannerName(null);
+    }, 1000);
+  }, []);
 
-      if (isDifferentMp4) {
-        setOsdTimeline(null);
-        setSrtTimeline(null);
-        setOsdOptions((prev) => ({ ...prev, osdEnabled: false, srtEnabled: false }));
-      }
+  const activatePlaylistItem = useCallback(
+    (item: PlaylistItem, opts: { autoPlay: boolean; showBanner: boolean }) => {
+      activePlaylistIdRef.current = item.id;
+      setActivePlaylistId(item.id);
+      setAutoPlayOnLoad(opts.autoPlay);
+      prevVideoNameRef.current = item.file.name;
 
-      const nextUrl = URL.createObjectURL(file);
+      const nextUrl = URL.createObjectURL(item.file);
       setVideoUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return nextUrl;
       });
-      setVideoFile(file);
+      setVideoFile(item.file);
+      setVideoInfo(item.videoInfo);
+      setOsdTimeline(item.osdTimeline);
+      setSrtTimeline(item.srtTimeline);
+      setOsdOptions((prev) => ({
+        ...prev,
+        osdEnabled: Boolean(item.osdTimeline),
+        srtEnabled: Boolean(item.srtTimeline),
+      }));
+      if (item.osdTimeline?.detectedFirmware) {
+        setFirmware(item.osdTimeline.detectedFirmware);
+      }
+      if (opts.showBanner) {
+        showTrackBanner(item.file.name);
+      }
+    },
+    [showTrackBanner]
+  );
 
-      const inspected = await inspectMp4File(file);
-      setVideoInfo(inspected.videoInfo);
+  const enqueuePlaylistInspection = useCallback(
+    (itemId: string, file: File, sessionToken: number) => {
+      inspectionChainRef.current = inspectionChainRef.current.then(async () => {
+        if (playerSessionRef.current !== sessionToken) return;
+        try {
+          const inspected = await inspectMp4File(file);
+          if (playerSessionRef.current !== sessionToken) return;
 
-      if (inspected.embeddedOsd) {
-        setOsdTimeline(inspected.embeddedOsd);
-        setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-        if (inspected.embeddedOsd.detectedFirmware) {
-          setFirmware(inspected.embeddedOsd.detectedFirmware);
+          const stem =
+            playlistItemsRef.current.find((it) => it.id === itemId)?.titleStem ??
+            getFileTitleStem(file.name);
+          const pendingOsd = pendingCompanionsRef.current.osd.get(stem) ?? null;
+          if (pendingOsd) {
+            pendingCompanionsRef.current.osd.delete(stem);
+          }
+          const pendingSrt = pendingCompanionsRef.current.srt.get(stem) ?? null;
+          if (pendingSrt) {
+            pendingCompanionsRef.current.srt.delete(stem);
+          }
+
+          setPlaylistItems((prev) =>
+            prev.map((it) => {
+              if (it.id !== itemId) return it;
+              const externalOsd =
+                it.osdTimeline?.source === 'external-osd' ? it.osdTimeline : null;
+              const nextOsd = externalOsd ?? pendingOsd ?? inspected.embeddedOsd ?? null;
+
+              const externalSrt =
+                it.srtTimeline?.source === 'external-srt' ? it.srtTimeline : null;
+              const nextSrt = externalSrt ?? pendingSrt ?? inspected.embeddedSrt ?? null;
+
+              return {
+                ...it,
+                videoInfo: inspected.videoInfo,
+                osdTimeline: nextOsd,
+                srtTimeline: nextSrt,
+              };
+            })
+          );
+
+          if (activePlaylistIdRef.current === itemId) {
+            setVideoInfo((prev) => prev ?? inspected.videoInfo);
+            const matchedItem = playlistItemsRef.current.find((it) => it.id === itemId);
+            const hasExternalOsd = matchedItem?.osdTimeline?.source === 'external-osd';
+            const resolvedOsd = hasExternalOsd
+              ? null
+              : (pendingOsd ?? (!matchedItem?.osdTimeline ? inspected.embeddedOsd : null));
+            if (resolvedOsd) {
+              setOsdTimeline(resolvedOsd);
+              setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+              if (resolvedOsd.detectedFirmware) {
+                setFirmware(resolvedOsd.detectedFirmware);
+              }
+            }
+            const hasExternalSrt = matchedItem?.srtTimeline?.source === 'external-srt';
+            const resolvedSrt = hasExternalSrt
+              ? null
+              : (pendingSrt ?? (!matchedItem?.srtTimeline ? inspected.embeddedSrt : null));
+            if (resolvedSrt) {
+              setSrtTimeline(resolvedSrt);
+              setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+            }
+          }
+        } catch {
+          // ignore inspection error for background item
         }
+
+        try {
+          const thumb = await extractFirstVideoFrameThumbnail(file);
+          if (playerSessionRef.current !== sessionToken) return;
+          setPlaylistItems((prev) =>
+            prev.map((it) =>
+              it.id === itemId
+                ? { ...it, thumbnailUrl: thumb ?? it.thumbnailUrl, inspecting: false }
+                : it
+            )
+          );
+        } catch {
+          if (playerSessionRef.current !== sessionToken) return;
+          setPlaylistItems((prev) =>
+            prev.map((it) => (it.id === itemId ? { ...it, inspecting: false } : it))
+          );
+        }
+      });
+    },
+    []
+  );
+
+  const loadMp4File = useCallback(
+    async (file: File, autoPlay = true) => {
+      try {
+        if (playerMode) {
+          const existing = playlistItemsRef.current.find(
+            (it) =>
+              it.file.name === file.name &&
+              it.file.size === file.size &&
+              it.file.lastModified === file.lastModified
+          );
+          if (existing) {
+            activatePlaylistItem(existing, { autoPlay, showBanner: false });
+            return;
+          }
+
+          const stem = getFileTitleStem(file.name);
+          const pendingOsd = pendingCompanionsRef.current.osd.get(stem) ?? null;
+          if (pendingOsd) pendingCompanionsRef.current.osd.delete(stem);
+          const pendingSrt = pendingCompanionsRef.current.srt.get(stem) ?? null;
+          if (pendingSrt) pendingCompanionsRef.current.srt.delete(stem);
+
+          const newItem: PlaylistItem = {
+            id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            file,
+            titleStem: stem,
+            videoInfo: null,
+            osdTimeline: pendingOsd,
+            srtTimeline: pendingSrt,
+            thumbnailUrl: null,
+            inspecting: true,
+          };
+
+          setPlaylistItems((prev) => sortPlaylistAlphabetically([...prev, newItem]));
+          activatePlaylistItem(newItem, { autoPlay, showBanner: false });
+          enqueuePlaylistInspection(newItem.id, file, playerSessionRef.current);
+          return;
+        }
+
+        setAutoPlayOnLoad(autoPlay);
+        const isDifferentMp4 =
+          prevVideoNameRef.current !== null && prevVideoNameRef.current !== file.name;
+        prevVideoNameRef.current = file.name;
+
+        if (isDifferentMp4) {
+          setOsdTimeline(null);
+          setSrtTimeline(null);
+          setOsdOptions((prev) => ({ ...prev, osdEnabled: false, srtEnabled: false }));
+        }
+
+        const nextUrl = URL.createObjectURL(file);
+        setVideoUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return nextUrl;
+        });
+        setVideoFile(file);
+
+        const inspected = await inspectMp4File(file);
+        setVideoInfo(inspected.videoInfo);
+
+        if (inspected.embeddedOsd) {
+          setOsdTimeline(inspected.embeddedOsd);
+          setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+          if (inspected.embeddedOsd.detectedFirmware) {
+            setFirmware(inspected.embeddedOsd.detectedFirmware);
+          }
+        }
+        if (inspected.embeddedSrt) {
+          setSrtTimeline(inspected.embeddedSrt);
+          setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+        }
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to parse MP4 container.');
       }
-      if (inspected.embeddedSrt) {
-        setSrtTimeline(inspected.embeddedSrt);
+    },
+    [activatePlaylistItem, enqueuePlaylistInspection, playerMode]
+  );
+
+  const loadOsdFile = useCallback(
+    async (file: File) => {
+      try {
+        const ab = await file.arrayBuffer();
+        const parsed = parseOsdBuffer(ab, file.name, 'external-osd');
+
+        if (playerMode) {
+          const stem = getFileTitleStem(file.name);
+          const curItems = playlistItemsRef.current;
+          const matchingByTitle = curItems.filter((it) => it.titleStem === stem);
+          const targets =
+            matchingByTitle.length > 0
+              ? matchingByTitle
+              : activePlaylistIdRef.current
+                ? curItems.filter((it) => it.id === activePlaylistIdRef.current)
+                : [];
+
+          if (targets.length > 0) {
+            const targetIds = new Set(targets.map((t) => t.id));
+            setPlaylistItems((prev) =>
+              prev.map((it) => (targetIds.has(it.id) ? { ...it, osdTimeline: parsed } : it))
+            );
+            if (activePlaylistIdRef.current && targetIds.has(activePlaylistIdRef.current)) {
+              setOsdTimeline(parsed);
+              setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+              if (parsed.detectedFirmware) {
+                setFirmware(parsed.detectedFirmware);
+              }
+            }
+          } else {
+            pendingCompanionsRef.current.osd.set(stem, parsed);
+          }
+          return;
+        }
+
+        setOsdTimeline(parsed);
+        // Automatically turn ON OSD toggle when OSD content is loaded
+        setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+        if (parsed.detectedFirmware) {
+          setFirmware(parsed.detectedFirmware);
+        }
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to parse OSD file.');
+      }
+    },
+    [playerMode]
+  );
+
+  const loadSrtFile = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = parseSrtText(text, file.name, 'external-srt');
+        if (parsed.cues.length === 0) {
+          throw new Error('SRT file contained no valid subtitle telemetry cues.');
+        }
+
+        if (playerMode) {
+          const stem = getFileTitleStem(file.name);
+          const curItems = playlistItemsRef.current;
+          const matchingByTitle = curItems.filter((it) => it.titleStem === stem);
+          const targets =
+            matchingByTitle.length > 0
+              ? matchingByTitle
+              : activePlaylistIdRef.current
+                ? curItems.filter((it) => it.id === activePlaylistIdRef.current)
+                : [];
+
+          if (targets.length > 0) {
+            const targetIds = new Set(targets.map((t) => t.id));
+            setPlaylistItems((prev) =>
+              prev.map((it) => (targetIds.has(it.id) ? { ...it, srtTimeline: parsed } : it))
+            );
+            if (activePlaylistIdRef.current && targetIds.has(activePlaylistIdRef.current)) {
+              setSrtTimeline(parsed);
+              setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+            }
+          } else {
+            pendingCompanionsRef.current.srt.set(stem, parsed);
+          }
+          return;
+        }
+
+        setSrtTimeline(parsed);
+        // Automatically turn ON SRT toggle when SRT content is loaded
         setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to parse SRT file.');
       }
-    } catch (err) {
-      setToastError(err instanceof Error ? err.message : 'Failed to parse MP4 container.');
-    }
-  }, []);
-
-  const loadOsdFile = useCallback(async (file: File) => {
-    try {
-      const ab = await file.arrayBuffer();
-      const parsed = parseOsdBuffer(ab, file.name, 'external-osd');
-      setOsdTimeline(parsed);
-      // Automatically turn ON OSD toggle when OSD content is loaded
-      setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-      if (parsed.detectedFirmware) {
-        setFirmware(parsed.detectedFirmware);
-      }
-    } catch (err) {
-      setToastError(err instanceof Error ? err.message : 'Failed to parse OSD file.');
-    }
-  }, []);
-
-  const loadSrtFile = useCallback(async (file: File) => {
-    try {
-      const text = await file.text();
-      const parsed = parseSrtText(text, file.name, 'external-srt');
-      if (parsed.cues.length === 0) {
-        throw new Error('SRT file contained no valid subtitle telemetry cues.');
-      }
-      setSrtTimeline(parsed);
-      // Automatically turn ON SRT toggle when SRT content is loaded
-      setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
-    } catch (err) {
-      setToastError(err instanceof Error ? err.message : 'Failed to parse SRT file.');
-    }
-  }, []);
+    },
+    [playerMode]
+  );
 
   const loadPngFontFile = useCallback(async (file: File) => {
     try {
@@ -340,7 +617,7 @@ export default function App() {
 
   const handleVideoMetadata = useCallback(
     (meta: { width: number; height: number; durationSec: number }) => {
-      setVideoInfo((prev) => {
+      const mergeInfo = (prev: VideoInfo | null): VideoInfo | null => {
         if (!prev) return prev;
         const nextWidth = prev.width > 0 ? prev.width : meta.width;
         const nextHeight = prev.height > 0 ? prev.height : meta.height;
@@ -366,7 +643,19 @@ export default function App() {
           durationSec: nextDuration,
           bitrateBps: nextBitrate,
         };
-      });
+      };
+
+      setVideoInfo(mergeInfo);
+      const activeId = activePlaylistIdRef.current;
+      if (activeId) {
+        setPlaylistItems((prev) =>
+          prev.map((it) => {
+            if (it.id !== activeId || !it.videoInfo) return it;
+            const updated = mergeInfo(it.videoInfo);
+            return updated === it.videoInfo ? it : { ...it, videoInfo: updated };
+          })
+        );
+      }
     },
     []
   );
@@ -419,6 +708,19 @@ export default function App() {
     setIsBatchRendering(false);
     const seq = ++fontRequestSeqRef.current;
 
+    playerSessionRef.current += 1;
+    pendingCompanionsRef.current.osd.clear();
+    pendingCompanionsRef.current.srt.clear();
+    if (trackBannerTimerRef.current !== null) {
+      window.clearTimeout(trackBannerTimerRef.current);
+      trackBannerTimerRef.current = null;
+    }
+    setTrackBannerName(null);
+    setPlaylistItems([]);
+    setActivePlaylistId(null);
+    activePlaylistIdRef.current = null;
+    isPlayerPlayingRef.current = false;
+
     setQueueItems((prev) => {
       for (const item of prev) {
         if (item.progress.outputUrl) URL.revokeObjectURL(item.progress.outputUrl);
@@ -441,6 +743,7 @@ export default function App() {
     setOptionsOpen(false);
     setCreditsOpen(false);
     setQueueOpen(false);
+    setPlaylistOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
     if (osdInputRef.current) osdInputRef.current.value = '';
@@ -456,11 +759,147 @@ export default function App() {
     setHasCustomFont(false);
     setResetVersion((v) => v + 1);
 
-    const builtIn = await generateBuiltInFontAsset('europa', 'betaflight', '1080p', 'regular');
+    const builtIn =
+      getCachedBuiltInFontAsset('europa', 'betaflight', '1080p', 'regular') ??
+      (await generateBuiltInFontAsset('europa', 'betaflight', '1080p', 'regular'));
     if (seq === fontRequestSeqRef.current) {
       setActiveFont(builtIn);
     }
   }, []);
+
+  const handleTogglePlayerMode = useCallback(() => {
+    setPlayerMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setQueueOpen(false);
+        setAddingMask(false);
+        setShowMasks(false);
+        if (videoFile && playlistItemsRef.current.length === 0) {
+          const thumb = playerViewportRef.current?.captureThumbnailDataUrl() ?? null;
+          const seeded: PlaylistItem = {
+            id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            file: videoFile,
+            titleStem: getFileTitleStem(videoFile.name),
+            videoInfo,
+            osdTimeline,
+            srtTimeline,
+            thumbnailUrl: thumb,
+            inspecting: !thumb || !videoInfo,
+          };
+          setPlaylistItems([seeded]);
+          setActivePlaylistId(seeded.id);
+          activePlaylistIdRef.current = seeded.id;
+          if (!thumb || !videoInfo) {
+            enqueuePlaylistInspection(seeded.id, videoFile, playerSessionRef.current);
+          }
+        }
+      } else {
+        setPlaylistOpen(false);
+      }
+      return next;
+    });
+  }, [enqueuePlaylistInspection, osdTimeline, srtTimeline, videoFile, videoInfo]);
+
+  const handleSelectPlaylistItem = useCallback(
+    (id: string) => {
+      const target = playlistItemsRef.current.find((it) => it.id === id);
+      if (!target) return;
+      activatePlaylistItem(target, { autoPlay: true, showBanner: true });
+    },
+    [activatePlaylistItem]
+  );
+
+  const handleRemovePlaylistItem = useCallback(
+    (id: string) => {
+      const prevItems = playlistItemsRef.current;
+      const idx = prevItems.findIndex((it) => it.id === id);
+      if (idx < 0) return;
+      const nextItems = prevItems.filter((it) => it.id !== id);
+      setPlaylistItems(nextItems);
+
+      if (activePlaylistIdRef.current === id) {
+        if (nextItems.length > 0) {
+          const nextTarget = nextItems[Math.min(idx, nextItems.length - 1)];
+          activatePlaylistItem(nextTarget, {
+            autoPlay: isPlayerPlayingRef.current,
+            showBanner: true,
+          });
+        } else {
+          activePlaylistIdRef.current = null;
+          setActivePlaylistId(null);
+          isPlayerPlayingRef.current = false;
+          setVideoUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return null;
+          });
+          prevVideoNameRef.current = null;
+          setVideoFile(null);
+          setVideoInfo(null);
+          setOsdTimeline(null);
+          setSrtTimeline(null);
+        }
+      }
+    },
+    [activatePlaylistItem]
+  );
+
+  const handleClearPlaylist = useCallback(() => {
+    playerSessionRef.current += 1;
+    pendingCompanionsRef.current.osd.clear();
+    pendingCompanionsRef.current.srt.clear();
+    setPlaylistItems([]);
+    setActivePlaylistId(null);
+    activePlaylistIdRef.current = null;
+    isPlayerPlayingRef.current = false;
+    setVideoUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    prevVideoNameRef.current = null;
+    setVideoFile(null);
+    setVideoInfo(null);
+    setOsdTimeline(null);
+    setSrtTimeline(null);
+  }, []);
+
+  const handlePrevVideo = useCallback(() => {
+    const items = playlistItemsRef.current;
+    if (items.length === 0) return;
+    const curIdx = items.findIndex((it) => it.id === activePlaylistIdRef.current);
+    if (curIdx > 0) {
+      activatePlaylistItem(items[curIdx - 1], {
+        autoPlay: isPlayerPlayingRef.current,
+        showBanner: true,
+      });
+    }
+  }, [activatePlaylistItem]);
+
+  const handleNextVideo = useCallback(() => {
+    const items = playlistItemsRef.current;
+    if (items.length === 0) return;
+    const curIdx = items.findIndex((it) => it.id === activePlaylistIdRef.current);
+    if (curIdx >= 0 && curIdx + 1 < items.length) {
+      activatePlaylistItem(items[curIdx + 1], {
+        autoPlay: isPlayerPlayingRef.current,
+        showBanner: true,
+      });
+    }
+  }, [activatePlaylistItem]);
+
+  const handleVideoEnded = useCallback(() => {
+    if (!playerMode) return;
+    const items = playlistItemsRef.current;
+    if (items.length === 0) return;
+    const curIdx = items.findIndex((it) => it.id === activePlaylistIdRef.current);
+    if (curIdx >= 0 && curIdx + 1 < items.length) {
+      activatePlaylistItem(items[curIdx + 1], {
+        autoPlay: true,
+        showBanner: true,
+      });
+    } else {
+      isPlayerPlayingRef.current = false;
+    }
+  }, [activatePlaylistItem, playerMode]);
 
   const handleIncomingFiles = useCallback(
     async (files: FileList | File[]) => {
@@ -475,11 +914,6 @@ export default function App() {
       const srtFiles = sortByName(list.filter((f) => /\.srt$/i.test(f.name)));
       const pngFiles = sortByName(list.filter((f) => /\.png$/i.test(f.name)));
 
-      if (pngFiles[0]) await loadPngFontFile(pngFiles[0]);
-      if (mp4Files[0]) await loadMp4File(mp4Files[0], false);
-      if (osdFiles[0]) await loadOsdFile(osdFiles[0]);
-      if (srtFiles[0]) await loadSrtFile(srtFiles[0]);
-
       if (
         mp4Files.length === 0 &&
         osdFiles.length === 0 &&
@@ -487,18 +921,153 @@ export default function App() {
         pngFiles.length === 0
       ) {
         setToastError('Unsupported file type. Please load .mp4, .osd, .srt, or .png files.');
+        return;
       }
+
+      if (pngFiles[0]) {
+        await loadPngFontFile(pngFiles[0]);
+      }
+
+      if (playerMode) {
+        const parsedOsdByStem = new Map<string, OsdTimeline>();
+        for (const f of osdFiles) {
+          try {
+            const ab = await f.arrayBuffer();
+            const parsed = parseOsdBuffer(ab, f.name, 'external-osd');
+            parsedOsdByStem.set(getFileTitleStem(f.name), parsed);
+          } catch (err) {
+            setToastError(err instanceof Error ? err.message : `Failed to parse ${f.name}`);
+          }
+        }
+
+        const parsedSrtByStem = new Map<string, SrtTimeline>();
+        for (const f of srtFiles) {
+          try {
+            const text = await f.text();
+            const parsed = parseSrtText(text, f.name, 'external-srt');
+            if (parsed.cues.length > 0) {
+              parsedSrtByStem.set(getFileTitleStem(f.name), parsed);
+            }
+          } catch (err) {
+            setToastError(err instanceof Error ? err.message : `Failed to parse ${f.name}`);
+          }
+        }
+
+        const sessionToken = playerSessionRef.current;
+        const addedItems: PlaylistItem[] = [];
+        const existing = playlistItemsRef.current;
+
+        // First attach any companions to existing playlist items matching title
+        let updatedExisting = existing.map((it) => {
+          const matchedOsd = parsedOsdByStem.get(it.titleStem);
+          const matchedSrt = parsedSrtByStem.get(it.titleStem);
+          if (!matchedOsd && !matchedSrt) return it;
+          return {
+            ...it,
+            osdTimeline: matchedOsd ?? it.osdTimeline,
+            srtTimeline: matchedSrt ?? it.srtTimeline,
+          };
+        });
+
+        // Create new playlist entries for newly dropped videos
+        for (const f of mp4Files) {
+          const dup = updatedExisting.find(
+            (it) =>
+              it.file.name === f.name &&
+              it.file.size === f.size &&
+              it.file.lastModified === f.lastModified
+          );
+          if (dup) continue;
+
+          const stem = getFileTitleStem(f.name);
+          const osdFromBatch = parsedOsdByStem.get(stem) ?? pendingCompanionsRef.current.osd.get(stem) ?? null;
+          const srtFromBatch = parsedSrtByStem.get(stem) ?? pendingCompanionsRef.current.srt.get(stem) ?? null;
+          pendingCompanionsRef.current.osd.delete(stem);
+          pendingCompanionsRef.current.srt.delete(stem);
+
+          const item: PlaylistItem = {
+            id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            file: f,
+            titleStem: stem,
+            videoInfo: null,
+            osdTimeline: osdFromBatch,
+            srtTimeline: srtFromBatch,
+            thumbnailUrl: null,
+            inspecting: true,
+          };
+          addedItems.push(item);
+          updatedExisting = [...updatedExisting, item];
+        }
+
+        // Store any unmatched companion OSD/SRT files by title stem for future video drops
+        const allStemsInPlaylist = new Set(updatedExisting.map((it) => it.titleStem));
+        for (const [stem, parsed] of parsedOsdByStem) {
+          if (!allStemsInPlaylist.has(stem)) {
+            pendingCompanionsRef.current.osd.set(stem, parsed);
+          }
+        }
+        for (const [stem, parsed] of parsedSrtByStem) {
+          if (!allStemsInPlaylist.has(stem)) {
+            pendingCompanionsRef.current.srt.set(stem, parsed);
+          }
+        }
+
+        const nextSorted = sortPlaylistAlphabetically(updatedExisting);
+        setPlaylistItems(nextSorted);
+
+        // If the currently playing item received a companion OSD or SRT, apply it immediately
+        if (activePlaylistIdRef.current) {
+          const activeUpdated = nextSorted.find((it) => it.id === activePlaylistIdRef.current);
+          if (activeUpdated) {
+            const stem = activeUpdated.titleStem;
+            if (parsedOsdByStem.has(stem) && activeUpdated.osdTimeline) {
+              setOsdTimeline(activeUpdated.osdTimeline);
+              setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+              if (activeUpdated.osdTimeline.detectedFirmware) {
+                setFirmware(activeUpdated.osdTimeline.detectedFirmware);
+              }
+            }
+            if (parsedSrtByStem.has(stem) && activeUpdated.srtTimeline) {
+              setSrtTimeline(activeUpdated.srtTimeline);
+              setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+            }
+          }
+        } else if (nextSorted.length > 0) {
+          // Nothing loaded yet — load the first alphabetical track into the player
+          activatePlaylistItem(nextSorted[0], { autoPlay: false, showBanner: false });
+        }
+
+        for (const item of addedItems) {
+          enqueuePlaylistInspection(item.id, item.file, sessionToken);
+        }
+        return;
+      }
+
+      if (mp4Files[0]) await loadMp4File(mp4Files[0], false);
+      if (osdFiles[0]) await loadOsdFile(osdFiles[0]);
+      if (srtFiles[0]) await loadSrtFile(srtFiles[0]);
     },
-    [loadMp4File, loadOsdFile, loadPngFontFile, loadSrtFile]
+    [
+      activatePlaylistItem,
+      enqueuePlaylistInspection,
+      loadMp4File,
+      loadOsdFile,
+      loadPngFontFile,
+      loadSrtFile,
+      playerMode,
+    ]
   );
 
   const handleInputChange =
     (handler: (file: File) => Promise<void>) => async (e: ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+      const files = e.target.files ? Array.from(e.target.files) : [];
       e.target.value = '';
-      if (file) {
-        await handler(file);
+      if (files.length === 0) return;
+      if (playerMode && files.length > 1) {
+        await handleIncomingFiles(files);
+        return;
       }
+      await handler(files[0]);
     };
 
   // Batch Queue Operations (each entry snapshots its own independent settings)
@@ -783,12 +1352,23 @@ export default function App() {
   }, []);
 
   const hasActiveModal = infoOpen || creditsOpen;
+  const activePlaylistIndex =
+    playerMode && activePlaylistId
+      ? playlistItems.findIndex((it) => it.id === activePlaylistId)
+      : -1;
+  const hasPrevVideo = playerMode && activePlaylistIndex > 0;
+  const hasNextVideo =
+    playerMode && activePlaylistIndex >= 0 && activePlaylistIndex + 1 < playlistItems.length;
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
       <TopBar
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        playerMode={playerMode}
+        onTogglePlayerMode={handleTogglePlayerMode}
+        playlistCount={playlistItems.length}
+        onOpenPlaylist={() => setPlaylistOpen((prev) => !prev)}
         hasVideo={Boolean(videoFile)}
         hasOsd={Boolean(osdTimeline)}
         hasSrt={Boolean(srtTimeline)}
@@ -850,26 +1430,50 @@ export default function App() {
         resetVersion={resetVersion}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onFilesDropped={handleIncomingFiles}
+        playerMode={playerMode}
+        hasPrevVideo={hasPrevVideo}
+        hasNextVideo={hasNextVideo}
+        onPrevVideo={handlePrevVideo}
+        onNextVideo={handleNextVideo}
+        onVideoEnded={handleVideoEnded}
+        onPlayStateChange={(playing) => {
+          isPlayerPlayingRef.current = playing;
+        }}
+        trackBannerName={trackBannerName}
       />
 
-      <QueueModal
-        open={queueOpen}
-        onClose={() => setQueueOpen(false)}
-        items={queueItems}
-        renderOptions={renderOptions}
-        onChangeRenderOptions={handleChangeQueueRenderOptions}
-        onChangeItemTargetHeight={handleChangeQueueItemTargetHeight}
-        onChangeItemBitrate={handleChangeQueueItemBitrate}
-        onUnlockItemBitrate={handleUnlockQueueItemBitrate}
-        isBatchRendering={isBatchRendering}
-        onRemoveItem={handleRemoveQueueItem}
-        onClearQueue={handleClearQueue}
-        onRenderItem={handleStartSingleQueueRender}
-        onStartBatchRender={handleStartBatchRender}
-        onCancelBatchRender={handleCancelBatchRender}
-        onDownloadItem={handleDownloadQueueItem}
-        onDownloadAllDone={handleDownloadAllDone}
-      />
+      {!playerMode && (
+        <QueueModal
+          open={queueOpen}
+          onClose={() => setQueueOpen(false)}
+          items={queueItems}
+          renderOptions={renderOptions}
+          onChangeRenderOptions={handleChangeQueueRenderOptions}
+          onChangeItemTargetHeight={handleChangeQueueItemTargetHeight}
+          onChangeItemBitrate={handleChangeQueueItemBitrate}
+          onUnlockItemBitrate={handleUnlockQueueItemBitrate}
+          isBatchRendering={isBatchRendering}
+          onRemoveItem={handleRemoveQueueItem}
+          onClearQueue={handleClearQueue}
+          onRenderItem={handleStartSingleQueueRender}
+          onStartBatchRender={handleStartBatchRender}
+          onCancelBatchRender={handleCancelBatchRender}
+          onDownloadItem={handleDownloadQueueItem}
+          onDownloadAllDone={handleDownloadAllDone}
+        />
+      )}
+
+      {playerMode && (
+        <PlaylistModal
+          open={playlistOpen}
+          onClose={() => setPlaylistOpen(false)}
+          items={playlistItems}
+          activeItemId={activePlaylistId}
+          onSelectItem={handleSelectPlaylistItem}
+          onRemoveItem={handleRemovePlaylistItem}
+          onClearPlaylist={handleClearPlaylist}
+        />
+      )}
 
       {toastError && (
         <div
@@ -884,6 +1488,7 @@ export default function App() {
       <input
         ref={mp4InputRef}
         type="file"
+        multiple={playerMode}
         accept="video/mp4,.mp4,.mov,.m4v"
         onChange={handleInputChange(loadMp4File)}
         className="hidden"
@@ -891,6 +1496,7 @@ export default function App() {
       <input
         ref={osdInputRef}
         type="file"
+        multiple={playerMode}
         accept=".osd"
         onChange={handleInputChange(loadOsdFile)}
         className="hidden"
@@ -898,6 +1504,7 @@ export default function App() {
       <input
         ref={srtInputRef}
         type="file"
+        multiple={playerMode}
         accept=".srt"
         onChange={handleInputChange(loadSrtFile)}
         className="hidden"

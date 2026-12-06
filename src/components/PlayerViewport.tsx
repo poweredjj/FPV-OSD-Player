@@ -13,6 +13,8 @@ import {
   Minimize2,
   Pause,
   Play,
+  SkipBack,
+  SkipForward,
   Upload,
   Volume2,
   VolumeX,
@@ -64,6 +66,14 @@ interface PlayerViewportProps {
   resetVersion?: number;
   onOpenMp4: () => void;
   onFilesDropped: (files: FileList | File[]) => void;
+  playerMode?: boolean;
+  hasPrevVideo?: boolean;
+  hasNextVideo?: boolean;
+  onPrevVideo?: () => void;
+  onNextVideo?: () => void;
+  onVideoEnded?: () => void;
+  onPlayStateChange?: (playing: boolean) => void;
+  trackBannerName?: string | null;
 }
 
 type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
@@ -110,6 +120,14 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     resetVersion = 0,
     onOpenMp4,
     onFilesDropped,
+    playerMode = false,
+    hasPrevVideo = false,
+    hasNextVideo = false,
+    onPrevVideo,
+    onNextVideo,
+    onVideoEnded,
+    onPlayStateChange,
+    trackBannerName = null,
   },
   ref
 ) {
@@ -347,6 +365,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
   isFullscreenRef.current = isFullscreen;
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
+  const onVideoEndedRef = useRef(onVideoEnded);
+  onVideoEndedRef.current = onVideoEnded;
+  const onPlayStateChangeRef = useRef(onPlayStateChange);
+  onPlayStateChangeRef.current = onPlayStateChange;
 
   // ResizeObserver for responsive viewport tracking
   useEffect(() => {
@@ -459,6 +481,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         },
         onPlayStateChange: (playing) => {
           setIsPlaying(playing);
+          onPlayStateChangeRef.current?.(playing);
           if (isFullscreenRef.current) {
             if (playing) {
               scheduleFullscreenHide(1000);
@@ -472,12 +495,14 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         },
         onEnded: () => {
           setIsPlaying(false);
+          onPlayStateChangeRef.current?.(false);
           if (isFullscreenRef.current) {
             setControlsVisible(true);
             scheduleFullscreenHide(1000);
           } else {
             setControlsVisible(true);
           }
+          onVideoEndedRef.current?.();
         },
         onFallbackRequired: () => {
           wcPlayerRef.current = null;
@@ -1178,12 +1203,14 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                 e.currentTarget.playbackRate = playbackSpeed;
                 e.currentTarget.preservesPitch = false;
                 setIsPlaying(true);
+                onPlayStateChangeRef.current?.(true);
                 if (isFullscreenRef.current) {
                   scheduleFullscreenHide(1000);
                 }
               }}
               onPause={() => {
                 setIsPlaying(false);
+                onPlayStateChangeRef.current?.(false);
                 if (!isFullscreenRef.current) {
                   setControlsVisible(true);
                 } else {
@@ -1193,12 +1220,14 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
               }}
               onEnded={() => {
                 setIsPlaying(false);
+                onPlayStateChangeRef.current?.(false);
                 if (isFullscreenRef.current) {
                   setControlsVisible(true);
                   scheduleFullscreenHide(1000);
                 } else {
                   setControlsVisible(true);
                 }
+                onVideoEndedRef.current?.();
               }}
               onError={() => {
                 setPlaybackError(
@@ -1222,8 +1251,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             className="absolute pointer-events-none"
           />
 
-          {/* Interactive OSD Mask Overlay (hidden completely during clean fullscreen playback) */}
-          {(addingMask || (showMasks && (!isFullscreen || showBottomBar) && osdOptions.masks.length > 0)) &&
+          {/* Interactive OSD Mask Overlay (disabled in Player Mode and hidden during clean fullscreen playback) */}
+          {!playerMode &&
+            (addingMask || (showMasks && (!isFullscreen || showBottomBar) && osdOptions.masks.length > 0)) &&
             canvasRect.width > 0 && (
             <div
               ref={maskLayerRef}
@@ -1320,6 +1350,12 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             </div>
           )}
 
+          {trackBannerName && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 max-w-[80%] px-4 py-1.5 rounded-md bg-black/80 border border-white/15 text-xs font-medium text-white shadow-xl backdrop-blur-sm pointer-events-none truncate">
+              {trackBannerName}
+            </div>
+          )}
+
           {playbackError && (!isFullscreen || showBottomBar) && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 max-w-lg px-4 py-2.5 rounded-md bg-red-950/90 border border-red-500/40 text-xs text-red-100 shadow-lg">
               {playbackError}
@@ -1376,6 +1412,23 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
               {/* Control Row */}
               <div className="flex items-center justify-between gap-4 text-white">
                 <div className="flex items-center gap-3">
+                  {playerMode && (
+                    <button
+                      type="button"
+                      disabled={!hasPrevVideo}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPrevVideo?.();
+                      }}
+                      aria-label="Previous video"
+                      title="Previous video"
+                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <SkipBack className="w-4 h-4" />
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onPointerDown={(e) => e.stopPropagation()}
@@ -1478,6 +1531,23 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                       <Maximize2 className="w-4 h-4" />
                     )}
                   </button>
+
+                  {playerMode && (
+                    <button
+                      type="button"
+                      disabled={!hasNextVideo}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNextVideo?.();
+                      }}
+                      aria-label="Next video"
+                      title="Next video"
+                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <SkipForward className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

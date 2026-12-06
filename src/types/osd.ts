@@ -160,3 +160,14 @@ export interface BatchQueueItem {
   thumbnailUrl: string | null;
   progress: RenderProgress;
 }
+
+export interface PlaylistItem {
+  id: string;
+  file: File;
+  titleStem: string;
+  videoInfo: VideoInfo | null;
+  osdTimeline: OsdTimeline | null;
+  srtTimeline: SrtTimeline | null;
+  thumbnailUrl: string | null;
+  inspecting: boolean;
+}

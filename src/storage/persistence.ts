@@ -17,6 +17,7 @@ const RENDER_KEY = 'fpv-osd-render';
 const ENCODER_H264_MIGRATION_KEY = 'fpv-osd-encoder-h264-v1';
 const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
+const PLAYER_MODE_KEY = 'fpv-osd-player-mode';
 
 const DB_NAME = 'fpv-osd-player-cache';
 const DB_VERSION = 1;
@@ -378,6 +379,22 @@ export function loadPlaybackSpeed(): number {
 export function savePlaybackSpeed(speed: number): void {
   try {
     localStorage.setItem(PLAYBACK_SPEED_KEY, String(speed));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadPlayerMode(): boolean {
+  try {
+    return localStorage.getItem(PLAYER_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function savePlayerMode(enabled: boolean): void {
+  try {
+    localStorage.setItem(PLAYER_MODE_KEY, enabled ? '1' : '0');
   } catch {
     // ignore
   }

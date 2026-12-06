@@ -1,3 +1,9 @@
+export interface DroppedExtractionResult {
+  files: File[];
+  hadDirectory: boolean;
+  directoryBlocked: boolean;
+}
+
 interface DroppedFsDirectoryReader {
   readEntries: (
     successCallback: (entries: DroppedFsEntry[]) => void,
@@ -16,79 +22,222 @@ interface DroppedFsEntry {
   createReader?: () => DroppedFsDirectoryReader;
 }
 
-function readDirectoryBatch(reader: DroppedFsDirectoryReader): Promise<DroppedFsEntry[]> {
+interface DroppedFsHandle {
+  kind: 'file' | 'directory';
+  name: string;
+  getFile?: () => Promise<File>;
+  values?: () => AsyncIterable<DroppedFsHandle>;
+}
+
+function readDirectoryBatch(
+  reader: DroppedFsDirectoryReader
+): Promise<{ entries: DroppedFsEntry[]; error: boolean }> {
   return new Promise((resolve) => {
-    reader.readEntries(
-      (entries) => resolve(entries),
-      () => resolve([])
-    );
+    try {
+      reader.readEntries(
+        (entries) => resolve({ entries, error: false }),
+        () => resolve({ entries: [], error: true })
+      );
+    } catch {
+      resolve({ entries: [], error: true });
+    }
   });
 }
 
-async function collectFilesFromEntry(entry: DroppedFsEntry): Promise<File[]> {
+async function collectFilesFromEntry(
+  entry: DroppedFsEntry
+): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean }> {
   if (entry.isFile && typeof entry.file === 'function') {
     const file = await new Promise<File | null>((resolve) => {
-      entry.file!(
-        (f) => resolve(f),
-        () => resolve(null)
-      );
+      try {
+        entry.file!(
+          (f) => resolve(f),
+          () => resolve(null)
+        );
+      } catch {
+        resolve(null);
+      }
     });
-    return file ? [file] : [];
+    return { files: file ? [file] : [], hadDirectory: false, hadError: file === null };
   }
 
   if (entry.isDirectory && typeof entry.createReader === 'function') {
     const reader = entry.createReader();
     const allChildren: DroppedFsEntry[] = [];
+    let hadError = false;
     // Chromium returns at most 100 entries per readEntries() call; loop until empty.
     while (true) {
-      const batch = await readDirectoryBatch(reader);
-      if (batch.length === 0) break;
-      allChildren.push(...batch);
+      const { entries, error } = await readDirectoryBatch(reader);
+      if (error) {
+        hadError = true;
+        break;
+      }
+      if (entries.length === 0) break;
+      allChildren.push(...entries);
     }
     const nested = await Promise.all(allChildren.map((child) => collectFilesFromEntry(child)));
-    return nested.flat();
+    return {
+      files: nested.flatMap((r) => r.files),
+      hadDirectory: true,
+      hadError: hadError || nested.some((r) => r.hadError),
+    };
   }
 
-  return [];
+  return { files: [], hadDirectory: entry.isDirectory, hadError: false };
+}
+
+async function collectFilesFromFsHandle(
+  handle: DroppedFsHandle
+): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean }> {
+  if (handle.kind === 'file' && typeof handle.getFile === 'function') {
+    try {
+      const f = await handle.getFile();
+      return { files: f ? [f] : [], hadDirectory: false, hadError: false };
+    } catch {
+      return { files: [], hadDirectory: false, hadError: true };
+    }
+  }
+
+  if (handle.kind === 'directory' && typeof handle.values === 'function') {
+    const files: File[] = [];
+    let hadError = false;
+    try {
+      for await (const child of handle.values()) {
+        const res = await collectFilesFromFsHandle(child);
+        files.push(...res.files);
+        if (res.hadError) hadError = true;
+      }
+    } catch {
+      hadError = true;
+    }
+    return { files, hadDirectory: true, hadError };
+  }
+
+  return { files: [], hadDirectory: false, hadError: false };
 }
 
 /**
  * Extracts all dropped files synchronously during the drop event, optionally
- * traversing dropped folders recursively when `traverseDirectories` is enabled.
+ * traversing dropped folders recursively via both webkitGetAsEntry and getAsFileSystemHandle.
  */
 export function extractDroppedFiles(
   dataTransfer: DataTransfer,
   traverseDirectories: boolean
-): Promise<File[]> {
+): Promise<DroppedExtractionResult> {
+  // Inspect DataTransferItemList synchronously BEFORE accessing fallback FileList
+  const rawItems = dataTransfer.items ? Array.from(dataTransfer.items) : [];
   const fallbackFiles = dataTransfer.files ? Array.from(dataTransfer.files) : [];
 
   if (!traverseDirectories) {
-    return Promise.resolve(fallbackFiles);
+    return Promise.resolve({
+      files: fallbackFiles,
+      hadDirectory: false,
+      directoryBlocked: false,
+    });
   }
 
-  const rawItems = dataTransfer.items ? Array.from(dataTransfer.items) : [];
-  const entries: DroppedFsEntry[] = [];
+  interface SyncCapturedItem {
+    entry: DroppedFsEntry | null;
+    handlePromise: Promise<DroppedFsHandle | null> | null;
+    fallbackFile: File | null;
+  }
+
+  const captured: SyncCapturedItem[] = [];
   for (const item of rawItems) {
     if (item.kind !== 'file') continue;
-    const maybeGetEntry = (
-      item as DataTransferItem & { webkitGetAsEntry?: () => DroppedFsEntry | null }
-    ).webkitGetAsEntry;
-    if (typeof maybeGetEntry === 'function') {
-      const entry = maybeGetEntry.call(item);
-      if (entry) entries.push(entry);
+    const dtItem = item as DataTransferItem & {
+      webkitGetAsEntry?: () => DroppedFsEntry | null;
+      getAsFileSystemHandle?: () => Promise<DroppedFsHandle | null>;
+    };
+
+    let entry: DroppedFsEntry | null = null;
+    if (typeof dtItem.webkitGetAsEntry === 'function') {
+      try {
+        entry = dtItem.webkitGetAsEntry() ?? null;
+      } catch {
+        entry = null;
+      }
     }
+
+    let handlePromise: Promise<DroppedFsHandle | null> | null = null;
+    if (typeof dtItem.getAsFileSystemHandle === 'function') {
+      try {
+        handlePromise = dtItem.getAsFileSystemHandle().catch(() => null);
+      } catch {
+        handlePromise = null;
+      }
+    }
+
+    let fallbackFile: File | null = null;
+    try {
+      fallbackFile = item.getAsFile();
+    } catch {
+      fallbackFile = null;
+    }
+
+    captured.push({ entry, handlePromise, fallbackFile });
   }
 
-  if (entries.length === 0) {
-    return Promise.resolve(fallbackFiles);
+  if (captured.length === 0) {
+    return Promise.resolve({
+      files: fallbackFiles,
+      hadDirectory: false,
+      directoryBlocked: false,
+    });
   }
 
-  const hasDirectoryEntry = entries.some((entry) => entry.isDirectory);
-  return Promise.all(entries.map((entry) => collectFilesFromEntry(entry))).then((groups) => {
-    const collected = groups.flat();
-    if (collected.length > 0 || hasDirectoryEntry) {
-      return collected;
-    }
-    return fallbackFiles;
+  return Promise.all(
+    captured.map(async ({ entry, handlePromise, fallbackFile }) => {
+      let hadDirectory = Boolean(entry?.isDirectory);
+      let hadError = false;
+
+      if (entry) {
+        const res = await collectFilesFromEntry(entry);
+        hadDirectory = hadDirectory || res.hadDirectory;
+        hadError = hadError || res.hadError;
+        if (res.files.length > 0) {
+          return { files: res.files, hadDirectory, directoryBlocked: false };
+        }
+      }
+
+      if (handlePromise) {
+        const handle = await handlePromise;
+        if (handle) {
+          if (handle.kind === 'directory') hadDirectory = true;
+          const res = await collectFilesFromFsHandle(handle);
+          hadDirectory = hadDirectory || res.hadDirectory;
+          hadError = hadError || res.hadError;
+          if (res.files.length > 0) {
+            return { files: res.files, hadDirectory, directoryBlocked: false };
+          }
+        }
+      }
+
+      // Detect raw directory placeholder File (0-byte extensionless directory entry when entry/handle APIs failed)
+      const looksLikeRawDirectory =
+        Boolean(fallbackFile) &&
+        fallbackFile!.size === 0 &&
+        fallbackFile!.type === '' &&
+        !/\.[a-z0-9]{1,8}$/i.test(fallbackFile!.name);
+
+      if (hadDirectory || looksLikeRawDirectory) {
+        return {
+          files: [] as File[],
+          hadDirectory: true,
+          directoryBlocked: hadError || looksLikeRawDirectory,
+        };
+      }
+
+      return {
+        files: fallbackFile ? [fallbackFile] : [],
+        hadDirectory: false,
+        directoryBlocked: false,
+      };
+    })
+  ).then((results) => {
+    const files = results.flatMap((r) => r.files);
+    const hadDirectory = results.some((r) => r.hadDirectory);
+    const directoryBlocked = files.length === 0 && results.some((r) => r.directoryBlocked);
+    return { files, hadDirectory, directoryBlocked };
   });
 }

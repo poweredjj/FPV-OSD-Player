@@ -178,6 +178,7 @@ export default function App() {
   const fontRequestSeqRef = useRef(0);
 
   const mp4InputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const osdInputRef = useRef<HTMLInputElement | null>(null);
   const srtInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
@@ -788,6 +789,7 @@ export default function App() {
     setPlaylistOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
+    if (folderInputRef.current) folderInputRef.current.value = '';
     if (osdInputRef.current) osdInputRef.current.value = '';
     if (srtInputRef.current) srtInputRef.current.value = '';
     if (fontInputRef.current) fontInputRef.current.value = '';
@@ -945,7 +947,10 @@ export default function App() {
   }, [activatePlaylistItem, playerMode]);
 
   const handleIncomingFiles = useCallback(
-    async (files: FileList | File[]) => {
+    async (
+      files: FileList | File[],
+      meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+    ) => {
       const sortByName = (items: File[]) =>
         [...items].sort((a, b) =>
           a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
@@ -963,7 +968,15 @@ export default function App() {
         srtFiles.length === 0 &&
         pngFiles.length === 0
       ) {
-        setToastError('Unsupported file type. Please load .mp4, .osd, .srt, or .png files.');
+        if (meta?.directoryBlocked) {
+          setToastError(
+            'Browser or preview iframe blocked reading the dropped folder. Please use the "folder" button in "load file" or open the app in a standalone tab.'
+          );
+        } else if (meta?.hadDirectory) {
+          setToastError('No supported .mp4, .osd, .srt, or .png files were found in the folder.');
+        } else {
+          setToastError('Unsupported file type. Please load .mp4, .osd, .srt, or .png files.');
+        }
         return;
       }
 
@@ -1451,6 +1464,7 @@ export default function App() {
         onAddToQueue={handleAddToQueue}
         onOpenQueue={() => setQueueOpen((prev) => !prev)}
         onOpenMp4={() => mp4InputRef.current?.click()}
+        onOpenFolder={() => folderInputRef.current?.click()}
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
         onLoadFont={() => fontInputRef.current?.click()}
@@ -1548,6 +1562,19 @@ export default function App() {
         multiple={playerMode}
         accept="video/mp4,.mp4,.mov,.m4v"
         onChange={handleInputChange(loadMp4File)}
+        className="hidden"
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+        onChange={async (e) => {
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          if (files.length === 0) return;
+          await handleIncomingFiles(files, { hadDirectory: true, directoryBlocked: false });
+        }}
         className="hidden"
       />
       <input

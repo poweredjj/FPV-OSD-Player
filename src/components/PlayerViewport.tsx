@@ -67,7 +67,10 @@ interface PlayerViewportProps {
   autoPlayOnLoad?: boolean;
   resetVersion?: number;
   onOpenMp4: () => void;
-  onFilesDropped: (files: FileList | File[]) => void;
+  onFilesDropped: (
+    files: FileList | File[],
+    meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+  ) => void;
   playerMode?: boolean;
   aspectRatio?: PlayerAspectRatio;
   hasPrevVideo?: boolean;
@@ -1063,6 +1066,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
   };
 
   const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
@@ -1079,9 +1085,13 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     e.stopPropagation();
     dragDepthRef.current = 0;
     setIsDraggingFiles(false);
-    void extractDroppedFiles(e.dataTransfer, playerMode).then((files) => {
-      if (files.length > 0 || playerMode) {
-        onFilesDropped(files);
+    const nativeDt = e.nativeEvent.dataTransfer ?? e.dataTransfer;
+    void extractDroppedFiles(nativeDt, playerMode).then((res) => {
+      if (res.files.length > 0 || res.hadDirectory || playerMode) {
+        onFilesDropped(res.files, {
+          hadDirectory: res.hadDirectory,
+          directoryBlocked: res.directoryBlocked,
+        });
       }
     });
   };

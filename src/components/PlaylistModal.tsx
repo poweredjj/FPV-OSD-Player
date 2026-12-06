@@ -11,7 +11,10 @@ interface PlaylistModalProps {
   onSelectItem: (id: string) => void;
   onRemoveItem: (id: string) => void;
   onClearPlaylist: () => void;
-  onFilesDropped?: (files: FileList | File[]) => void;
+  onFilesDropped?: (
+    files: FileList | File[],
+    meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+  ) => void;
 }
 
 function formatDuration(sec: number | undefined): string {
@@ -102,8 +105,12 @@ export function PlaylistModal({
     if (!onFilesDropped) return;
     e.preventDefault();
     e.stopPropagation();
-    void extractDroppedFiles(e.dataTransfer, true).then((files) => {
-      onFilesDropped(files);
+    const nativeDt = e.nativeEvent.dataTransfer ?? e.dataTransfer;
+    void extractDroppedFiles(nativeDt, true).then((res) => {
+      onFilesDropped(res.files, {
+        hadDirectory: res.hadDirectory,
+        directoryBlocked: res.directoryBlocked,
+      });
     });
   };
 
@@ -115,11 +122,14 @@ export function PlaylistModal({
       onDragOver={(e) => {
         if (onFilesDropped) {
           e.preventDefault();
+          if (e.dataTransfer) {
+            e.dataTransfer.dropEffect = 'copy';
+          }
         }
       }}
       onDrop={handleDrop}
       style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
-      className={`fixed z-40 w-[80vw] max-w-[80vw] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
+      className={`fixed z-40 w-fit max-w-[80vw] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
         position ? '' : 'right-4 top-16'
       }`}
     >
@@ -152,11 +162,11 @@ export function PlaylistModal({
       </div>
 
       {/* Playlist Items */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[120px]">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2.5">
         {items.length === 0 ? (
-          <div className="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-            Playlist is empty. Drag & drop video files (along with matching .osd or .srt files) to
-            build an alphabetically sorted playback playlist.
+          <div className="py-6 px-4 max-w-md text-center text-xs text-slate-500 dark:text-slate-400">
+            Playlist is empty. Drag & drop video files or folders (along with matching .osd or .srt
+            files) to build an alphabetically sorted playback playlist.
           </div>
         ) : (
           items.map((item, idx) => {
@@ -282,7 +292,7 @@ export function PlaylistModal({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-6 px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0">
         <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
           {items.length} {items.length === 1 ? 'video' : 'videos'}
           {totalDurationSec > 0 ? ` · Total ${formatDuration(totalDurationSec)}` : ''}

@@ -6,7 +6,12 @@ import { PlayerViewport, type PlayerViewportHandle } from './components/PlayerVi
 import { QueueModal } from './components/QueueModal';
 import { TopBar } from './components/TopBar';
 import { computeRecommendedBitrateMbps, exportVideoWithOsd } from './export/videoExporter';
-import { generateBuiltInFontAsset, loadCustomPngFont } from './osd/fontEngine';
+import {
+  generateBuiltInFontAsset,
+  getCachedBuiltInFontAsset,
+  loadCustomPngFont,
+  prefetchAdjacentBuiltInFonts,
+} from './osd/fontEngine';
 import { inspectMp4File } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
 import { parseSrtText } from './parsers/srtParser';
@@ -166,6 +171,19 @@ export default function App() {
   // Re-generate built-in font atomically whenever firmware, fontPreset, fontResolution, or fontVariant changes
   useEffect(() => {
     if (!fontBootstrapped || hasCustomFont) return;
+
+    const cached = getCachedBuiltInFontAsset(
+      osdOptions.fontPreset,
+      firmware,
+      osdOptions.fontResolution,
+      osdOptions.fontVariant
+    );
+    if (cached) {
+      ++fontRequestSeqRef.current;
+      setActiveFont((prev) => (prev === cached ? prev : cached));
+      return;
+    }
+
     let cancelled = false;
     const seq = ++fontRequestSeqRef.current;
 
@@ -187,6 +205,26 @@ export default function App() {
     fontBootstrapped,
     firmware,
     hasCustomFont,
+    osdOptions.fontPreset,
+    osdOptions.fontResolution,
+    osdOptions.fontVariant,
+  ]);
+
+  // Pre-warm adjacent built-in fonts in background while OSD Options is open for instant switching
+  useEffect(() => {
+    if (!optionsOpen || !fontBootstrapped || hasCustomFont) return;
+    return prefetchAdjacentBuiltInFonts(
+      osdOptions.fontPreset,
+      firmware,
+      osdOptions.fontResolution,
+      osdOptions.fontVariant,
+      4
+    );
+  }, [
+    firmware,
+    fontBootstrapped,
+    hasCustomFont,
+    optionsOpen,
     osdOptions.fontPreset,
     osdOptions.fontResolution,
     osdOptions.fontVariant,
@@ -337,12 +375,19 @@ export default function App() {
     const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
     setHasCustomFont(false);
-    const builtIn = await generateBuiltInFontAsset(
-      osdOptions.fontPreset,
-      firmware,
-      osdOptions.fontResolution,
-      osdOptions.fontVariant
-    );
+    const builtIn =
+      getCachedBuiltInFontAsset(
+        osdOptions.fontPreset,
+        firmware,
+        osdOptions.fontResolution,
+        osdOptions.fontVariant
+      ) ??
+      (await generateBuiltInFontAsset(
+        osdOptions.fontPreset,
+        firmware,
+        osdOptions.fontResolution,
+        osdOptions.fontVariant
+      ));
     if (seq === fontRequestSeqRef.current) {
       setActiveFont(builtIn);
     }
@@ -358,7 +403,9 @@ export default function App() {
       fontVariant: 'regular',
       fontResolution: '1080p',
     }));
-    const builtIn = await generateBuiltInFontAsset('europa', firmware, '1080p', 'regular');
+    const builtIn =
+      getCachedBuiltInFontAsset('europa', firmware, '1080p', 'regular') ??
+      (await generateBuiltInFontAsset('europa', firmware, '1080p', 'regular'));
     if (seq === fontRequestSeqRef.current) {
       setActiveFont(builtIn);
     }

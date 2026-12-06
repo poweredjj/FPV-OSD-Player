@@ -31,7 +31,7 @@ const srtWidthInertiaCache = new WeakMap<object, Map<string, number>>();
 type GlyphSurface = HTMLCanvasElement | OffscreenCanvas;
 
 const mipCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
-const MAX_MIP_BUCKETS = 4;
+const MAX_MIP_BUCKETS = 16;
 
 function createScratchSurface(w: number, h: number): GlyphSurface {
   if (typeof OffscreenCanvas !== 'undefined') {

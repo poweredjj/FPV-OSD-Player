@@ -78,7 +78,48 @@ const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
   '2160p': 'Moonlight_2160p',
 };
 
-const fontAssetCache = new Map<string, Promise<LoadedFontAsset>>();
+const MAX_CACHED_FONTS = 16;
+const resolvedFontCache = new Map<string, LoadedFontAsset>();
+const pendingFontCache = new Map<string, Promise<LoadedFontAsset>>();
+
+function buildFontCacheKey(
+  preset: FontPresetId,
+  firmware: FirmwareType,
+  resolution: FontResolution,
+  variant: FontVariant
+): {
+  cacheKey: string;
+  sheetUrl: string;
+  needsSyntheticNightTint: boolean;
+  effectiveResolution: FontResolution;
+} {
+  const { url: sheetUrl, needsSyntheticNightTint, effectiveResolution } = resolveFontSheetUrl(
+    preset,
+    firmware,
+    resolution,
+    variant
+  );
+  return {
+    cacheKey: `${preset}:${effectiveResolution}:${variant}:${firmware}:${sheetUrl}`,
+    sheetUrl,
+    needsSyntheticNightTint,
+    effectiveResolution,
+  };
+}
+
+function touchResolvedFontCache(cacheKey: string, asset: LoadedFontAsset): void {
+  if (resolvedFontCache.has(cacheKey)) {
+    resolvedFontCache.delete(cacheKey);
+  }
+  resolvedFontCache.set(cacheKey, asset);
+
+  while (resolvedFontCache.size > MAX_CACHED_FONTS) {
+    const oldestKey = resolvedFontCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    resolvedFontCache.delete(oldestKey);
+    pendingFontCache.delete(oldestKey);
+  }
+}
 
 const TARGET_GLYPH_DIMS: Record<FontResolution, { gw: number; gh: number }> = {
   '720p': { gw: 24, gh: 36 },
@@ -481,8 +522,26 @@ export async function loadCustomPngFont(blob: Blob, name: string): Promise<Loade
 }
 
 /**
+ * Synchronous in-memory cache lookup for a previously loaded built-in font.
+ * Updates LRU recency when found so recently used fonts stay hot for instant switching.
+ */
+export function getCachedBuiltInFontAsset(
+  preset: FontPresetId,
+  firmware: FirmwareType,
+  resolution: FontResolution = '1080p',
+  variant: FontVariant = 'regular'
+): LoadedFontAsset | null {
+  const { cacheKey } = buildFontCacheKey(preset, firmware, resolution, variant);
+  const cached = resolvedFontCache.get(cacheKey);
+  if (!cached) return null;
+  touchResolvedFontCache(cacheKey, cached);
+  return cached;
+}
+
+/**
  * Loads the active SNEAKY_FPV HD PNG font sheet (defaulting to Europa 1080p Regular)
- * for the selected firmware, resolution, and Regular/Night variant.
+ * for the selected firmware, resolution, and Regular/Night variant, keeping up to
+ * MAX_CACHED_FONTS recently loaded fonts buffered in memory.
  */
 export async function generateBuiltInFontAsset(
   preset: FontPresetId,
@@ -491,14 +550,19 @@ export async function generateBuiltInFontAsset(
   variant: FontVariant = 'regular'
 ): Promise<LoadedFontAsset> {
   const {
-    url: sheetUrl,
+    cacheKey,
+    sheetUrl,
     needsSyntheticNightTint,
     effectiveResolution,
-  } = resolveFontSheetUrl(preset, firmware, resolution, variant);
+  } = buildFontCacheKey(preset, firmware, resolution, variant);
 
-  const cacheKey = `${preset}:${effectiveResolution}:${variant}:${firmware}:${sheetUrl}`;
-  let pending = fontAssetCache.get(cacheKey);
+  const cached = resolvedFontCache.get(cacheKey);
+  if (cached) {
+    touchResolvedFontCache(cacheKey, cached);
+    return cached;
+  }
 
+  let pending = pendingFontCache.get(cacheKey);
   if (!pending) {
     pending = (async () => {
       let res = await fetch(sheetUrl);
@@ -538,7 +602,7 @@ export async function generateBuiltInFontAsset(
         BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
       const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
       const variantSuffix = variant === 'night' ? ' · Night' : '';
-      return {
+      const asset: LoadedFontAsset = {
         id: `${preset}-${effectiveResolution}-${variant}-${firmware}`,
         name: `${cleanLabel} (${effectiveResolution})${variantSuffix}`,
         isCustom: false,
@@ -551,17 +615,104 @@ export async function generateBuiltInFontAsset(
         glyphCount: geom.glyphCount,
         pages: geom.pages,
         colorMode: geom.colorMode,
-      } satisfies LoadedFontAsset;
+      };
+      touchResolvedFontCache(cacheKey, asset);
+      pendingFontCache.delete(cacheKey);
+      return asset;
     })();
-    fontAssetCache.set(cacheKey, pending);
+    pendingFontCache.set(cacheKey, pending);
   }
 
   try {
     return await pending;
   } catch (err) {
-    fontAssetCache.delete(cacheKey);
+    pendingFontCache.delete(cacheKey);
     throw err;
   }
+}
+
+/**
+ * Low-priority sequential background pre-warmer for fonts adjacent to the active preset
+ * so fast keyboard/mouse switching stays instant without blocking active playback.
+ */
+export function prefetchAdjacentBuiltInFonts(
+  activePreset: FontPresetId,
+  firmware: FirmwareType,
+  resolution: FontResolution = '1080p',
+  variant: FontVariant = 'regular',
+  radius = 4
+): () => void {
+  const activeIdx = BUILTIN_FONT_PRESETS.findIndex((p) => p.id === activePreset);
+  const centerIdx = activeIdx >= 0 ? activeIdx : 0;
+
+  const candidateIds: FontPresetId[] = [];
+  const maxStep = Math.min(radius, BUILTIN_FONT_PRESETS.length - 1);
+  for (let delta = 1; delta <= maxStep; delta++) {
+    const nextIdx = centerIdx + delta;
+    if (nextIdx < BUILTIN_FONT_PRESETS.length) {
+      candidateIds.push(BUILTIN_FONT_PRESETS[nextIdx].id);
+    }
+    const prevIdx = centerIdx - delta;
+    if (prevIdx >= 0) {
+      candidateIds.push(BUILTIN_FONT_PRESETS[prevIdx].id);
+    }
+  }
+
+  let cancelled = false;
+  let timerId: number | null = null;
+  let idleId: number | null = null;
+  let cursor = 0;
+
+  const scheduleNext = (delayMs: number) => {
+    if (cancelled || cursor >= candidateIds.length) return;
+    timerId = window.setTimeout(() => {
+      timerId = null;
+      if (cancelled) return;
+      const run = () => {
+        idleId = null;
+        if (cancelled) return;
+        void step();
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(run, { timeout: 600 });
+      } else {
+        run();
+      }
+    }, delayMs);
+  };
+
+  const step = async () => {
+    while (!cancelled && cursor < candidateIds.length) {
+      const presetId = candidateIds[cursor++];
+      const { cacheKey } = buildFontCacheKey(presetId, firmware, resolution, variant);
+      if (resolvedFontCache.has(cacheKey) || pendingFontCache.has(cacheKey)) {
+        continue;
+      }
+      try {
+        await generateBuiltInFontAsset(presetId, firmware, resolution, variant);
+      } catch {
+        // Ignore background prefetch errors
+      }
+      if (!cancelled && cursor < candidateIds.length) {
+        scheduleNext(30);
+      }
+      return;
+    }
+  };
+
+  scheduleNext(160);
+
+  return () => {
+    cancelled = true;
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(idleId);
+      idleId = null;
+    }
+  };
 }
 
 /**

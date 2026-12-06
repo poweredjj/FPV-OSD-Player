@@ -107,33 +107,35 @@ export function TopBar({
         {/* Center / Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Load File Group */}
-          <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              <Save className="w-3.5 h-3.5 shrink-0" />
+          <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <Save className="w-3 h-3 shrink-0" />
               <span>load file</span>
             </span>
-            <button type="button" onClick={onOpenMp4} className={groupBtnPrimary}>
-              <FileVideo className="w-3 h-3" />
-              <span>MP4</span>
-            </button>
+            <div className="inline-flex flex-nowrap items-center gap-1">
+              <button type="button" onClick={onOpenMp4} className={groupBtnPrimary}>
+                <FileVideo className="w-3 h-3" />
+                <span>MP4</span>
+              </button>
 
-            <button type="button" onClick={onOpenOsd} className={groupBtnNeutral}>
-              <FileCode2 className="w-3 h-3" />
-              <span>OSD</span>
-            </button>
+              <button type="button" onClick={onOpenOsd} className={groupBtnNeutral}>
+                <FileCode2 className="w-3 h-3" />
+                <span>OSD</span>
+              </button>
 
-            <button type="button" onClick={onOpenSrt} className={groupBtnNeutral}>
-              <Subtitles className="w-3 h-3" />
-              <span>SRT</span>
-            </button>
+              <button type="button" onClick={onOpenSrt} className={groupBtnNeutral}>
+                <Subtitles className="w-3 h-3" />
+                <span>SRT</span>
+              </button>
 
-            <button type="button" onClick={onLoadFont} className={`${groupBtnNeutral} py-0.5`}>
-              <ImageIcon className="w-3 h-3 shrink-0" />
-              <span className="flex flex-col items-center leading-[1.05]">
-                <span className="text-[11px] font-medium">PNG</span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400">(font)</span>
-              </span>
-            </button>
+              <button type="button" onClick={onLoadFont} className={`${groupBtnNeutral} py-0.5`}>
+                <ImageIcon className="w-3 h-3 shrink-0" />
+                <span className="flex flex-col items-center leading-[1.0]">
+                  <span className="text-[11px] font-medium">PNG</span>
+                  <span className="text-[9px] text-slate-500 dark:text-slate-400">(font)</span>
+                </span>
+              </button>
+            </div>
           </div>
 
           <button type="button" onClick={onOpenOptions} className={btnNeutral}>
@@ -223,47 +225,49 @@ export function TopBar({
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
           {/* OSD Mask Controls */}
-          <div className="inline-flex flex-nowrap items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              <Drama className="w-3.5 h-3.5 shrink-0" />
+          <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <Drama className="w-3 h-3 shrink-0" />
               <span>masks</span>
             </span>
-            <button
-              type="button"
-              disabled={!hasVideo}
-              aria-pressed={addingMask}
-              onClick={onToggleAddingMask}
-              title="Draw a rectangular mask over the video to hide overlapping OSD glyphs"
-              className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                addingMask
-                  ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
-                  : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
-              }`}
-            >
-              <SquarePlus className="w-3 h-3" />
-              <span>add</span>
-            </button>
+            <div className="inline-flex flex-nowrap items-center gap-1">
+              <button
+                type="button"
+                disabled={!hasVideo}
+                aria-pressed={addingMask}
+                onClick={onToggleAddingMask}
+                title="Draw a rectangular mask over the video to hide overlapping OSD glyphs"
+                className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  addingMask
+                    ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
+                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
+                }`}
+              >
+                <SquarePlus className="w-3 h-3" />
+                <span>add</span>
+              </button>
 
-            <label className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer select-none whitespace-nowrap shrink-0">
-              <input
-                type="checkbox"
-                checked={showMasks}
-                onChange={onToggleShowMasks}
-                className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
-              />
-              <span>show</span>
-            </label>
+              <label className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer select-none whitespace-nowrap shrink-0">
+                <input
+                  type="checkbox"
+                  checked={showMasks}
+                  onChange={onToggleShowMasks}
+                  className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+                />
+                <span>show</span>
+              </label>
 
-            <button
-              type="button"
-              disabled={maskCount === 0}
-              onClick={onRemoveAllMasks}
-              title="Delete all OSD masks"
-              className={groupBtnNeutral}
-            >
-              <Eraser className="w-3 h-3" />
-              <span>remove all</span>
-            </button>
+              <button
+                type="button"
+                disabled={maskCount === 0}
+                onClick={onRemoveAllMasks}
+                title="Delete all OSD masks"
+                className={groupBtnNeutral}
+              >
+                <Eraser className="w-3 h-3" />
+                <span>remove all</span>
+              </button>
+            </div>
           </div>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
@@ -282,34 +286,36 @@ export function TopBar({
           </button>
 
           {/* Batch Queue Group */}
-          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F]">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
-              <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+          <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <ClipboardList className="w-3 h-3 shrink-0" />
               <span>render queue</span>
             </span>
-            <button
-              type="button"
-              disabled={!hasVideo}
-              onClick={onAddToQueue}
-              title="Add current video and settings snapshot to render queue"
-              className={groupBtnNeutral}
-            >
-              <Plus className="w-3 h-3" />
-              <span>add</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenQueue}
-              title="Open floating render queue window"
-              className={groupBtnNeutral}
-            >
-              {isBatchRendering ? (
-                <Loader2 className="w-3 h-3 text-amber-500 animate-spin" />
-              ) : (
-                <ListVideo className="w-3 h-3" />
-              )}
-              <span>view{queueCount > 0 ? ` (${queueCount})` : ''}</span>
-            </button>
+            <div className="inline-flex flex-nowrap items-center gap-1">
+              <button
+                type="button"
+                disabled={!hasVideo}
+                onClick={onAddToQueue}
+                title="Add current video and settings snapshot to render queue"
+                className={groupBtnNeutral}
+              >
+                <Plus className="w-3 h-3" />
+                <span>add</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenQueue}
+                title="Open floating render queue window"
+                className={groupBtnNeutral}
+              >
+                {isBatchRendering ? (
+                  <Loader2 className="w-3 h-3 text-amber-500 animate-spin" />
+                ) : (
+                  <ListVideo className="w-3 h-3" />
+                )}
+                <span>view{queueCount > 0 ? ` (${queueCount})` : ''}</span>
+              </button>
+            </div>
           </div>
 
           <button

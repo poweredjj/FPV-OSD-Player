@@ -79,6 +79,38 @@ function getFileTitleStem(fileName: string): string {
   return fileName.replace(/\.[^/.]+$/, '').trim().toLowerCase();
 }
 
+function stripSegmentSuffix(titleStem: string): string {
+  return titleStem.replace(/-\d+$/, '').trim();
+}
+
+function findBestCompanionInMap<T>(map: Map<string, T>, videoStem: string): T | null {
+  const exact = map.get(videoStem);
+  if (exact) return exact;
+  const baseVideo = stripSegmentSuffix(videoStem);
+  if (!baseVideo) return null;
+  const baseExact = map.get(baseVideo);
+  if (baseExact) return baseExact;
+  for (const [key, val] of map) {
+    if (stripSegmentSuffix(key) === baseVideo) {
+      return val;
+    }
+  }
+  return null;
+}
+
+function findMatchingPlaylistItemsByTitle(
+  items: PlaylistItem[],
+  companionStem: string,
+  hasExactExisting: (item: PlaylistItem) => boolean
+): PlaylistItem[] {
+  const baseCompanion = stripSegmentSuffix(companionStem);
+  return items.filter((it) => {
+    if (it.titleStem === companionStem) return true;
+    if (hasExactExisting(it)) return false;
+    return baseCompanion !== '' && stripSegmentSuffix(it.titleStem) === baseCompanion;
+  });
+}
+
 function sortPlaylistAlphabetically(items: PlaylistItem[]): PlaylistItem[] {
   return [...items].sort((a, b) =>
     a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' })
@@ -362,14 +394,8 @@ export default function App() {
           const stem =
             playlistItemsRef.current.find((it) => it.id === itemId)?.titleStem ??
             getFileTitleStem(file.name);
-          const pendingOsd = pendingCompanionsRef.current.osd.get(stem) ?? null;
-          if (pendingOsd) {
-            pendingCompanionsRef.current.osd.delete(stem);
-          }
-          const pendingSrt = pendingCompanionsRef.current.srt.get(stem) ?? null;
-          if (pendingSrt) {
-            pendingCompanionsRef.current.srt.delete(stem);
-          }
+          const pendingOsd = findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
+          const pendingSrt = findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
 
           setPlaylistItems((prev) =>
             prev.map((it) => {
@@ -455,10 +481,8 @@ export default function App() {
           }
 
           const stem = getFileTitleStem(file.name);
-          const pendingOsd = pendingCompanionsRef.current.osd.get(stem) ?? null;
-          if (pendingOsd) pendingCompanionsRef.current.osd.delete(stem);
-          const pendingSrt = pendingCompanionsRef.current.srt.get(stem) ?? null;
-          if (pendingSrt) pendingCompanionsRef.current.srt.delete(stem);
+          const pendingOsd = findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
+          const pendingSrt = findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
 
           const newItem: PlaylistItem = {
             id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -524,8 +548,15 @@ export default function App() {
 
         if (playerMode) {
           const stem = getFileTitleStem(file.name);
+          pendingCompanionsRef.current.osd.set(stem, parsed);
           const curItems = playlistItemsRef.current;
-          const matchingByTitle = curItems.filter((it) => it.titleStem === stem);
+          const matchingByTitle = findMatchingPlaylistItemsByTitle(
+            curItems,
+            stem,
+            (it) =>
+              it.osdTimeline?.source === 'external-osd' &&
+              getFileTitleStem(it.osdTimeline.fileName) === it.titleStem
+          );
           const targets =
             matchingByTitle.length > 0
               ? matchingByTitle
@@ -545,8 +576,6 @@ export default function App() {
                 setFirmware(parsed.detectedFirmware);
               }
             }
-          } else {
-            pendingCompanionsRef.current.osd.set(stem, parsed);
           }
           return;
         }
@@ -575,8 +604,15 @@ export default function App() {
 
         if (playerMode) {
           const stem = getFileTitleStem(file.name);
+          pendingCompanionsRef.current.srt.set(stem, parsed);
           const curItems = playlistItemsRef.current;
-          const matchingByTitle = curItems.filter((it) => it.titleStem === stem);
+          const matchingByTitle = findMatchingPlaylistItemsByTitle(
+            curItems,
+            stem,
+            (it) =>
+              it.srtTimeline?.source === 'external-srt' &&
+              getFileTitleStem(it.srtTimeline.fileName) === it.titleStem
+          );
           const targets =
             matchingByTitle.length > 0
               ? matchingByTitle
@@ -593,8 +629,6 @@ export default function App() {
               setSrtTimeline(parsed);
               setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
             }
-          } else {
-            pendingCompanionsRef.current.srt.set(stem, parsed);
           }
           return;
         }
@@ -966,10 +1000,31 @@ export default function App() {
         const addedItems: PlaylistItem[] = [];
         const existing = playlistItemsRef.current;
 
-        // First attach any companions to existing playlist items matching title
+        for (const [stem, parsed] of parsedOsdByStem) {
+          pendingCompanionsRef.current.osd.set(stem, parsed);
+        }
+        for (const [stem, parsed] of parsedSrtByStem) {
+          pendingCompanionsRef.current.srt.set(stem, parsed);
+        }
+
+        // First attach any companions to existing playlist items matching title (ignoring -NNN segment suffixes unless item has an exact match)
         let updatedExisting = existing.map((it) => {
-          const matchedOsd = parsedOsdByStem.get(it.titleStem);
-          const matchedSrt = parsedSrtByStem.get(it.titleStem);
+          const exactOsd = parsedOsdByStem.get(it.titleStem);
+          const hasExactExistingOsd =
+            it.osdTimeline?.source === 'external-osd' &&
+            getFileTitleStem(it.osdTimeline.fileName) === it.titleStem;
+          const matchedOsd =
+            exactOsd ??
+            (hasExactExistingOsd ? null : findBestCompanionInMap(parsedOsdByStem, it.titleStem));
+
+          const exactSrt = parsedSrtByStem.get(it.titleStem);
+          const hasExactExistingSrt =
+            it.srtTimeline?.source === 'external-srt' &&
+            getFileTitleStem(it.srtTimeline.fileName) === it.titleStem;
+          const matchedSrt =
+            exactSrt ??
+            (hasExactExistingSrt ? null : findBestCompanionInMap(parsedSrtByStem, it.titleStem));
+
           if (!matchedOsd && !matchedSrt) return it;
           return {
             ...it,
@@ -989,10 +1044,12 @@ export default function App() {
           if (dup) continue;
 
           const stem = getFileTitleStem(f.name);
-          const osdFromBatch = parsedOsdByStem.get(stem) ?? pendingCompanionsRef.current.osd.get(stem) ?? null;
-          const srtFromBatch = parsedSrtByStem.get(stem) ?? pendingCompanionsRef.current.srt.get(stem) ?? null;
-          pendingCompanionsRef.current.osd.delete(stem);
-          pendingCompanionsRef.current.srt.delete(stem);
+          const osdFromBatch =
+            findBestCompanionInMap(parsedOsdByStem, stem) ??
+            findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
+          const srtFromBatch =
+            findBestCompanionInMap(parsedSrtByStem, stem) ??
+            findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
 
           const item: PlaylistItem = {
             id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1008,19 +1065,6 @@ export default function App() {
           updatedExisting = [...updatedExisting, item];
         }
 
-        // Store any unmatched companion OSD/SRT files by title stem for future video drops
-        const allStemsInPlaylist = new Set(updatedExisting.map((it) => it.titleStem));
-        for (const [stem, parsed] of parsedOsdByStem) {
-          if (!allStemsInPlaylist.has(stem)) {
-            pendingCompanionsRef.current.osd.set(stem, parsed);
-          }
-        }
-        for (const [stem, parsed] of parsedSrtByStem) {
-          if (!allStemsInPlaylist.has(stem)) {
-            pendingCompanionsRef.current.srt.set(stem, parsed);
-          }
-        }
-
         const nextSorted = sortPlaylistAlphabetically(updatedExisting);
         setPlaylistItems(nextSorted);
 
@@ -1029,14 +1073,14 @@ export default function App() {
           const activeUpdated = nextSorted.find((it) => it.id === activePlaylistIdRef.current);
           if (activeUpdated) {
             const stem = activeUpdated.titleStem;
-            if (parsedOsdByStem.has(stem) && activeUpdated.osdTimeline) {
+            if (findBestCompanionInMap(parsedOsdByStem, stem) && activeUpdated.osdTimeline) {
               setOsdTimeline(activeUpdated.osdTimeline);
               setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
               if (activeUpdated.osdTimeline.detectedFirmware) {
                 setFirmware(activeUpdated.osdTimeline.detectedFirmware);
               }
             }
-            if (parsedSrtByStem.has(stem) && activeUpdated.srtTimeline) {
+            if (findBestCompanionInMap(parsedSrtByStem, stem) && activeUpdated.srtTimeline) {
               setSrtTimeline(activeUpdated.srtTimeline);
               setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
             }

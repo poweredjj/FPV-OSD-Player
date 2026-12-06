@@ -175,7 +175,7 @@ export function QueueModal({
       role="dialog"
       aria-label="Render queue"
       style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
-      className={`fixed z-40 w-[min(680px,calc(100vw-2rem))] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
+      className={`fixed z-40 w-[80vw] max-w-[80vw] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
         position ? '' : 'right-4 top-16'
       }`}
     >

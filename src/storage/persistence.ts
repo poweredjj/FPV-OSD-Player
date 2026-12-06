@@ -38,7 +38,6 @@ const VALID_FONT_PRESETS = new Set<FontPresetId>([
   'scribble',
   'sphere',
   'vicewize',
-  'ws-neue',
 ]);
 
 const VALID_SCALING_QUALITIES = new Set<ScalingQuality>([
@@ -172,9 +171,10 @@ export function loadOsdOptions(): OsdOptions {
 
     const parsed = JSON.parse(raw) as Partial<OsdOptions>;
     const rawPreset = parsed.fontPreset as string | undefined;
+    const normalizedPreset = rawPreset === 'ws-neue' ? 'neue' : rawPreset;
     const fontPreset: FontPresetId =
-      rawPreset && VALID_FONT_PRESETS.has(rawPreset as FontPresetId)
-        ? (rawPreset as FontPresetId)
+      normalizedPreset && VALID_FONT_PRESETS.has(normalizedPreset as FontPresetId)
+        ? (normalizedPreset as FontPresetId)
         : 'europa';
 
     const rawRes = parsed.fontResolution as string | undefined;

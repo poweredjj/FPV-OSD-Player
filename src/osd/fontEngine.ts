@@ -31,12 +31,11 @@ export const BUILTIN_FONT_PRESETS: Array<{
   { id: 'evilm1', label: 'EVilm1 OSD', author: 'EVilm1' },
   { id: 'hemi', label: 'Hemi', author: 'SNEAKY_FPV' },
   { id: 'material-osd', label: 'Material OSD', author: 'Knifa' },
-  { id: 'neue', label: 'Neue', author: 'SNEAKY_FPV' },
+  { id: 'neue', label: 'Neue', author: 'Kw0ngk4n' },
   { id: 'nexus', label: 'Nexus', author: 'SNEAKY_FPV' },
   { id: 'scribble', label: 'Scribble', author: 'SNEAKY_FPV' },
   { id: 'sphere', label: 'Sphere', author: 'SNEAKY_FPV' },
   { id: 'vicewize', label: 'Vicewize Colorized', author: 'vicewize' },
-  { id: 'ws-neue', label: 'WS-Neue', author: 'Kw0ngk4n' },
 ];
 
 export const FONT_RESOLUTIONS: Array<{ id: FontResolution; label: string }> = [
@@ -68,8 +67,8 @@ const MULTI_RES_STEMS: Partial<Record<FontPresetId, string>> = {
 const COMMUNITY_FONT_STEMS: Partial<Record<FontPresetId, string>> = {
   evilm1: 'EVilm1_OSD',
   'material-osd': 'Material_OSD',
+  neue: 'WS_Neue',
   vicewize: 'Vicewize',
-  'ws-neue': 'WS_Neue',
 };
 
 const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
@@ -169,13 +168,6 @@ function resolveFontSheetUrl(
   if (preset === 'scribble') {
     return {
       url: `/fonts/sneaky-fpv/WS_BFx4_Scribble_${sizeNum}.png`,
-      needsSyntheticNightTint: isNight,
-      effectiveResolution,
-    };
-  }
-  if (preset === 'neue') {
-    return {
-      url: '/fonts/sneaky-fpv/WS_BTFL_Neue_36.png',
       needsSyntheticNightTint: isNight,
       effectiveResolution,
     };

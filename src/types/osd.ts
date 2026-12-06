@@ -14,8 +14,7 @@ export type FontPresetId =
   | 'nexus'
   | 'scribble'
   | 'sphere'
-  | 'vicewize'
-  | 'ws-neue';
+  | 'vicewize';
 
 export type FontVariant = 'regular' | 'night';
 

@@ -91,7 +91,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
             </a>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Built-in HD font packs (Europa default, Ascent, Blinder, Clash, Conthrax, DJI,
-              Hemi, Neue, Nexus, Scribble, Sphere — 720p, 1080p, 1440p, 2160p) are © Shannon M Baker
+              Hemi, Nexus, Scribble, Sphere — 720p, 1080p, 1440p, 2160p) are © Shannon M Baker
               (SNEAKY_FPV) under the{' '}
               <strong className="text-slate-700 dark:text-slate-200">
                 SNEAKY_FPV HD Font Licence (Community Use)
@@ -112,7 +112,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
                 >
-                  <span>WS-Neue by Kw0ngk4n</span>
+                  <span>Neue (WS-Neue) by Kw0ngk4n</span>
                   <ExternalLink className="w-3 h-3 shrink-0" />
                 </a>
                 <span className="font-mono text-[10px]">CC-BY-SA 4.0</span>

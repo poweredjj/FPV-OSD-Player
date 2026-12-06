@@ -1,5 +1,6 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Film, GripHorizontal, ListVideo, Loader2, Play, Trash2, X } from 'lucide-react';
+import { extractDroppedFiles } from '../utils/droppedFiles';
 import type { PlaylistItem } from '../types/osd';
 
 interface PlaylistModalProps {
@@ -10,6 +11,7 @@ interface PlaylistModalProps {
   onSelectItem: (id: string) => void;
   onRemoveItem: (id: string) => void;
   onClearPlaylist: () => void;
+  onFilesDropped?: (files: FileList | File[]) => void;
 }
 
 function formatDuration(sec: number | undefined): string {
@@ -32,6 +34,7 @@ export function PlaylistModal({
   onSelectItem,
   onRemoveItem,
   onClearPlaylist,
+  onFilesDropped,
 }: PlaylistModalProps) {
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const asideRef = useRef<HTMLElement | null>(null);
@@ -95,11 +98,26 @@ export function PlaylistModal({
     }
   };
 
+  const handleDrop = (e: DragEvent<HTMLElement>) => {
+    if (!onFilesDropped) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void extractDroppedFiles(e.dataTransfer, true).then((files) => {
+      onFilesDropped(files);
+    });
+  };
+
   return (
     <aside
       ref={asideRef}
       role="dialog"
       aria-label="Playlist"
+      onDragOver={(e) => {
+        if (onFilesDropped) {
+          e.preventDefault();
+        }
+      }}
+      onDrop={handleDrop}
       style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
       className={`fixed z-40 w-[80vw] max-w-[80vw] max-h-[84vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
         position ? '' : 'right-4 top-16'

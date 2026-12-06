@@ -951,7 +951,7 @@ export default function App() {
           a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
         );
 
-      const list = Array.from(files);
+      const list = Array.from(files).filter((f) => !f.name.startsWith('.'));
       const mp4Files = sortByName(list.filter((f) => /\.(mp4|mov|m4v)$/i.test(f.name)));
       const osdFiles = sortByName(list.filter((f) => /\.osd$/i.test(f.name)));
       const srtFiles = sortByName(list.filter((f) => /\.srt$/i.test(f.name)));
@@ -1528,6 +1528,7 @@ export default function App() {
           onSelectItem={handleSelectPlaylistItem}
           onRemoveItem={handleRemovePlaylistItem}
           onClearPlaylist={handleClearPlaylist}
+          onFilesDropped={handleIncomingFiles}
         />
       )}
 

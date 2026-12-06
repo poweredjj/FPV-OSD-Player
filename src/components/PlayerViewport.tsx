@@ -29,6 +29,7 @@ import {
   PLAYBACK_SPEED_OPTIONS,
   saveAudioPrefs,
 } from '../storage/persistence';
+import { extractDroppedFiles } from '../utils/droppedFiles';
 import type {
   FirmwareType,
   LoadedFontAsset,
@@ -1078,9 +1079,11 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     e.stopPropagation();
     dragDepthRef.current = 0;
     setIsDraggingFiles(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      onFilesDropped(e.dataTransfer.files);
-    }
+    void extractDroppedFiles(e.dataTransfer, playerMode).then((files) => {
+      if (files.length > 0 || playerMode) {
+        onFilesDropped(files);
+      }
+    });
   };
 
   const showBottomBar =
@@ -1586,7 +1589,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       {isDraggingFiles && (
         <div className="absolute inset-0 z-30 bg-amber-500/10 border-2 border-dashed border-amber-500 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
           <div className="px-5 py-3 rounded-lg bg-white/95 dark:bg-[#14181F]/95 border border-amber-500/40 shadow-xl text-xs font-semibold text-slate-900 dark:text-slate-100">
-            Drop MP4, OSD, SRT, or PNG font files
+            {playerMode
+              ? 'Drop MP4, OSD, SRT, PNG font files, or folders'
+              : 'Drop MP4, OSD, SRT, or PNG font files'}
           </div>
         </div>
       )}

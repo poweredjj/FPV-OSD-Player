@@ -1,5 +1,5 @@
 import { createFile, DataStream, Endianness, MP4BoxBuffer, type ISOFile, type Movie } from 'mp4box';
-import { readTopLevelBoxes } from './mp4Parser';
+import { readTopLevelBoxes, sanitizeMoovBufferForMp4Box } from './mp4Parser';
 
 function extractCodecDescription(mp4file: ISOFile, trackId: number): Uint8Array | undefined {
   try {
@@ -70,25 +70,38 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
 
     const mp4file: ISOFile = createFile();
     let movieInfo: Movie | null = null;
+    let readyTimer: number | null = null;
     const readyPromise = new Promise<Movie | null>((resolve) => {
       mp4file.onReady = (info: Movie) => {
         movieInfo = info;
+        if (readyTimer !== null) {
+          window.clearTimeout(readyTimer);
+          readyTimer = null;
+        }
         resolve(info);
       };
-      window.setTimeout(() => resolve(movieInfo), 2500);
+      readyTimer = window.setTimeout(() => {
+        readyTimer = null;
+        resolve(movieInfo);
+      }, 2500);
     });
 
     let virtualCursor = 0;
     for (let i = 0; i < metadataBoxes.length; i++) {
       const box = metadataBoxes[i];
       const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-      const buf = MP4BoxBuffer.fromArrayBuffer(ab, virtualCursor);
-      virtualCursor += ab.byteLength;
+      const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+      const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+      virtualCursor += safeAb.byteLength;
       mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
     }
     mp4file.flush();
 
     const info = await readyPromise;
+    if (readyTimer !== null) {
+      window.clearTimeout(readyTimer);
+      readyTimer = null;
+    }
     const vTrack = info?.videoTracks?.[0];
     if (!vTrack) return null;
 

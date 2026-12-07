@@ -16,6 +16,38 @@ export interface Mp4BoxSpan {
   headerSize: number;
 }
 
+export interface PcmAudioChunkMeta {
+  offset: number;
+  size: number;
+  ctsUs: number;
+  durationUs: number;
+}
+
+export interface PcmAudioTrackInfo {
+  trackId: number;
+  codec: string;
+  timescale: number;
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  isSigned: boolean;
+  isFloat: boolean;
+  isLittleEndian: boolean;
+  durationSec: number;
+  chunks: PcmAudioChunkMeta[];
+}
+
+export const PCM_AUDIO_CODECS = new Set([
+  'sowt',
+  'twos',
+  'raw ',
+  'lpcm',
+  'in24',
+  'in32',
+  'fl32',
+  'fl64',
+]);
+
 interface DirectIsoBmffMetadata {
   width: number;
   height: number;
@@ -133,6 +165,394 @@ function findNestedBox(
       }
     }
   }
+  return null;
+}
+
+/**
+ * Clones a `moov` box buffer and zeroes `stsz`/`stz2` sample_count on uncompressed PCM or
+ * high-sample-count audio tracks so `mp4box` does not allocate millions of per-sample JS objects
+ * (which otherwise consumes >2 GB RAM per ISOFile and freezes the tab for many seconds).
+ * Box sizes and offsets inside `moov` are completely unchanged.
+ */
+export function sanitizeMoovBufferForMp4Box(ab: ArrayBuffer): ArrayBuffer {
+  const src = new Uint8Array(ab);
+  if (src.byteLength < 16 || readFourCC(src, 4) !== 'moov') {
+    return ab;
+  }
+
+  let copy: Uint8Array | null = null;
+  let copyView: DataView | null = null;
+  const srcView = new DataView(src.buffer, src.byteOffset, src.byteLength);
+
+  for (const trak of findChildBoxes(src, 8, src.length)) {
+    if (trak.type !== 'trak') continue;
+    const hdlr = findNestedBox(src, trak.dataStart, trak.end, 'hdlr');
+    const handlerType =
+      hdlr && hdlr.dataStart + 12 <= hdlr.end
+        ? readFourCC(src, hdlr.dataStart + 8)
+        : '';
+
+    const stsd = findNestedBox(src, trak.dataStart, trak.end, 'stsd');
+    let firstEntryType = '';
+    if (stsd && stsd.dataStart + 16 <= stsd.end) {
+      firstEntryType = readFourCC(src, stsd.dataStart + 12);
+    }
+
+    const stsz =
+      findNestedBox(src, trak.dataStart, trak.end, 'stsz') ??
+      findNestedBox(src, trak.dataStart, trak.end, 'stz2');
+    if (!stsz || stsz.dataStart + 12 > stsz.end) continue;
+
+    const sampleCount = srcView.getUint32(stsz.dataStart + 8, false);
+    const isPcmAudio =
+      PCM_AUDIO_CODECS.has(firstEntryType) ||
+      (handlerType === 'soun' && sampleCount > 100_000);
+
+    if (isPcmAudio && sampleCount > 0) {
+      if (!copy) {
+        copy = new Uint8Array(ab.slice(0));
+        copyView = new DataView(copy.buffer);
+      }
+      copyView!.setUint32(stsz.dataStart + 8, 0, false);
+    }
+  }
+
+  return copy ? (copy.buffer as ArrayBuffer) : ab;
+}
+
+/**
+ * Directly parses chunk-level PCM audio metadata and file offsets from a raw `moov` box
+ * (`sowt`, `twos`, `raw `, `lpcm`, `in24`, `in32`, `fl32`, `fl64`) without creating millions
+ * of per-sample objects.
+ */
+export function parsePcmAudioTrackFromMoov(moovBytes: Uint8Array): PcmAudioTrackInfo | null {
+  if (moovBytes.byteLength < 16 || readFourCC(moovBytes, 4) !== 'moov') {
+    return null;
+  }
+
+  const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);
+
+  for (const trak of findChildBoxes(moovBytes, 8, moovBytes.length)) {
+    if (trak.type !== 'trak') continue;
+
+    const hdlr = findNestedBox(moovBytes, trak.dataStart, trak.end, 'hdlr');
+    const handlerType =
+      hdlr && hdlr.dataStart + 12 <= hdlr.end
+        ? readFourCC(moovBytes, hdlr.dataStart + 8)
+        : '';
+
+    const stsd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stsd');
+    if (!stsd || stsd.dataStart + 36 > stsd.end) continue;
+
+    const entryStart = stsd.dataStart + 8;
+    const entrySize = view.getUint32(entryStart, false);
+    const entryEnd = Math.min(stsd.end, entryStart + Math.max(8, entrySize));
+    const codec = readFourCC(moovBytes, entryStart + 4);
+
+    if (!PCM_AUDIO_CODECS.has(codec)) continue;
+    if (handlerType && handlerType !== 'soun') continue;
+
+    let trackId = 0;
+    const tkhd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'tkhd');
+    if (tkhd && tkhd.dataStart + 16 <= tkhd.end) {
+      const ver = moovBytes[tkhd.dataStart];
+      trackId =
+        ver === 1 && tkhd.dataStart + 24 <= tkhd.end
+          ? view.getUint32(tkhd.dataStart + 20, false)
+          : view.getUint32(tkhd.dataStart + 12, false);
+    }
+
+    let timescale = 0;
+    let mdhdDuration = 0;
+    const mdhd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'mdhd');
+    if (mdhd && mdhd.dataStart + 20 <= mdhd.end) {
+      const ver = moovBytes[mdhd.dataStart];
+      if (ver === 1 && mdhd.dataStart + 28 <= mdhd.end) {
+        timescale = view.getUint32(mdhd.dataStart + 20, false);
+        mdhdDuration = readUint64BE(view, mdhd.dataStart + 24);
+      } else {
+        timescale = view.getUint32(mdhd.dataStart + 12, false);
+        mdhdDuration = view.getUint32(mdhd.dataStart + 16, false);
+      }
+    }
+
+    const sdVersion = view.getUint16(entryStart + 16, false);
+    let channels = entryStart + 26 <= entryEnd ? view.getUint16(entryStart + 24, false) : 1;
+    let bitsPerSample = entryStart + 28 <= entryEnd ? view.getUint16(entryStart + 26, false) : 16;
+    let sampleRate =
+      entryStart + 36 <= entryEnd
+        ? Math.round(view.getUint32(entryStart + 32, false) / 65536)
+        : 0;
+    let lpcmFlags = 0;
+
+    if (sdVersion === 1 && entryStart + 52 <= entryEnd) {
+      const bytesPerSampleV1 = view.getUint32(entryStart + 48, false);
+      if (bytesPerSampleV1 > 0 && bytesPerSampleV1 <= 8) {
+        bitsPerSample = bytesPerSampleV1 * 8;
+      }
+    } else if (sdVersion === 2 && entryStart + 72 <= entryEnd) {
+      sampleRate = Math.round(view.getFloat64(entryStart + 40, false)) || sampleRate;
+      channels = view.getUint32(entryStart + 48, false) || channels;
+      bitsPerSample = view.getUint32(entryStart + 56, false) || bitsPerSample;
+      lpcmFlags = view.getUint32(entryStart + 60, false);
+    }
+
+    if (channels <= 0) channels = 1;
+    if (sampleRate <= 0) sampleRate = timescale || 44100;
+    if (timescale <= 0) timescale = sampleRate;
+
+    // Look for optional `enda` box inside SoundSampleEntry or its `wave` child
+    let endaLittleEndian: boolean | null = null;
+    const extStart =
+      sdVersion === 2 ? entryStart + 72 : sdVersion === 1 ? entryStart + 52 : entryStart + 36;
+    if (extStart + 8 <= entryEnd) {
+      for (const sub of findChildBoxes(moovBytes, extStart, entryEnd)) {
+        if (sub.type === 'enda' && sub.dataStart + 2 <= sub.end) {
+          endaLittleEndian = view.getUint16(sub.dataStart, false) === 1;
+        } else if (sub.type === 'wave') {
+          for (const wsub of findChildBoxes(moovBytes, sub.dataStart, sub.end)) {
+            if (wsub.type === 'enda' && wsub.dataStart + 2 <= wsub.end) {
+              endaLittleEndian = view.getUint16(wsub.dataStart, false) === 1;
+            }
+          }
+        }
+      }
+    }
+
+    let isSigned = true;
+    let isFloat = false;
+    let isLittleEndian = true;
+
+    if (codec === 'sowt') {
+      isSigned = true;
+      isFloat = false;
+      isLittleEndian = true;
+      if (bitsPerSample !== 8 && bitsPerSample !== 16 && bitsPerSample !== 24 && bitsPerSample !== 32) {
+        bitsPerSample = 16;
+      }
+    } else if (codec === 'twos') {
+      isSigned = true;
+      isFloat = false;
+      isLittleEndian = false;
+      if (bitsPerSample !== 8 && bitsPerSample !== 16 && bitsPerSample !== 24 && bitsPerSample !== 32) {
+        bitsPerSample = 16;
+      }
+    } else if (codec === 'raw ') {
+      isSigned = false;
+      isFloat = false;
+      isLittleEndian = true;
+      if (bitsPerSample <= 0) bitsPerSample = 8;
+    } else if (codec === 'in24') {
+      isSigned = true;
+      isFloat = false;
+      isLittleEndian = endaLittleEndian ?? false;
+      bitsPerSample = 24;
+    } else if (codec === 'in32') {
+      isSigned = true;
+      isFloat = false;
+      isLittleEndian = endaLittleEndian ?? false;
+      bitsPerSample = 32;
+    } else if (codec === 'fl32') {
+      isSigned = true;
+      isFloat = true;
+      isLittleEndian = endaLittleEndian ?? false;
+      bitsPerSample = 32;
+    } else if (codec === 'fl64') {
+      isSigned = true;
+      isFloat = true;
+      isLittleEndian = endaLittleEndian ?? false;
+      bitsPerSample = 64;
+    } else if (codec === 'lpcm') {
+      isFloat = (lpcmFlags & 1) !== 0;
+      isLittleEndian = endaLittleEndian ?? (lpcmFlags & 2) === 0;
+      isSigned = (lpcmFlags & 4) !== 0;
+      if (bitsPerSample <= 0) bitsPerSample = 16;
+    }
+
+    const bytesPerSample = Math.max(1, Math.ceil(bitsPerSample / 8));
+    const bytesPerFrame = channels * bytesPerSample;
+
+    // Parse chunk offsets (`stco` or `co64`)
+    const stco = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stco');
+    const co64 = findNestedBox(moovBytes, trak.dataStart, trak.end, 'co64');
+    let chunkOffsets: Float64Array | null = null;
+    if (stco && stco.dataStart + 8 <= stco.end) {
+      const count = Math.min(
+        view.getUint32(stco.dataStart + 4, false),
+        Math.floor((stco.end - (stco.dataStart + 8)) / 4)
+      );
+      chunkOffsets = new Float64Array(count);
+      for (let i = 0; i < count; i++) {
+        chunkOffsets[i] = view.getUint32(stco.dataStart + 8 + i * 4, false);
+      }
+    } else if (co64 && co64.dataStart + 8 <= co64.end) {
+      const count = Math.min(
+        view.getUint32(co64.dataStart + 4, false),
+        Math.floor((co64.end - (co64.dataStart + 8)) / 8)
+      );
+      chunkOffsets = new Float64Array(count);
+      for (let i = 0; i < count; i++) {
+        chunkOffsets[i] = readUint64BE(view, co64.dataStart + 8 + i * 8);
+      }
+    }
+    if (!chunkOffsets || chunkOffsets.length === 0) continue;
+
+    // Parse `stsc` (sample-to-chunk runs)
+    const stsc = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stsc');
+    const stscRuns: Array<{ firstChunk: number; samplesPerChunk: number }> = [];
+    if (stsc && stsc.dataStart + 8 <= stsc.end) {
+      const count = Math.min(
+        view.getUint32(stsc.dataStart + 4, false),
+        Math.floor((stsc.end - (stsc.dataStart + 8)) / 12)
+      );
+      for (let i = 0; i < count; i++) {
+        const p = stsc.dataStart + 8 + i * 12;
+        stscRuns.push({
+          firstChunk: view.getUint32(p, false),
+          samplesPerChunk: view.getUint32(p + 4, false),
+        });
+      }
+    }
+    if (stscRuns.length === 0) continue;
+
+    // Parse `stsz`
+    const stsz = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stsz');
+    if (!stsz || stsz.dataStart + 12 > stsz.end) continue;
+    const uniformSize = view.getUint32(stsz.dataStart + 4, false);
+    const stszSampleCount = view.getUint32(stsz.dataStart + 8, false);
+    const stszTableStart = stsz.dataStart + 12;
+
+    // Parse `stts`
+    const stts = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stts');
+    const sttsRuns: Array<{ count: number; delta: number }> = [];
+    let sttsTotalDuration = 0;
+    if (stts && stts.dataStart + 8 <= stts.end) {
+      const count = Math.min(
+        view.getUint32(stts.dataStart + 4, false),
+        Math.floor((stts.end - (stts.dataStart + 8)) / 8)
+      );
+      for (let i = 0; i < count; i++) {
+        const p = stts.dataStart + 8 + i * 8;
+        const c = view.getUint32(p, false);
+        const d = view.getUint32(p + 4, false);
+        sttsRuns.push({ count: c, delta: d });
+        sttsTotalDuration += c * d;
+      }
+    }
+
+    const totalTicks = mdhdDuration > 0 ? mdhdDuration : sttsTotalDuration;
+    const durationSec = timescale > 0 && totalTicks > 0 ? totalTicks / timescale : 0;
+
+    // Handle QuickTime muxers that write uniformSize = 1 when bytesPerFrame > 1
+    let effectiveUniformSize = uniformSize;
+    if (uniformSize === 1 && bytesPerFrame > 1 && durationSec > 0) {
+      const rawTotal = stszSampleCount * uniformSize;
+      const expectedTotal = durationSec * sampleRate * bytesPerFrame;
+      if (rawTotal * bytesPerFrame >= expectedTotal * 0.9 && rawTotal * bytesPerFrame <= expectedTotal * 1.1) {
+        effectiveUniformSize = bytesPerFrame;
+      }
+    }
+
+    let sttsIdx = 0;
+    let sttsRem = sttsRuns[0]?.count ?? 0;
+    const consumeSttsTicks = (sampleCount: number): number => {
+      let rem = sampleCount;
+      let ticks = 0;
+      while (rem > 0 && sttsIdx < sttsRuns.length) {
+        const run = sttsRuns[sttsIdx];
+        const take = Math.min(rem, sttsRem);
+        ticks += take * run.delta;
+        rem -= take;
+        sttsRem -= take;
+        if (sttsRem === 0) {
+          sttsIdx++;
+          sttsRem = sttsRuns[sttsIdx]?.count ?? 0;
+        }
+      }
+      return ticks;
+    };
+
+    const chunks: PcmAudioChunkMeta[] = [];
+    const maxSubChunkBytes = Math.max(bytesPerFrame, Math.floor(16384 / bytesPerFrame) * bytesPerFrame);
+    let stscIdx = 0;
+    let sampleCursor = 0;
+    let tickCursor = 0;
+
+    for (let c = 0; c < chunkOffsets.length; c++) {
+      const chunkNum1 = c + 1;
+      while (stscIdx + 1 < stscRuns.length && chunkNum1 >= stscRuns[stscIdx + 1].firstChunk) {
+        stscIdx++;
+      }
+      const samplesInChunk = stscRuns[stscIdx].samplesPerChunk;
+      if (samplesInChunk <= 0) continue;
+
+      let chunkByteSize = 0;
+      if (effectiveUniformSize > 0) {
+        chunkByteSize = samplesInChunk * effectiveUniformSize;
+      } else {
+        for (let s = 0; s < samplesInChunk; s++) {
+          const idx = sampleCursor + s;
+          if (idx >= stszSampleCount) break;
+          const p = stszTableStart + idx * 4;
+          if (p + 4 > stsz.end) break;
+          chunkByteSize += view.getUint32(p, false);
+        }
+      }
+
+      const chunkTicks =
+        sttsRuns.length > 0
+          ? consumeSttsTicks(samplesInChunk)
+          : Math.round((chunkByteSize / bytesPerFrame / sampleRate) * timescale);
+
+      const chunkStartUs = Math.round((tickCursor / timescale) * 1_000_000);
+      const chunkDurUs = Math.max(1, Math.round((chunkTicks / timescale) * 1_000_000));
+
+      if (chunkByteSize > 0) {
+        if (chunkByteSize <= maxSubChunkBytes * 2) {
+          chunks.push({
+            offset: chunkOffsets[c],
+            size: chunkByteSize,
+            ctsUs: chunkStartUs,
+            durationUs: chunkDurUs,
+          });
+        } else {
+          let subOffset = 0;
+          while (subOffset < chunkByteSize) {
+            const partSize = Math.min(maxSubChunkBytes, chunkByteSize - subOffset);
+            const fracStart = subOffset / chunkByteSize;
+            const fracDur = partSize / chunkByteSize;
+            chunks.push({
+              offset: chunkOffsets[c] + subOffset,
+              size: partSize,
+              ctsUs: Math.round(chunkStartUs + chunkDurUs * fracStart),
+              durationUs: Math.max(1, Math.round(chunkDurUs * fracDur)),
+            });
+            subOffset += partSize;
+          }
+        }
+      }
+
+      sampleCursor += samplesInChunk;
+      tickCursor += chunkTicks;
+    }
+
+    if (chunks.length === 0) continue;
+
+    return {
+      trackId,
+      codec,
+      timescale,
+      sampleRate,
+      channels,
+      bitsPerSample,
+      isSigned,
+      isFloat,
+      isLittleEndian,
+      durationSec,
+      chunks,
+    };
+  }
+
   return null;
 }
 
@@ -444,27 +864,22 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
   const mp4file: ISOFile = createFile();
 
   let movieInfo: Movie | null = null;
-  const trackSamples = new Map<number, Sample[]>();
+  let readyTimer: number | null = null;
 
   const readyPromise = new Promise<Movie | null>((resolve) => {
     mp4file.onReady = (info: Movie) => {
       movieInfo = info;
-      for (const track of [...info.subtitleTracks, ...info.metadataTracks, ...info.otherTracks]) {
-        mp4file.setExtractionOptions(track.id, null, { nbSamples: 50000 });
+      if (readyTimer !== null) {
+        clearTimeout(readyTimer);
+        readyTimer = null;
       }
-      mp4file.start();
       resolve(info);
     };
-    mp4file.onSamples = (id: number, _user: unknown, samples: Sample[]) => {
-      const list = trackSamples.get(id) ?? [];
-      list.push(...samples);
-      trackSamples.set(id, list);
-    };
-    setTimeout(() => resolve(movieInfo), 4000);
+    readyTimer = window.setTimeout(() => {
+      readyTimer = null;
+      resolve(movieInfo);
+    }, 4000);
   });
-
-  const shouldReadWholeFile = file.size <= 64 * 1024 * 1024;
-  let wholeFileBytes: Uint8Array | null = null;
 
   let ftypBytes: Uint8Array | null = null;
   let moovBytes: Uint8Array | null = null;
@@ -477,45 +892,29 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
     }
   }
 
-  if (shouldReadWholeFile) {
-    const ab = await file.arrayBuffer();
-    wholeFileBytes = new Uint8Array(ab);
-    for (const box of topBoxes) {
-      if (box.type === 'ftyp' && !ftypBytes) {
-        ftypBytes = wholeFileBytes.subarray(box.offset, box.offset + box.size);
-      } else if (box.type === 'moov' && !moovBytes) {
-        moovBytes = wholeFileBytes.subarray(box.offset, box.offset + box.size);
-      } else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
-        moofBytesList.push(wholeFileBytes.subarray(box.offset, box.offset + box.size));
-      }
+  // Feed ONLY non-`mdat` metadata boxes to MP4Box using File.slice() so multi-MB/multi-GB video
+  // payloads are never duplicated in RAM during inspection, and sanitize huge PCM audio `stsz`
+  // tables inside `moov` before `mp4box` expands them into millions of JS objects.
+  const metadataBoxes = topBoxes.filter(
+    (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
+  );
+  let virtualCursor = 0;
+  for (let i = 0; i < metadataBoxes.length; i++) {
+    const box = metadataBoxes[i];
+    const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+    const u8 = new Uint8Array(ab);
+    if (box.type === 'ftyp' && !ftypBytes) ftypBytes = u8;
+    else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
+    else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
+      moofBytesList.push(u8);
     }
-    const buf = MP4BoxBuffer.fromArrayBuffer(ab, 0);
-    mp4file.appendBuffer(buf, true);
-    mp4file.flush();
-  } else {
-    // Feed metadata boxes contiguously at fileStart offsets starting from 0 so MP4Box
-    // parses `moov` immediately without stalling on multi-GB skipped `mdat` spans.
-    // Sample offsets parsed from stco/co64 inside `moov` remain exact file-absolute offsets.
-    const metadataBoxes = topBoxes.filter(
-      (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
-    );
-    let virtualCursor = 0;
-    for (let i = 0; i < metadataBoxes.length; i++) {
-      const box = metadataBoxes[i];
-      const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-      const u8 = new Uint8Array(ab);
-      if (box.type === 'ftyp' && !ftypBytes) ftypBytes = u8;
-      else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
-      else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
-        moofBytesList.push(u8);
-      }
 
-      const buf = MP4BoxBuffer.fromArrayBuffer(ab, virtualCursor);
-      virtualCursor += ab.byteLength;
-      mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
-    }
-    mp4file.flush();
+    const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+    const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+    virtualCursor += safeAb.byteLength;
+    mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
   }
+  mp4file.flush();
 
   const directMeta = parseDirectMoovMetadata(
     ftypBytes,
@@ -526,23 +925,22 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
   );
 
   const info = await readyPromise;
-  await new Promise((r) => setTimeout(r, 40));
+  if (readyTimer !== null) {
+    clearTimeout(readyTimer);
+    readyTimer = null;
+  }
 
   const videoInfo = buildVideoInfo(file, info, directMeta);
 
   let embeddedOsd: OsdTimeline | null = null;
   let embeddedSrt: SrtTimeline | null = null;
 
-  // 1. Check extracted MP4 subtitle / metadata / other tracks
+  // 1. Check extracted MP4 subtitle / metadata / other tracks via targeted File.slice() reads
   if (info) {
     const auxTracks = [...info.subtitleTracks, ...info.metadataTracks, ...info.otherTracks];
     for (const track of auxTracks) {
-      let samples = trackSamples.get(track.id) ?? [];
-
-      if (samples.length === 0 && track.nb_samples > 0 && !shouldReadWholeFile) {
-        samples = await extractTrackSamplesBySlice(file, mp4file, track.id);
-      }
-
+      if (track.nb_samples <= 0) continue;
+      const samples = await extractTrackSamplesBySlice(file, mp4file, track.id);
       if (samples.length === 0) continue;
 
       const codecLower = (track.codec || '').toLowerCase();
@@ -566,12 +964,7 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
 
   // 2. BetaFPV P1 / ArtLynk SEI User Data Unregistered extraction (ported from ksielick/walksnail-osd-tool artlynk.rs)
   if (!embeddedOsd && info?.videoTracks?.[0]) {
-    embeddedOsd = await extractArtlynkSeiOsdFromVideoTrack(
-      file,
-      mp4file,
-      info,
-      wholeFileBytes
-    );
+    embeddedOsd = await extractArtlynkSeiOsdFromVideoTrack(file, mp4file, info);
   }
 
   // 3. Scan udta / free / skip / meta / custom boxes for embedded OSD payloads
@@ -632,8 +1025,7 @@ function getVideoNaluLengthSize(mp4file: ISOFile, trackId: number): number {
 async function extractArtlynkSeiOsdFromVideoTrack(
   file: File,
   mp4file: ISOFile,
-  info: Movie,
-  wholeFileBytes: Uint8Array | null
+  info: Movie
 ): Promise<OsdTimeline | null> {
   const vTrack = info.videoTracks[0];
   if (!vTrack) return null;
@@ -652,14 +1044,37 @@ async function extractArtlynkSeiOsdFromVideoTrack(
   const naluLenSize = getVideoNaluLengthSize(mp4file, vTrack.id);
   const trackTimescale = vTrack.timescale || 1000;
 
-  const parseSampleForSei = async (sample: RawSampleRef): Promise<OsdFrame | null> => {
+  let windowStart = 0;
+  let windowBytes: Uint8Array | null = null;
+  const readSliceWindowed = async (offset: number, size: number): Promise<Uint8Array> => {
+    if (size <= 0 || offset < 0 || offset + size > file.size) return new Uint8Array(0);
+    if (
+      windowBytes &&
+      offset >= windowStart &&
+      offset + size <= windowStart + windowBytes.byteLength
+    ) {
+      const rel = offset - windowStart;
+      return windowBytes.subarray(rel, rel + size);
+    }
+    const readEnd = Math.min(file.size, offset + Math.max(size, 2 * 1024 * 1024));
+    const ab = await file.slice(offset, readEnd).arrayBuffer();
+    windowStart = offset;
+    windowBytes = new Uint8Array(ab);
+    const rel = offset - windowStart;
+    return windowBytes.subarray(rel, Math.min(windowBytes.byteLength, rel + size));
+  };
+
+  const parseSampleForSei = async (
+    sample: RawSampleRef,
+    useWindowedReader: boolean
+  ): Promise<OsdFrame | null> => {
     if (!sample || sample.size <= 8 || sample.offset + sample.size > file.size) return null;
 
     // SEI NALUs sit at the beginning of a video sample; read first 8KB (or full sample if small)
     const probeLen = Math.min(sample.size, 8192);
     let bytes: Uint8Array;
-    if (wholeFileBytes) {
-      bytes = wholeFileBytes.subarray(sample.offset, sample.offset + probeLen);
+    if (useWindowedReader) {
+      bytes = await readSliceWindowed(sample.offset, probeLen);
     } else {
       const ab = await file.slice(sample.offset, sample.offset + probeLen).arrayBuffer();
       bytes = new Uint8Array(ab);
@@ -667,7 +1082,6 @@ async function extractArtlynkSeiOsdFromVideoTrack(
 
     const seiPayloads = await collectSeiUserDataPayloads(
       file,
-      wholeFileBytes,
       sample.offset,
       sample.size,
       bytes,
@@ -713,7 +1127,7 @@ async function extractArtlynkSeiOsdFromVideoTrack(
   const PROBE_BATCH = 32;
   for (let start = 0; start < probeCount; start += PROBE_BATCH) {
     const slice = samples.slice(start, Math.min(start + PROBE_BATCH, probeCount));
-    const batchResults = await Promise.all(slice.map((s) => parseSampleForSei(s)));
+    const batchResults = await Promise.all(slice.map((s) => parseSampleForSei(s, false)));
     for (const f of batchResults) {
       if (f) {
         frames.push(f);
@@ -726,15 +1140,12 @@ async function extractArtlynkSeiOsdFromVideoTrack(
     return null;
   }
 
-  // Phase 2: Full scan of remaining video samples using concurrent File.slice() batches
-  const FULL_BATCH = 64;
-  for (let start = probeCount; start < samples.length; start += FULL_BATCH) {
-    const slice = samples.slice(start, Math.min(start + FULL_BATCH, samples.length));
-    const batchResults = await Promise.all(slice.map((s) => parseSampleForSei(s)));
-    for (const f of batchResults) {
-      if (f) frames.push(f);
-    }
+  // Phase 2: Sequential scan of remaining video samples via bounded 2MB rolling slice window
+  for (let i = probeCount; i < samples.length; i++) {
+    const f = await parseSampleForSei(samples[i], true);
+    if (f) frames.push(f);
   }
+  windowBytes = null;
 
   if (frames.length === 0) return null;
 
@@ -755,7 +1166,6 @@ async function extractArtlynkSeiOsdFromVideoTrack(
 
 async function collectSeiUserDataPayloads(
   file: File,
-  wholeFileBytes: Uint8Array | null,
   sampleOffset: number,
   sampleSize: number,
   prefixBytes: Uint8Array,
@@ -787,9 +1197,6 @@ async function collectSeiUserDataPayloads(
       let nalBytes: Uint8Array;
       if (nalStartInPrefix + nalSize <= prefixBytes.length) {
         nalBytes = prefixBytes.subarray(nalStartInPrefix + nalHeaderLen, nalStartInPrefix + nalSize);
-      } else if (wholeFileBytes) {
-        const absStart = sampleOffset + nalStartInPrefix + nalHeaderLen;
-        nalBytes = wholeFileBytes.subarray(absStart, absStart + nalSize - nalHeaderLen);
       } else {
         const absStart = sampleOffset + nalStartInPrefix + nalHeaderLen;
         const ab = await file.slice(absStart, absStart + nalSize - nalHeaderLen).arrayBuffer();

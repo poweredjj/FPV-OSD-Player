@@ -497,7 +497,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
           onPlayStateChangeRef.current?.(playing);
           if (isFullscreenRef.current) {
             if (playing) {
-              scheduleFullscreenHide(1000);
+              scheduleFullscreenHide(2000);
             } else {
               clearHideTimer();
               setControlsVisible(true);
@@ -511,7 +511,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
           onPlayStateChangeRef.current?.(false);
           if (isFullscreenRef.current) {
             setControlsVisible(true);
-            scheduleFullscreenHide(1000);
+            scheduleFullscreenHide(2000);
           } else {
             setControlsVisible(true);
           }
@@ -635,7 +635,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     }
   }, [isFullscreen, resetDesktopHideTimer]);
 
-  // Fullscreen state listener: hide bottom darkening & controls after 1000ms
+  // Fullscreen state listener: hide bottom darkening & controls after 2000ms
   useEffect(() => {
     const onFsChange = () => {
       const fs = Boolean(document.fullscreenElement);
@@ -645,7 +645,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       if (fs) {
         setHoveringControls(false);
         setControlsVisible(true);
-        scheduleFullscreenHide(1000);
+        scheduleFullscreenHide(2000);
       } else {
         setControlsVisible(true);
       }
@@ -666,7 +666,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       } else {
         wcPlayerRef.current.play();
         if (isFullscreenRef.current) {
-          scheduleFullscreenHide(1000);
+          scheduleFullscreenHide(2000);
         }
       }
       return;
@@ -679,7 +679,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       video.preservesPitch = false;
       video.play().catch(() => {});
       if (isFullscreenRef.current) {
-        scheduleFullscreenHide(1000);
+        scheduleFullscreenHide(2000);
       }
     } else {
       video.pause();
@@ -693,12 +693,12 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     if (isFullscreenRef.current) {
       if (!controlsVisible) {
         setControlsVisible(true);
-        scheduleFullscreenHide(isPlayingRef.current ? 1000 : 3000);
+        scheduleFullscreenHide(isPlayingRef.current ? 2000 : 3000);
         return;
       }
       const willPlay = !isPlayingRef.current;
       togglePlay();
-      scheduleFullscreenHide(willPlay ? 1000 : 3000);
+      scheduleFullscreenHide(willPlay ? 2000 : 3000);
       return;
     }
 
@@ -1232,7 +1232,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                   setIsPlaying(true);
                   onPlayStateChangeRef.current?.(true);
                   if (isFullscreenRef.current) {
-                    scheduleFullscreenHide(1000);
+                    scheduleFullscreenHide(2000);
                   }
                 }}
                 onPause={() => {
@@ -1250,7 +1250,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                   onPlayStateChangeRef.current?.(false);
                   if (isFullscreenRef.current) {
                     setControlsVisible(true);
-                    scheduleFullscreenHide(1000);
+                    scheduleFullscreenHide(2000);
                   } else {
                     setControlsVisible(true);
                   }
@@ -1414,7 +1414,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
               wcPlayerRef.current?.unlockAudio();
               if (isFullscreen) {
                 setControlsVisible(true);
-                scheduleFullscreenHide(isPlayingRef.current ? 1000 : 3000);
+                scheduleFullscreenHide(isPlayingRef.current ? 2000 : 3000);
               }
             }}
             className={`absolute inset-x-0 bottom-0 z-20 transition-opacity duration-200 ${

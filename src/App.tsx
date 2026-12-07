@@ -316,7 +316,7 @@ export default function App() {
       firmware,
       osdOptions.fontResolution,
       osdOptions.fontVariant,
-      4
+      2
     );
   }, [
     firmware,

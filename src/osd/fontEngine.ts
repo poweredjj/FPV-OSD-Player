@@ -78,7 +78,7 @@ const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
   '2160p': 'Moonlight_2160p',
 };
 
-const MAX_CACHED_FONTS = 16;
+const MAX_CACHED_FONTS = 6;
 const resolvedFontCache = new Map<string, LoadedFontAsset>();
 const pendingFontCache = new Map<string, Promise<LoadedFontAsset>>();
 
@@ -714,7 +714,7 @@ export function prefetchAdjacentBuiltInFonts(
   firmware: FirmwareType,
   resolution: FontResolution = '1080p',
   variant: FontVariant = 'regular',
-  radius = 4
+  radius = 2
 ): () => void {
   const activeIdx = BUILTIN_FONT_PRESETS.findIndex((p) => p.id === activePreset);
   const centerIdx = activeIdx >= 0 ? activeIdx : 0;

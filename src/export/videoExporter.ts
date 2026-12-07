@@ -8,7 +8,7 @@ import {
 } from 'mp4box';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
-import { readTopLevelBoxes } from '../parsers/mp4Parser';
+import { readTopLevelBoxes, sanitizeMoovBufferForMp4Box } from '../parsers/mp4Parser';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
 import type {
@@ -523,12 +523,20 @@ async function demuxSourceFileSamples(
 
   const mp4file: ISOFile = createFile();
   let movieInfo: Movie | null = null;
+  let readyTimer: number | null = null;
   const readyPromise = new Promise<Movie | null>((resolve) => {
     mp4file.onReady = (info: Movie) => {
       movieInfo = info;
+      if (readyTimer !== null) {
+        clearTimeout(readyTimer);
+        readyTimer = null;
+      }
       resolve(info);
     };
-    setTimeout(() => resolve(movieInfo), 4000);
+    readyTimer = window.setTimeout(() => {
+      readyTimer = null;
+      resolve(movieInfo);
+    }, 4000);
   });
 
   if (metadataBoxes.length > 0) {
@@ -537,14 +545,19 @@ async function demuxSourceFileSamples(
       if (signal.aborted) throw new Error('Render cancelled.');
       const box = metadataBoxes[i];
       const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-      const buf = MP4BoxBuffer.fromArrayBuffer(ab, virtualCursor);
-      virtualCursor += ab.byteLength;
+      const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+      const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+      virtualCursor += safeAb.byteLength;
       mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
     }
     mp4file.flush();
   }
 
   const info = await readyPromise;
+  if (readyTimer !== null) {
+    clearTimeout(readyTimer);
+    readyTimer = null;
+  }
   const vTrack = info?.videoTracks?.[0];
   if (!info || !vTrack) {
     throw new Error('No video track found in MP4 container.');

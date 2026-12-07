@@ -91,6 +91,8 @@ export function OsdOptionsModal({
   const [shouldRender, setShouldRender] = useState(open);
   const [slideIn, setSlideIn] = useState(open);
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
+  const [showHighRes, setShowHighRes] = useState(true);
+  const [showLowRes, setShowLowRes] = useState(true);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragDepthRef = useRef(0);
   const fontMenuRef = useRef<HTMLDivElement | null>(null);
@@ -331,33 +333,80 @@ export function OsdOptionsModal({
                 firmware,
                 options.fontResolution
               );
+              const highResCount = BUILTIN_FONT_PRESETS.filter(
+                (p) => p.category === 'high-res'
+              ).length;
+              const lowResCount = BUILTIN_FONT_PRESETS.filter(
+                (p) => p.category === 'low-res'
+              ).length;
+              const filteredPresets = BUILTIN_FONT_PRESETS.filter(
+                (p) =>
+                  (p.category === 'high-res' && showHighRes) ||
+                  (p.category === 'low-res' && showLowRes)
+              );
               return (
                 <>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={hasCustomFont}
+                      aria-pressed={showLowRes}
+                      onClick={() => setShowLowRes((v) => !v)}
+                      className={`flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors cursor-pointer disabled:opacity-50 ${
+                        showLowRes
+                          ? 'border-amber-500/70 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                          : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-[#1A2029]/60 text-slate-600 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-[#232A36]/80'
+                      }`}
+                    >
+                      <span>Low Res</span>
+                      <span className="font-mono text-[10px] opacity-80">{lowResCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hasCustomFont}
+                      aria-pressed={showHighRes}
+                      onClick={() => setShowHighRes((v) => !v)}
+                      className={`flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors cursor-pointer disabled:opacity-50 ${
+                        showHighRes
+                          ? 'border-amber-500/70 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                          : 'border-slate-300/70 dark:border-white/15 bg-white/60 dark:bg-[#1A2029]/60 text-slate-600 dark:text-slate-400 hover:bg-white/80 dark:hover:bg-[#232A36]/80'
+                      }`}
+                    >
+                      <span>High Res</span>
+                      <span className="font-mono text-[10px] opacity-80">{highResCount}</span>
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-[1fr_auto] gap-2">
                     <div
                       ref={fontMenuRef}
                       onKeyDown={(e) => {
-                        if (hasCustomFont) return;
-                        const currentIndex = BUILTIN_FONT_PRESETS.findIndex(
+                        if (hasCustomFont || filteredPresets.length === 0) return;
+                        const currentIndex = filteredPresets.findIndex(
                           (p) => p.id === options.fontPreset
                         );
-                        const safeIndex = currentIndex >= 0 ? currentIndex : 0;
 
                         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
                           e.preventDefault();
                           e.stopPropagation();
-                          let nextIndex = safeIndex;
+                          let nextIndex = currentIndex >= 0 ? currentIndex : 0;
                           if (e.key === 'ArrowDown') {
-                            nextIndex = Math.min(BUILTIN_FONT_PRESETS.length - 1, safeIndex + 1);
+                            nextIndex =
+                              currentIndex >= 0
+                                ? Math.min(filteredPresets.length - 1, currentIndex + 1)
+                                : 0;
                           } else if (e.key === 'ArrowUp') {
-                            nextIndex = Math.max(0, safeIndex - 1);
+                            nextIndex =
+                              currentIndex >= 0
+                                ? Math.max(0, currentIndex - 1)
+                                : filteredPresets.length - 1;
                           } else if (e.key === 'Home') {
                             nextIndex = 0;
                           } else if (e.key === 'End') {
-                            nextIndex = BUILTIN_FONT_PRESETS.length - 1;
+                            nextIndex = filteredPresets.length - 1;
                           }
-                          if (nextIndex !== safeIndex) {
-                            const nextPreset = BUILTIN_FONT_PRESETS[nextIndex].id as FontPresetId;
+                          if (nextIndex !== currentIndex) {
+                            const nextPreset = filteredPresets[nextIndex].id as FontPresetId;
                             const nextRes = resolveEffectiveFontResolution(
                               nextPreset,
                               firmware,
@@ -407,44 +456,50 @@ export function OsdOptionsModal({
                                 aria-labelledby="builtin-font-select"
                                 className="absolute left-0 right-0 mt-1 max-h-64 overflow-y-auto z-30 rounded-md border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1A2029] shadow-xl py-1"
                               >
-                                {BUILTIN_FONT_PRESETS.map((preset) => {
-                                  const isSelected = preset.id === options.fontPreset;
-                                  return (
-                                    <li
-                                      key={preset.id}
-                                      data-font-id={preset.id}
-                                      role="option"
-                                      aria-selected={isSelected}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const nextPreset = preset.id as FontPresetId;
-                                          const nextRes = resolveEffectiveFontResolution(
-                                            nextPreset,
-                                            firmware,
-                                            options.fontResolution
-                                          );
-                                          update({ fontPreset: nextPreset, fontResolution: nextRes });
-                                          setFontMenuOpen(false);
-                                          fontMenuRef.current
-                                            ?.querySelector<HTMLButtonElement>('#builtin-font-select')
-                                            ?.focus();
-                                        }}
-                                        className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
-                                          isSelected
-                                            ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold'
-                                            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
-                                        }`}
+                                {filteredPresets.length === 0 ? (
+                                  <li className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400 text-center">
+                                    Enable Low Res or High Res filter
+                                  </li>
+                                ) : (
+                                  filteredPresets.map((preset) => {
+                                    const isSelected = preset.id === options.fontPreset;
+                                    return (
+                                      <li
+                                        key={preset.id}
+                                        data-font-id={preset.id}
+                                        role="option"
+                                        aria-selected={isSelected}
                                       >
-                                        <span className="truncate">{preset.label}</span>
-                                        <span className="shrink-0 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                                          {preset.author}
-                                        </span>
-                                      </button>
-                                    </li>
-                                  );
-                                })}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const nextPreset = preset.id as FontPresetId;
+                                            const nextRes = resolveEffectiveFontResolution(
+                                              nextPreset,
+                                              firmware,
+                                              options.fontResolution
+                                            );
+                                            update({ fontPreset: nextPreset, fontResolution: nextRes });
+                                            setFontMenuOpen(false);
+                                            fontMenuRef.current
+                                              ?.querySelector<HTMLButtonElement>('#builtin-font-select')
+                                              ?.focus();
+                                          }}
+                                          className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
+                                            isSelected
+                                              ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold'
+                                              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                                          }`}
+                                        >
+                                          <span className="truncate">{preset.label}</span>
+                                          <span className="shrink-0 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                            {preset.author}
+                                          </span>
+                                        </button>
+                                      </li>
+                                    );
+                                  })
+                                )}
                               </ul>
                             )}
                           </>

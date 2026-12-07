@@ -23,19 +23,55 @@ export const BUILTIN_FONT_PRESETS: Array<{
   author: string;
 }> = [
   { id: 'ascent', label: 'Ascent', author: 'SNEAKY_FPV' },
+  { id: 'wtf-classic', label: 'Betaflight Classic (WTFOS)', author: 'fpv-wtf' },
+  { id: 'bf-betaflight', label: 'Betaflight Official', author: 'Betaflight' },
   { id: 'blinder', label: 'Blinder', author: 'SNEAKY_FPV' },
+  { id: 'bf-bold', label: 'Bold (Analog)', author: 'Betaflight / INAV' },
+  { id: 'retro-boxy-bold', label: 'Boxy Bold', author: 'Clint Bellanger' },
+  { id: 'bf-clarity', label: 'Clarity', author: 'Betaflight / INAV' },
+  { id: 'inav-clarity-medium', label: 'Clarity Medium', author: 'INAV' },
   { id: 'clash', label: 'Clash', author: 'SNEAKY_FPV' },
   { id: 'conthrax', label: 'Conthrax', author: 'SNEAKY_FPV' },
+  { id: 'retro-cozette', label: 'Cozette', author: 'slavfox' },
+  { id: 'bf-digital', label: 'Digital (7-Segment)', author: 'Betaflight' },
   { id: 'dji', label: 'DJI', author: 'SNEAKY_FPV' },
+  { id: 'emuflight', label: 'EmuFlight Stock', author: 'EmuFlight' },
   { id: 'europa', label: 'Europa (Default)', author: 'SNEAKY_FPV' },
   { id: 'evilm1', label: 'EVilm1 OSD', author: 'EVilm1' },
+  { id: 'bf-extra-large', label: 'Extra Large', author: 'Betaflight' },
+  { id: 'fpv-combat', label: 'FPVCombat', author: 'ysoldak' },
+  { id: 'slappy-graffiti', label: 'Graffiti', author: 'slappyfpv' },
   { id: 'hemi', label: 'Hemi', author: 'SNEAKY_FPV' },
+  { id: 'retro-ibm-bios', label: 'IBM BIOS', author: 'VileR' },
+  { id: 'retro-ibm-vga', label: 'IBM VGA 8x16', author: 'VileR' },
+  { id: 'bf-impact', label: 'Impact', author: 'Betaflight / INAV' },
+  { id: 'bf-impact-mini', label: 'Impact Mini', author: 'Betaflight / INAV' },
+  { id: 'retro-kenpixel', label: 'KenPixel', author: 'Kenney' },
+  { id: 'wtf-kiss-ultra', label: 'KISS Ultra (WTFOS)', author: 'fpv-wtf' },
+  { id: 'bf-large', label: 'Large (Analog)', author: 'Betaflight / INAV' },
+  { id: 'ligen-rainbow', label: 'Ligen Rainbow', author: 'Ligen' },
   { id: 'material-osd', label: 'Material OSD', author: 'Knifa' },
+  { id: 'retro-mbf-big', label: 'MBF Big', author: 'OpenGameArt' },
+  { id: 'ondrascz-minimal', label: 'Minimal (Plain)', author: 'ondrascz' },
+  { id: 'bkleiner-minimal', label: 'Minimal 512 (Quicksilver)', author: 'bkleiner' },
+  { id: 'ondrascz-synthwave', label: 'Minimal Synthwave', author: 'ondrascz' },
+  { id: 'retro-monocraft', label: 'Monocraft', author: 'IdreesInc' },
   { id: 'neue', label: 'Neue', author: 'Kw0ngk4n' },
   { id: 'nexus', label: 'Nexus', author: 'SNEAKY_FPV' },
+  { id: 'retro-public-pixel', label: 'Public Pixel', author: 'GGBotNet' },
+  { id: 'wtf-quicksilver', label: 'Quicksilver (WTFOS)', author: 'fpv-wtf' },
   { id: 'scribble', label: 'Scribble', author: 'SNEAKY_FPV' },
   { id: 'sphere', label: 'Sphere', author: 'SNEAKY_FPV' },
+  { id: 'retro-spleen', label: 'Spleen 8x16', author: 'Frederic Cambus' },
+  { id: 'team-bbl', label: 'Team BBL', author: 'johhngoblin' },
+  { id: 'retro-terminus', label: 'Terminus 16', author: 'Dimitar Zhekov' },
+  { id: 'openipc-ubuntumono', label: 'UbuntuMono HD', author: 'OpenIPC' },
+  { id: 'retro-unscii', label: 'Unscii 8', author: 'viznut' },
   { id: 'vicewize', label: 'Vicewize Colorized', author: 'vicewize' },
+  { id: 'retro-victoria-bold', label: 'Victoria Bold', author: 'GrafX2' },
+  { id: 'bf-vision', label: 'Vision (Analog)', author: 'Betaflight / INAV' },
+  { id: 'visionplus', label: 'VisionPlus', author: 'gjs / TSP' },
+  { id: 'walksnail-stock', label: 'Walksnail Stock', author: 'Caddx / Walksnail' },
 ];
 
 export const FONT_RESOLUTIONS: Array<{ id: FontResolution; label: string }> = [
@@ -69,6 +105,45 @@ const COMMUNITY_FONT_STEMS: Partial<Record<FontPresetId, string>> = {
   'material-osd': 'Material_OSD',
   neue: 'WS_Neue',
   vicewize: 'Vicewize',
+  'wtf-classic': 'WTFOS_Classic',
+  'wtf-kiss-ultra': 'WTFOS_KISS_Ultra',
+  'wtf-quicksilver': 'WTFOS_Quicksilver',
+  'fpv-combat': 'FPVCombat',
+  'bf-betaflight': 'BF_betaflight',
+  'bf-digital': 'BF_digital',
+  'bf-extra-large': 'BF_extra_large',
+  'inav-clarity-medium': 'INAV_clarity_medium',
+  'retro-ibm-vga': 'Retro_IBM_VGA',
+  'retro-ibm-bios': 'Retro_IBM_BIOS',
+  'retro-terminus': 'Retro_Terminus',
+  'retro-spleen': 'Retro_Spleen',
+  'retro-monocraft': 'Retro_Monocraft',
+  'retro-boxy-bold': 'Retro_BoxyBold',
+  'retro-public-pixel': 'Retro_PublicPixel',
+  'retro-kenpixel': 'Retro_KenPixel',
+  'retro-victoria-bold': 'Retro_VictoriaBold',
+  'retro-unscii': 'Retro_Unscii',
+  'retro-cozette': 'Retro_Cozette',
+  'retro-mbf-big': 'Retro_MBF_Big',
+};
+
+const INAV_ANALOG_STEMS: Partial<Record<FontPresetId, string>> = {
+  'bf-bold': 'bold',
+  'bf-clarity': 'clarity',
+  'bf-impact': 'impact',
+  'bf-impact-mini': 'impact_mini',
+  'bf-large': 'large',
+  'bf-vision': 'vision',
+};
+
+const HDZERO_SINGLE_RES_FILES: Partial<Record<FontPresetId, string>> = {
+  'ligen-rainbow': 'HDZ_Ligen_Rainbow_24.png',
+  'team-bbl': 'HDZ_TeamBBL_24.png',
+  'slappy-graffiti': 'HDZ_Slappy_Graffiti_24.png',
+  'ondrascz-minimal': 'HDZ_Ondrascz_Minimal_24.png',
+  'ondrascz-synthwave': 'HDZ_Ondrascz_Synthwave_24.png',
+  'bkleiner-minimal': 'HDZ_Bkleiner_Minimal_24.png',
+  emuflight: 'HDZ_EmuFlight_24.png',
 };
 
 const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
@@ -218,6 +293,52 @@ function resolveFontSheetUrl(
   const resSuffix = RESOLUTION_SUFFIX[effectiveResolution] ?? '1080p';
   const sizeNum = effectiveResolution === '720p' ? 24 : 36;
   const isNight = variant === 'night';
+
+  if (preset === 'walksnail-stock') {
+    const tag = isNight ? 'WS_Stock_BTFL_Night' : 'WS_Stock_BTFL';
+    return {
+      url: `/fonts/community/${tag}_${sizeNum}.png`,
+      needsSyntheticNightTint: false,
+      effectiveResolution,
+    };
+  }
+
+  if (preset === 'openipc-ubuntumono') {
+    const fwTag = firmware === 'inav' ? 'INAV' : firmware === 'ardupilot' ? 'ARDU' : 'BTFL';
+    return {
+      url: `/fonts/community/OpenIPC_UbuntuMono_${fwTag}_${sizeNum}.png`,
+      needsSyntheticNightTint: isNight,
+      effectiveResolution,
+    };
+  }
+
+  if (preset === 'visionplus') {
+    const fwTag = firmware === 'inav' ? 'INAV' : firmware === 'ardupilot' ? 'ARDU' : 'BTFL';
+    return {
+      url: `/fonts/community/HDZ_VisionPlus_${fwTag}_24.png`,
+      needsSyntheticNightTint: isNight,
+      effectiveResolution,
+    };
+  }
+
+  const hdZeroFile = HDZERO_SINGLE_RES_FILES[preset];
+  if (hdZeroFile) {
+    return {
+      url: `/fonts/community/${hdZeroFile}`,
+      needsSyntheticNightTint: isNight,
+      effectiveResolution,
+    };
+  }
+
+  const inavAnalogStem = INAV_ANALOG_STEMS[preset];
+  if (inavAnalogStem) {
+    const prefix = firmware === 'inav' ? 'INAV' : 'BF';
+    return {
+      url: `/fonts/community/${prefix}_${inavAnalogStem}_${sizeNum}.png`,
+      needsSyntheticNightTint: isNight,
+      effectiveResolution,
+    };
+  }
 
   const communityStem = COMMUNITY_FONT_STEMS[preset];
   if (communityStem) {

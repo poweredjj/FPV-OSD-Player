@@ -17,10 +17,10 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="credits-dialog-title"
-        className="w-full max-w-lg rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
+        className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-900 dark:text-slate-100 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-white/10 shrink-0">
           <h2 id="credits-dialog-title" className="text-sm font-semibold">
             Credits & License
           </h2>
@@ -34,7 +34,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        <div className="p-5 space-y-4 overflow-y-auto text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           <div className="space-y-1.5">
             <p>
               <strong className="text-slate-900 dark:text-slate-100">FPV OSD Player</strong> is a
@@ -102,7 +102,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
 
           <div className="space-y-2 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] p-3">
             <div className="font-semibold text-slate-900 dark:text-slate-100">
-              Community HD &amp; Colorized Font Packs
+              Community, Firmware &amp; Open-Source Font Packs
             </div>
             <ul className="space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
               <li className="flex items-center justify-between gap-2">
@@ -153,6 +153,78 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
                 </a>
                 <span className="font-mono text-[10px]">GPL-3.0</span>
               </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/fpv-wtf/msp-osd"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>WTFOS Classic, KISS Ultra &amp; Quicksilver (fpv-wtf)</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">GPL-3.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/OpenIPC/msposd"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>UbuntuMono HD by OpenIPC (msposd)</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">GPL-3.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/ysoldak/digital-font-tools"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>FPVCombat by Yurii Soldak</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">MIT</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/hd-zero/hdzero-osd-font-library"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>HDZero Community (VisionPlus, Rainbow, Team BBL, Minimal, Graffiti)</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">Community</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/betaflight/betaflight-configurator"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>Betaflight &amp; INAV Configurator Official Analog Fonts</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">GPL-3.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/rotordeck/osd-fonts"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>Retro &amp; Terminal Fonts (IBM PC, Terminus, Spleen, Monocraft, CC0)</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">CC0 / OFL / MIT / CC-BY-SA</span>
+              </li>
             </ul>
           </div>
 
@@ -165,7 +237,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
           </p>
         </div>
 
-        <div className="flex justify-end px-5 py-3 border-t border-slate-200 dark:border-white/10">
+        <div className="flex justify-end px-5 py-3 border-t border-slate-200 dark:border-white/10 shrink-0">
           <button
             type="button"
             onClick={onClose}

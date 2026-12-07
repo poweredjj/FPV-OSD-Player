@@ -1733,6 +1733,7 @@ export default function App() {
         onResetCustomFont={handleClearCustomFont}
         onResetFont={handleResetToDefaultFont}
         srtTimeline={srtTimeline}
+        onFilesDropped={handleIncomingFiles}
       />
 
       <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />

@@ -19,10 +19,9 @@ export type FontPresetId =
   | 'emuflight'
   | 'europa'
   | 'evilm1'
-  | 'fpv-combat'
   | 'hemi'
-  | 'inav-clarity-medium'
   | 'ligen-rainbow'
+  | 'mainframe'
   | 'material-osd'
   | 'neue'
   | 'nexus'
@@ -48,9 +47,7 @@ export type FontPresetId =
   | 'vicewize'
   | 'visionplus'
   | 'walksnail-stock'
-  | 'wtf-classic'
-  | 'wtf-kiss-ultra'
-  | 'wtf-quicksilver';
+  | 'wtf-classic';
 
 export type FontVariant = 'regular' | 'night';
 

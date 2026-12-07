@@ -47,10 +47,9 @@ const VALID_FONT_PRESETS = new Set<FontPresetId>([
   'emuflight',
   'europa',
   'evilm1',
-  'fpv-combat',
   'hemi',
-  'inav-clarity-medium',
   'ligen-rainbow',
+  'mainframe',
   'material-osd',
   'neue',
   'nexus',
@@ -77,8 +76,6 @@ const VALID_FONT_PRESETS = new Set<FontPresetId>([
   'visionplus',
   'walksnail-stock',
   'wtf-classic',
-  'wtf-kiss-ultra',
-  'wtf-quicksilver',
 ]);
 
 const VALID_SCALING_QUALITIES = new Set<ScalingQuality>([

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { ChevronDown, Moon, Sun, X } from 'lucide-react';
 import {
   BUILTIN_FONT_PRESETS,
@@ -8,6 +8,7 @@ import {
   resolveEffectiveFontResolution,
 } from '../osd/fontEngine';
 import { drawSrtFieldPreviewIcon, hasSrtFieldIcon } from '../osd/osdRenderer';
+import { extractDroppedFiles } from '../utils/droppedFiles';
 import type {
   FirmwareType,
   FontPresetId,
@@ -29,6 +30,10 @@ interface OsdOptionsModalProps {
   onResetCustomFont: () => void;
   onResetFont: () => void;
   srtTimeline: SrtTimeline | null;
+  onFilesDropped?: (
+    files: File[],
+    meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+  ) => void;
 }
 
 const FIRMWARE_LIST: FirmwareType[] = [
@@ -81,10 +86,13 @@ export function OsdOptionsModal({
   onResetCustomFont,
   onResetFont,
   srtTimeline,
+  onFilesDropped,
 }: OsdOptionsModalProps) {
   const [shouldRender, setShouldRender] = useState(open);
   const [slideIn, setSlideIn] = useState(open);
   const [fontMenuOpen, setFontMenuOpen] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
   const fontMenuRef = useRef<HTMLDivElement | null>(null);
   const fontListRef = useRef<HTMLUListElement | null>(null);
 
@@ -101,6 +109,8 @@ export function OsdOptionsModal({
       };
     } else {
       setFontMenuOpen(false);
+      dragDepthRef.current = 0;
+      setIsDraggingFiles(false);
       setSlideIn(false);
       const t = window.setTimeout(() => setShouldRender(false), 220);
       return () => window.clearTimeout(t);
@@ -170,6 +180,53 @@ export function OsdOptionsModal({
     'GndTemp',
   ];
 
+  const hasDraggedFiles = (e: DragEvent<HTMLDivElement>) =>
+    Array.from(e.dataTransfer?.types ?? []).includes('Files');
+
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!open || !onFilesDropped || !hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!open || !onFilesDropped || !hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!open || !onFilesDropped) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (!open || !onFilesDropped) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const nativeDt = e.nativeEvent.dataTransfer ?? e.dataTransfer;
+    void extractDroppedFiles(nativeDt, true).then((res) => {
+      if (res.files.length > 0 || res.hadDirectory || res.directoryBlocked) {
+        onFilesDropped(res.files, {
+          hadDirectory: res.hadDirectory,
+          directoryBlocked: res.directoryBlocked,
+        });
+      }
+    });
+  };
+
   return (
     <div
       onPointerDown={(e) => {
@@ -177,6 +234,10 @@ export function OsdOptionsModal({
           onClose();
         }
       }}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       className={`fixed inset-0 z-50 flex justify-end ${
         open ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
@@ -812,6 +873,14 @@ export function OsdOptionsModal({
           </button>
         </div>
       </div>
+
+      {isDraggingFiles && (
+        <div className="absolute inset-0 z-60 bg-amber-500/10 border-2 border-dashed border-amber-500 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
+          <div className="px-5 py-3 rounded-lg bg-white/95 dark:bg-[#14181F]/95 border border-amber-500/40 shadow-xl text-xs font-semibold text-slate-900 dark:text-slate-100">
+            Drop MP4, OSD, SRT, PNG font files, or folders
+          </div>
+        </div>
+      )}
     </div>
   );
 }

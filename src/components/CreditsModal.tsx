@@ -160,7 +160,7 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
                 >
-                  <span>WTFOS Classic, KISS Ultra &amp; Quicksilver (fpv-wtf)</span>
+                  <span>WTFOS Classic (fpv-wtf)</span>
                   <ExternalLink className="w-3 h-3 shrink-0" />
                 </a>
                 <span className="font-mono text-[10px]">GPL-3.0</span>
@@ -176,18 +176,6 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
                   <ExternalLink className="w-3 h-3 shrink-0" />
                 </a>
                 <span className="font-mono text-[10px]">GPL-3.0</span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <a
-                  href="https://github.com/ysoldak/digital-font-tools"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
-                >
-                  <span>FPVCombat by Yurii Soldak</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
-                <span className="font-mono text-[10px]">MIT</span>
               </li>
               <li className="flex items-center justify-between gap-2">
                 <a
@@ -212,6 +200,18 @@ export function CreditsModal({ open, onClose }: CreditsModalProps) {
                   <ExternalLink className="w-3 h-3 shrink-0" />
                 </a>
                 <span className="font-mono text-[10px]">GPL-3.0</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <a
+                  href="https://github.com/dukeflipchart/mainframe-font"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  <span>Mainframe by dukeflipchart</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <span className="font-mono text-[10px]">Community</span>
               </li>
               <li className="flex items-center justify-between gap-2">
                 <a

@@ -113,7 +113,7 @@ export interface LoadedFontAsset {
   id: string;
   name: string;
   isCustom: boolean;
-  imageBitmap: ImageBitmap;
+  imageBitmap: ImageBitmap | null;
   strips?: FontAtlasStrip[];
   imageWidth: number;
   imageHeight: number;

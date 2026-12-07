@@ -4,7 +4,6 @@ import {
   Eraser,
   FileCode2,
   FileVideo,
-  FolderOpen,
   HeartHandshake,
   Image as ImageIcon,
   Info,
@@ -49,7 +48,6 @@ interface TopBarProps {
   onAddToQueue: () => void;
   onOpenQueue: () => void;
   onOpenMp4: () => void;
-  onOpenFolder: () => void;
   onOpenOsd: () => void;
   onOpenSrt: () => void;
   onLoadFont: () => void;
@@ -101,7 +99,6 @@ export function TopBar({
   onAddToQueue,
   onOpenQueue,
   onOpenMp4,
-  onOpenFolder,
   onOpenOsd,
   onOpenSrt,
   onLoadFont,
@@ -182,18 +179,6 @@ export function TopBar({
                   <span className="text-[9px] text-slate-500 dark:text-slate-400">(font)</span>
                 </span>
               </button>
-
-              {playerMode && (
-                <button
-                  type="button"
-                  onClick={onOpenFolder}
-                  title="Select a folder to load all its MP4, OSD, SRT, and PNG files into the playlist"
-                  className={groupBtnNeutral}
-                >
-                  <FolderOpen className="w-3 h-3 shrink-0" />
-                  <span>folder</span>
-                </button>
-              )}
             </div>
           </div>
 

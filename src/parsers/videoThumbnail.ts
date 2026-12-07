@@ -44,17 +44,20 @@ function renderSourceToThumbnailDataUrl(
   const canvas = document.createElement('canvas');
   canvas.width = thumbW;
   canvas.height = thumbH;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) return null;
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, thumbW, thumbH);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
   try {
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return null;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, thumbW, thumbH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, 0, 0, thumbW, thumbH);
     return canvas.toDataURL('image/jpeg', 0.82);
   } catch {
     return null;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
 
@@ -86,21 +89,25 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
       }, 2500);
     });
 
-    let virtualCursor = 0;
-    for (let i = 0; i < metadataBoxes.length; i++) {
-      const box = metadataBoxes[i];
-      const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-      const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
-      const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
-      virtualCursor += safeAb.byteLength;
-      mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
-    }
-    mp4file.flush();
+    let info: Movie | null = null;
+    try {
+      let virtualCursor = 0;
+      for (let i = 0; i < metadataBoxes.length; i++) {
+        const box = metadataBoxes[i];
+        const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+        const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+        const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+        virtualCursor += safeAb.byteLength;
+        mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
+      }
+      mp4file.flush();
 
-    const info = await readyPromise;
-    if (readyTimer !== null) {
-      window.clearTimeout(readyTimer);
-      readyTimer = null;
+      info = await readyPromise;
+    } finally {
+      if (readyTimer !== null) {
+        window.clearTimeout(readyTimer);
+        readyTimer = null;
+      }
     }
     const vTrack = info?.videoTracks?.[0];
     if (!vTrack) return null;
@@ -227,6 +234,8 @@ async function extractThumbnailViaHtmlVideo(file: File): Promise<string | null> 
       if (settled) return;
       settled = true;
       window.clearTimeout(timeoutId);
+      video.onloadeddata = null;
+      video.onerror = null;
       video.removeAttribute('src');
       video.load();
       URL.revokeObjectURL(url);

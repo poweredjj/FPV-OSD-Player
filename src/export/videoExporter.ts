@@ -282,6 +282,11 @@ class RollingExportSampleReader {
     }
     return this.windowBytes.subarray(rel, rel + size);
   }
+
+  clear(): void {
+    this.windowBytes = null;
+    this.windowStart = 0;
+  }
 }
 
 interface DemuxedSampleRef {
@@ -463,40 +468,45 @@ async function resolveAndVerifyEncoderConfig(
   // Test up to top 8 distinct configs with a real VideoEncoder + dummy frame so GPU session
   // initialization errors ("Encoder creation error.") trigger automatic fallback before rendering.
   const testCanvas = new OffscreenCanvas(outWidth, outHeight);
-  const testCtx = testCanvas.getContext('2d', { alpha: false });
-  if (testCtx) {
-    testCtx.fillStyle = '#000';
-    testCtx.fillRect(0, 0, outWidth, outHeight);
-  }
+  try {
+    const testCtx = testCanvas.getContext('2d', { alpha: false });
+    if (testCtx) {
+      testCtx.fillStyle = '#000';
+      testCtx.fillRect(0, 0, outWidth, outHeight);
+    }
 
-  for (let i = 0; i < Math.min(supportedConfigs.length, 8); i++) {
-    const cfg = supportedConfigs[i];
-    let probeErr: unknown = null;
-    const probe = new VideoEncoder({
-      output: () => {},
-      error: (err) => {
-        probeErr = err;
-      },
-    });
-    try {
-      probe.configure(cfg);
-      const dummyFrame = new VideoFrame(testCanvas, { timestamp: 0, duration: 16667 });
-      probe.encode(dummyFrame, { keyFrame: true });
-      dummyFrame.close();
-      await probe.flush();
-      if (!probeErr && probe.state !== 'closed') {
-        probe.close();
-        return cfg;
-      }
-    } catch (err) {
-      probeErr = err;
-    } finally {
+    for (let i = 0; i < Math.min(supportedConfigs.length, 8); i++) {
+      const cfg = supportedConfigs[i];
+      let probeErr: unknown = null;
+      const probe = new VideoEncoder({
+        output: () => {},
+        error: (err) => {
+          probeErr = err;
+        },
+      });
       try {
-        if (probe.state !== 'closed') probe.close();
-      } catch {
-        // ignore
+        probe.configure(cfg);
+        const dummyFrame = new VideoFrame(testCanvas, { timestamp: 0, duration: 16667 });
+        probe.encode(dummyFrame, { keyFrame: true });
+        dummyFrame.close();
+        await probe.flush();
+        if (!probeErr && probe.state !== 'closed') {
+          probe.close();
+          return cfg;
+        }
+      } catch (err) {
+        probeErr = err;
+      } finally {
+        try {
+          if (probe.state !== 'closed') probe.close();
+        } catch {
+          // ignore
+        }
       }
     }
+  } finally {
+    testCanvas.width = 0;
+    testCanvas.height = 0;
   }
 
   throw new Error(
@@ -506,18 +516,26 @@ async function resolveAndVerifyEncoderConfig(
   );
 }
 
-async function demuxSourceFileSamples(
-  file: File,
-  signal: AbortSignal
-): Promise<{
-  mp4file: ISOFile;
-  info: Movie;
-  videoTrackId: number;
-  audioTrackId: number;
+interface DemuxedSourceResult {
+  srcWidth: number;
+  srcHeight: number;
+  videoCodec: string;
+  videoTimescale: number;
+  decoderDescription: Uint8Array | undefined;
+  audioCodec: string | undefined;
+  audioSampleRate: number;
+  audioChannels: number;
+  audioTimescale: number;
+  audioSpecificConfig: Uint8Array | undefined;
   videoSamples: DemuxedSampleRef[];
   audioSamples: DemuxedSampleRef[];
   samplesContainInlineData: boolean;
-}> {
+}
+
+async function demuxSourceFileSamples(
+  file: File,
+  signal: AbortSignal
+): Promise<DemuxedSourceResult> {
   const topBoxes = await readTopLevelBoxes(file);
   const metadataBoxes = topBoxes.filter((b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024);
 
@@ -539,24 +557,28 @@ async function demuxSourceFileSamples(
     }, 4000);
   });
 
-  if (metadataBoxes.length > 0) {
-    let virtualCursor = 0;
-    for (let i = 0; i < metadataBoxes.length; i++) {
-      if (signal.aborted) throw new Error('Render cancelled.');
-      const box = metadataBoxes[i];
-      const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-      const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
-      const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
-      virtualCursor += safeAb.byteLength;
-      mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
+  let info: Movie | null = null;
+  try {
+    if (metadataBoxes.length > 0) {
+      let virtualCursor = 0;
+      for (let i = 0; i < metadataBoxes.length; i++) {
+        if (signal.aborted) throw new Error('Render cancelled.');
+        const box = metadataBoxes[i];
+        const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+        const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+        const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+        virtualCursor += safeAb.byteLength;
+        mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
+      }
+      mp4file.flush();
     }
-    mp4file.flush();
-  }
 
-  const info = await readyPromise;
-  if (readyTimer !== null) {
-    clearTimeout(readyTimer);
-    readyTimer = null;
+    info = await readyPromise;
+  } finally {
+    if (readyTimer !== null) {
+      clearTimeout(readyTimer);
+      readyTimer = null;
+    }
   }
   const vTrack = info?.videoTracks?.[0];
   if (!info || !vTrack) {
@@ -571,13 +593,25 @@ async function demuxSourceFileSamples(
     : undefined;
 
   if (vTrak?.samples && vTrak.samples.length > 0) {
+    const audioSampleRate = aTrack?.audio?.sample_rate || 48000;
+    const audioChannels = aTrack?.audio?.channel_count || 2;
+    const audioSamples = aTrak?.samples ?? [];
+    const hasAudio = Boolean(aTrack && audioSamples.length > 0);
     return {
-      mp4file,
-      info,
-      videoTrackId: vTrack.id,
-      audioTrackId: aTrack?.id ?? -1,
+      srcWidth: vTrack.video?.width || 0,
+      srcHeight: vTrack.video?.height || 0,
+      videoCodec: vTrack.codec,
+      videoTimescale: vTrack.timescale || vTrak.samples[0]?.timescale || 90000,
+      decoderDescription: extractDecoderDescription(mp4file, vTrack.id),
+      audioCodec: aTrack?.codec,
+      audioSampleRate,
+      audioChannels,
+      audioTimescale: aTrack?.timescale || audioSampleRate,
+      audioSpecificConfig: hasAudio
+        ? extractAudioSpecificConfig(mp4file, aTrack!.id, audioSampleRate, audioChannels)
+        : undefined,
       videoSamples: vTrak.samples,
-      audioSamples: aTrak?.samples ?? [],
+      audioSamples,
       samplesContainInlineData: false,
     };
   }
@@ -631,11 +665,25 @@ async function demuxSourceFileSamples(
     throw new Error('Could not extract video frames from this container.');
   }
 
+  const fVidTrack = fInfo.videoTracks[0];
+  const fAudTrack = fragAudId !== -1 ? fInfo.audioTracks.find((t) => t.id === fragAudId) : undefined;
+  const fAudioRate = fAudTrack?.audio?.sample_rate || 48000;
+  const fAudioCh = fAudTrack?.audio?.channel_count || 2;
+  const hasFragAudio = Boolean(fAudTrack && fragAudioSamples.length > 0);
+
   return {
-    mp4file: fragFile,
-    info: fInfo,
-    videoTrackId: fragVidId,
-    audioTrackId: fragAudId,
+    srcWidth: fVidTrack?.video?.width || 0,
+    srcHeight: fVidTrack?.video?.height || 0,
+    videoCodec: fVidTrack?.codec || vTrack.codec,
+    videoTimescale: fVidTrack?.timescale || fragVideoSamples[0]?.timescale || 90000,
+    decoderDescription: extractDecoderDescription(fragFile, fragVidId),
+    audioCodec: fAudTrack?.codec,
+    audioSampleRate: fAudioRate,
+    audioChannels: fAudioCh,
+    audioTimescale: fAudTrack?.timescale || fAudioRate,
+    audioSpecificConfig: hasFragAudio
+      ? extractAudioSpecificConfig(fragFile, fragAudId, fAudioRate, fAudioCh)
+      : undefined,
     videoSamples: fragVideoSamples,
     audioSamples: fragAudioSamples,
     samplesContainInlineData: true,
@@ -887,6 +935,13 @@ function createVideoFrameScaler(
               gl.deleteProgram(prog);
               gl.deleteShader(vs);
               gl.deleteShader(fs);
+              try {
+                gl.getExtension('WEBGL_lose_context')?.loseContext();
+              } catch {
+                // ignore
+              }
+              glCanvas.width = 0;
+              glCanvas.height = 0;
             },
           };
         }
@@ -894,6 +949,16 @@ function createVideoFrameScaler(
       if (vs) gl.deleteShader(vs);
       if (fs) gl.deleteShader(fs);
       if (prog) gl.deleteProgram(prog);
+      try {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        // ignore
+      }
+      glCanvas.width = 0;
+      glCanvas.height = 0;
+    } else {
+      glCanvas.width = 0;
+      glCanvas.height = 0;
     }
   } catch {
     // Fallback below
@@ -947,14 +1012,23 @@ async function exportViaWebCodecs(
   });
 
   // 1. Demux source MP4 metadata directly (handles moov before OR after mdat cleanly)
-  const { mp4file, info, videoTrackId, audioTrackId, videoSamples, audioSamples, samplesContainInlineData } =
-    await demuxSourceFileSamples(file, signal);
+  const demuxed = await demuxSourceFileSamples(file, signal);
+  const {
+    videoCodec,
+    videoTimescale: vTimescale,
+    decoderDescription,
+    audioCodec,
+    audioSampleRate,
+    audioChannels,
+    audioTimescale: audioTs,
+    audioSpecificConfig,
+    videoSamples,
+    audioSamples,
+    samplesContainInlineData,
+  } = demuxed;
 
-  const vTrack = info.videoTracks[0];
-  const aTrack = audioTrackId !== -1 ? info.audioTracks.find((t) => t.id === audioTrackId) : undefined;
-
-  const srcWidth = vTrack.video?.width || params.videoInfo.width || 1920;
-  const srcHeight = vTrack.video?.height || params.videoInfo.height || 1080;
+  const srcWidth = demuxed.srcWidth || params.videoInfo.width || 1920;
+  const srcHeight = demuxed.srcHeight || params.videoInfo.height || 1080;
   const { width: outWidth, height: outHeight } = computeTargetDimensions(
     srcWidth,
     srcHeight,
@@ -964,24 +1038,23 @@ async function exportViaWebCodecs(
   const totalFrames =
     videoSamples.length || Math.max(1, Math.round(params.videoInfo.durationSec * fps));
 
-  const decoderDescription = extractDecoderDescription(mp4file, videoTrackId);
   const decoderConfigs: VideoDecoderConfig[] = [
     {
-      codec: vTrack.codec,
+      codec: videoCodec,
       codedWidth: srcWidth,
       codedHeight: srcHeight,
       description: decoderDescription,
       hardwareAcceleration: 'prefer-hardware',
     },
     {
-      codec: vTrack.codec,
+      codec: videoCodec,
       codedWidth: srcWidth,
       codedHeight: srcHeight,
       description: decoderDescription,
       hardwareAcceleration: 'no-preference',
     },
     {
-      codec: vTrack.codec,
+      codec: videoCodec,
       description: decoderDescription,
       hardwareAcceleration: 'no-preference',
     },
@@ -1000,7 +1073,7 @@ async function exportViaWebCodecs(
     }
   }
   if (!decoderConfig) {
-    throw new Error(`Browser WebCodecs cannot decode input codec "${vTrack.codec}".`);
+    throw new Error(`Browser WebCodecs cannot decode input codec "${videoCodec}".`);
   }
 
   const targetBitrateBps = Math.round(renderOptions.bitrateMbps * 1_000_000);
@@ -1014,12 +1087,7 @@ async function exportViaWebCodecs(
 
   const target = new ArrayBufferTarget();
   const muxerCodec: 'avc' | 'hevc' = encoderChoice === 'webcodecs-hevc' ? 'hevc' : 'avc';
-  const hasPassthroughAudio = Boolean(aTrack && audioSamples.length > 0);
-  const audioSampleRate = aTrack?.audio?.sample_rate || 48000;
-  const audioChannels = aTrack?.audio?.channel_count || 2;
-  const audioSpecificConfig = hasPassthroughAudio
-    ? extractAudioSpecificConfig(mp4file, aTrack!.id, audioSampleRate, audioChannels)
-    : undefined;
+  const hasPassthroughAudio = Boolean(audioCodec && audioSamples.length > 0);
 
   const muxer = new Muxer({
     target,
@@ -1040,64 +1108,69 @@ async function exportViaWebCodecs(
   });
 
   const canvas = new OffscreenCanvas(outWidth, outHeight);
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) {
-    throw new Error('Could not acquire 2D OffscreenCanvas rendering context.');
-  }
-
   const overlayCanvas = new OffscreenCanvas(outWidth, outHeight);
-  const overlayCtx = overlayCanvas.getContext('2d');
-  const frameScaler = createVideoFrameScaler(
-    srcWidth,
-    srcHeight,
-    outWidth,
-    outHeight,
-    renderOptions.scalingQuality ?? 'lanczos'
-  );
-  let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
-  let lastSrtCue: ReturnType<typeof findSrtCueAtTime> | undefined = undefined;
-  let overlayHasContent = false;
+  let frameScaler: VideoFrameScaler | null = null;
+  let videoEncoder: VideoEncoder | null = null;
+  let videoDecoder: VideoDecoder | null = null;
+  const videoReader = new RollingExportSampleReader(file);
 
   let encodeError: Error | null = null;
   let encodedFrames = 0;
   let hasEncoderMetadata = false;
   const startWall = performance.now();
-  let lastProgressAt = 0;
 
-  const videoEncoder = new VideoEncoder({
-    output: (chunk, metadata) => {
-      if (metadata?.decoderConfig) {
-        hasEncoderMetadata = true;
-      }
-      muxer.addVideoChunk(chunk, metadata);
-      encodedFrames++;
-    },
-    error: (err) => {
-      encodeError = err instanceof Error ? err : new Error(String(err));
-    },
-  });
+  try {
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) {
+      throw new Error('Could not acquire 2D OffscreenCanvas rendering context.');
+    }
 
-  videoEncoder.configure(verifiedEncoderConfig);
+    const overlayCtx = overlayCanvas.getContext('2d');
+    frameScaler = createVideoFrameScaler(
+      srcWidth,
+      srcHeight,
+      outWidth,
+      outHeight,
+      renderOptions.scalingQuality ?? 'lanczos'
+    );
+    let lastOsdFrame: ReturnType<typeof findOsdFrameAtTime> | undefined = undefined;
+    let lastSrtCue: ReturnType<typeof findSrtCueAtTime> | undefined = undefined;
+    let overlayHasContent = false;
+    let lastProgressAt = 0;
 
-  let decodedFrames = 0;
-  const defaultFrameDurUs = Math.round(1_000_000 / fps);
-  const keyFrameInterval = Math.max(30, fps * 2);
+    videoEncoder = new VideoEncoder({
+      output: (chunk, metadata) => {
+        if (metadata?.decoderConfig) {
+          hasEncoderMetadata = true;
+        }
+        muxer.addVideoChunk(chunk, metadata);
+        encodedFrames++;
+      },
+      error: (err) => {
+        encodeError = err instanceof Error ? err : new Error(String(err));
+      },
+    });
 
-  // Normalize base timestamp if source timestamps start at an offset > 0 or near 0
-  const vTimescale = vTrack.timescale || videoSamples[0]?.timescale || 90000;
-  let minSampleCts = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < Math.min(videoSamples.length, 32); i++) {
-    if (videoSamples[i].cts < minSampleCts) minSampleCts = videoSamples[i].cts;
-  }
-  const baseCts =
-    Number.isFinite(minSampleCts) && (minSampleCts < 0 || minSampleCts < 0.5 * vTimescale)
-      ? minSampleCts
-      : 0;
+    videoEncoder.configure(verifiedEncoderConfig);
 
-  const videoDecoder = new VideoDecoder({
+    let decodedFrames = 0;
+    const defaultFrameDurUs = Math.round(1_000_000 / fps);
+    const keyFrameInterval = Math.max(30, fps * 2);
+
+    // Normalize base timestamp if source timestamps start at an offset > 0 or near 0
+    let minSampleCts = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < Math.min(videoSamples.length, 32); i++) {
+      if (videoSamples[i].cts < minSampleCts) minSampleCts = videoSamples[i].cts;
+    }
+    const baseCts =
+      Number.isFinite(minSampleCts) && (minSampleCts < 0 || minSampleCts < 0.5 * vTimescale)
+        ? minSampleCts
+        : 0;
+
+    videoDecoder = new VideoDecoder({
     output: (frame) => {
       try {
-        frameScaler.drawFrame(ctx, frame);
+        frameScaler!.drawFrame(ctx, frame);
         const timeMs = (frame.timestamp ?? 0) / 1000;
         const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
         const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
@@ -1148,7 +1221,7 @@ async function exportViaWebCodecs(
         frame.close();
 
         const isKeyFrame = decodedFrames % keyFrameInterval === 0;
-        videoEncoder.encode(composited, { keyFrame: isKeyFrame });
+        videoEncoder!.encode(composited, { keyFrame: isKeyFrame });
         composited.close();
         decodedFrames++;
 
@@ -1185,25 +1258,22 @@ async function exportViaWebCodecs(
   const waitForQueueSlot = () =>
     new Promise<void>((resolve) => {
       let settled = false;
+      let timerId = 0;
       const done = () => {
         if (settled) return;
         settled = true;
-        videoDecoder.ondequeue = null;
-        videoEncoder.ondequeue = null;
+        clearTimeout(timerId);
+        if (videoDecoder) videoDecoder.ondequeue = null;
+        if (videoEncoder) videoEncoder.ondequeue = null;
         resolve();
       };
-      videoDecoder.ondequeue = done;
-      videoEncoder.ondequeue = done;
-      setTimeout(done, 16);
+      videoDecoder!.ondequeue = done;
+      videoEncoder!.ondequeue = done;
+      timerId = window.setTimeout(done, 16);
     });
 
-  const videoReader = new RollingExportSampleReader(file);
-
-  try {
     for (let i = 0; i < videoSamples.length; i++) {
       if (signal.aborted) {
-        videoDecoder.close();
-        videoEncoder.close();
         throw new Error('Render cancelled.');
       }
       if (encodeError) throw encodeError;
@@ -1217,6 +1287,9 @@ async function exportViaWebCodecs(
       const sampleData = samplesContainInlineData
         ? s.data
         : await videoReader.readSample(s.offset, s.size);
+      if (samplesContainInlineData) {
+        s.data = undefined;
+      }
       if (!sampleData || sampleData.byteLength === 0) continue;
 
       const timescale = s.timescale || vTimescale;
@@ -1239,7 +1312,29 @@ async function exportViaWebCodecs(
     await videoEncoder.flush();
     videoEncoder.close();
   } finally {
-    frameScaler.dispose();
+    frameScaler?.dispose();
+    videoReader.clear();
+    if (videoDecoder && videoDecoder.state !== 'closed') {
+      try {
+        videoDecoder.ondequeue = null;
+        videoDecoder.close();
+      } catch {
+        // ignore
+      }
+    }
+    if (videoEncoder && videoEncoder.state !== 'closed') {
+      try {
+        videoEncoder.ondequeue = null;
+        videoEncoder.close();
+      } catch {
+        // ignore
+      }
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    overlayCanvas.width = 0;
+    overlayCanvas.height = 0;
+    videoSamples.length = 0;
   }
 
   if (encodeError) throw encodeError;
@@ -1248,7 +1343,7 @@ async function exportViaWebCodecs(
     throw new Error('No video frames were encoded. Verify source codec compatibility and try again.');
   }
 
-  if (hasPassthroughAudio && aTrack) {
+  if (hasPassthroughAudio && audioCodec) {
     onProgress({
       status: 'muxing',
       progress: 98,
@@ -1262,40 +1357,47 @@ async function exportViaWebCodecs(
       errorMessage: null,
     });
 
-    const audioTs = aTrack.timescale || audioSampleRate;
     const audioReader = new RollingExportSampleReader(file);
     let audioMetaSent = false;
 
-    for (let i = 0; i < audioSamples.length; i++) {
-      if (signal.aborted) throw new Error('Render cancelled.');
-      const s = audioSamples[i];
-      const audioData = samplesContainInlineData
-        ? s.data
-        : await audioReader.readSample(s.offset, s.size);
-      if (!audioData || audioData.byteLength === 0) continue;
+    try {
+      for (let i = 0; i < audioSamples.length; i++) {
+        if (signal.aborted) throw new Error('Render cancelled.');
+        const s = audioSamples[i];
+        const audioData = samplesContainInlineData
+          ? s.data
+          : await audioReader.readSample(s.offset, s.size);
+        if (samplesContainInlineData) {
+          s.data = undefined;
+        }
+        if (!audioData || audioData.byteLength === 0) continue;
 
-      const tsUs = Math.max(0, Math.round((s.cts / (s.timescale || audioTs)) * 1_000_000));
-      const durUs = Math.max(1, Math.round((s.duration / (s.timescale || audioTs)) * 1_000_000));
-      const chunk = new EncodedAudioChunk({
-        type: 'key',
-        timestamp: tsUs,
-        duration: durUs,
-        data: audioData,
-      });
-
-      if (!audioMetaSent && audioSpecificConfig) {
-        audioMetaSent = true;
-        muxer.addAudioChunk(chunk, {
-          decoderConfig: {
-            codec: aTrack.codec || 'mp4a.40.2',
-            sampleRate: audioSampleRate,
-            numberOfChannels: audioChannels,
-            description: audioSpecificConfig,
-          },
+        const tsUs = Math.max(0, Math.round((s.cts / (s.timescale || audioTs)) * 1_000_000));
+        const durUs = Math.max(1, Math.round((s.duration / (s.timescale || audioTs)) * 1_000_000));
+        const chunk = new EncodedAudioChunk({
+          type: 'key',
+          timestamp: tsUs,
+          duration: durUs,
+          data: audioData,
         });
-      } else {
-        muxer.addAudioChunk(chunk);
+
+        if (!audioMetaSent && audioSpecificConfig) {
+          audioMetaSent = true;
+          muxer.addAudioChunk(chunk, {
+            decoderConfig: {
+              codec: audioCodec || 'mp4a.40.2',
+              sampleRate: audioSampleRate,
+              numberOfChannels: audioChannels,
+              description: audioSpecificConfig,
+            },
+          });
+        } else {
+          muxer.addAudioChunk(chunk);
+        }
       }
+    } finally {
+      audioReader.clear();
+      audioSamples.length = 0;
     }
   }
 

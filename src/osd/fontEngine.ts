@@ -81,6 +81,67 @@ const RESOLUTION_SUFFIX: Record<FontResolution, string> = {
 const MAX_CACHED_FONTS = 6;
 const resolvedFontCache = new Map<string, LoadedFontAsset>();
 const pendingFontCache = new Map<string, Promise<LoadedFontAsset>>();
+const fontPinCounts = new Map<LoadedFontAsset, number>();
+const pendingDisposalAssets = new Set<LoadedFontAsset>();
+
+export function disposeFontAsset(asset: LoadedFontAsset | null | undefined): void {
+  if (!asset) return;
+  if (asset.imageBitmap) {
+    try {
+      asset.imageBitmap.close();
+    } catch {
+      // ignore
+    }
+    asset.imageBitmap = null;
+  }
+  if (asset.strips) {
+    for (const strip of asset.strips) {
+      try {
+        strip.bitmap.close();
+      } catch {
+        // ignore
+      }
+    }
+    asset.strips = undefined;
+  }
+}
+
+export function retainFontAsset(asset: LoadedFontAsset | null | undefined): void {
+  if (!asset) return;
+  pendingDisposalAssets.delete(asset);
+  fontPinCounts.set(asset, (fontPinCounts.get(asset) ?? 0) + 1);
+}
+
+export function releaseFontAsset(asset: LoadedFontAsset | null | undefined): void {
+  if (!asset) return;
+  const cur = fontPinCounts.get(asset) ?? 0;
+  if (cur <= 1) {
+    fontPinCounts.delete(asset);
+    if (pendingDisposalAssets.has(asset) || asset.isCustom) {
+      pendingDisposalAssets.delete(asset);
+      disposeFontAsset(asset);
+    }
+  } else {
+    fontPinCounts.set(asset, cur - 1);
+  }
+}
+
+function scheduleOrDisposeFontAsset(asset: LoadedFontAsset): void {
+  if ((fontPinCounts.get(asset) ?? 0) > 0) {
+    pendingDisposalAssets.add(asset);
+  } else {
+    pendingDisposalAssets.delete(asset);
+    disposeFontAsset(asset);
+  }
+}
+
+export function clearBuiltInFontCache(): void {
+  for (const asset of resolvedFontCache.values()) {
+    scheduleOrDisposeFontAsset(asset);
+  }
+  resolvedFontCache.clear();
+  pendingFontCache.clear();
+}
 
 function buildFontCacheKey(
   preset: FontPresetId,
@@ -116,8 +177,12 @@ function touchResolvedFontCache(cacheKey: string, asset: LoadedFontAsset): void 
   while (resolvedFontCache.size > MAX_CACHED_FONTS) {
     const oldestKey = resolvedFontCache.keys().next().value;
     if (oldestKey === undefined) break;
+    const evicted = resolvedFontCache.get(oldestKey);
     resolvedFontCache.delete(oldestKey);
     pendingFontCache.delete(oldestKey);
+    if (evicted) {
+      scheduleOrDisposeFontAsset(evicted);
+    }
   }
 }
 
@@ -229,19 +294,24 @@ async function applyNightVisionTint(source: ImageBitmap): Promise<ImageBitmap> {
   const canvas = document.createElement('canvas');
   canvas.width = source.width;
   canvas.height = source.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return source;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return source;
 
-  ctx.drawImage(source, 0, 0);
-  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const d = imgData.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    d[i] = Math.max(0, Math.round(d[i] * 0.62 - 12));
-    d[i + 2] = Math.max(0, Math.round(d[i + 2] * 0.62 - 12));
+    ctx.drawImage(source, 0, 0);
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      d[i] = Math.max(0, Math.round(d[i] * 0.62 - 12));
+      d[i + 2] = Math.max(0, Math.round(d[i + 2] * 0.62 - 12));
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return await createImageBitmap(canvas);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
-  ctx.putImageData(imgData, 0, 0);
-  return createImageBitmap(canvas);
 }
 
 const STRIP_CHUNK_ROWS = 32;
@@ -266,17 +336,21 @@ async function resizeStripBitmap(
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = srcW;
   srcCanvas.height = srcH;
-  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
-  if (!srcCtx) return stripBitmap;
-  srcCtx.imageSmoothingEnabled = false;
-  srcCtx.drawImage(stripBitmap, 0, 0);
-  const src = srcCtx.getImageData(0, 0, srcW, srcH).data;
-
   const dstCanvas = document.createElement('canvas');
   dstCanvas.width = targetStripWidth;
   dstCanvas.height = targetStripHeight;
-  const dstCtx = dstCanvas.getContext('2d');
-  if (!dstCtx) return stripBitmap;
+  let cellSrcCanvas: HTMLCanvasElement | null = null;
+  let cellDstCanvas: HTMLCanvasElement | null = null;
+
+  try {
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    if (!srcCtx) return stripBitmap;
+    srcCtx.imageSmoothingEnabled = false;
+    srcCtx.drawImage(stripBitmap, 0, 0);
+    const src = srcCtx.getImageData(0, 0, srcW, srcH).data;
+
+    const dstCtx = dstCanvas.getContext('2d');
+    if (!dstCtx) return stripBitmap;
 
   if (targetGlyphW < srcGlyphW && targetGlyphH < srcGlyphH) {
     const dstImg = dstCtx.createImageData(targetStripWidth, targetStripHeight);
@@ -361,16 +435,16 @@ async function resizeStripBitmap(
     }
 
     dstCtx.putImageData(dstImg, 0, 0);
-    return createImageBitmap(dstCanvas);
+    return await createImageBitmap(dstCanvas);
   }
 
   // Isolate each glyph cell onto its own scratch canvas before upscaling so bicubic
   // filtering clamps strictly to that glyph's boundaries and never bleeds adjacent rows/pages.
-  const cellSrcCanvas = document.createElement('canvas');
+  cellSrcCanvas = document.createElement('canvas');
   cellSrcCanvas.width = srcGlyphW;
   cellSrcCanvas.height = srcGlyphH;
   const cellSrcCtx = cellSrcCanvas.getContext('2d');
-  const cellDstCanvas = document.createElement('canvas');
+  cellDstCanvas = document.createElement('canvas');
   cellDstCanvas.width = targetGlyphW;
   cellDstCanvas.height = targetGlyphH;
   const cellDstCtx = cellDstCanvas.getContext('2d');
@@ -423,7 +497,21 @@ async function resizeStripBitmap(
     }
   }
 
-  return createImageBitmap(dstCanvas);
+  return await createImageBitmap(dstCanvas);
+  } finally {
+    srcCanvas.width = 0;
+    srcCanvas.height = 0;
+    dstCanvas.width = 0;
+    dstCanvas.height = 0;
+    if (cellSrcCanvas) {
+      cellSrcCanvas.width = 0;
+      cellSrcCanvas.height = 0;
+    }
+    if (cellDstCanvas) {
+      cellDstCanvas.width = 0;
+      cellDstCanvas.height = 0;
+    }
+  }
 }
 
 /**
@@ -448,46 +536,57 @@ async function buildSafeFontStrips(
   }
 
   const strips: FontAtlasStrip[] = [];
-  for (let startRow = 0; startRow < geom.rowsInSheet; startRow += STRIP_CHUNK_ROWS) {
-    const rows = Math.min(STRIP_CHUNK_ROWS, geom.rowsInSheet - startRow);
-    const sy = startRow * geom.glyphHeight;
-    const sh = rows * geom.glyphHeight;
+  try {
+    for (let startRow = 0; startRow < geom.rowsInSheet; startRow += STRIP_CHUNK_ROWS) {
+      const rows = Math.min(STRIP_CHUNK_ROWS, geom.rowsInSheet - startRow);
+      const sy = startRow * geom.glyphHeight;
+      const sh = rows * geom.glyphHeight;
 
-    let stripBitmap: ImageBitmap;
-    try {
-      stripBitmap = await createImageBitmap(blob, 0, sy, rawBitmap.width, sh);
-    } catch {
-      stripBitmap = await createImageBitmap(rawBitmap, 0, sy, rawBitmap.width, sh);
+      let stripBitmap: ImageBitmap;
+      try {
+        stripBitmap = await createImageBitmap(blob, 0, sy, rawBitmap.width, sh);
+      } catch {
+        stripBitmap = await createImageBitmap(rawBitmap, 0, sy, rawBitmap.width, sh);
+      }
+
+      if (needsNightTint) {
+        const tinted = await applyNightVisionTint(stripBitmap);
+        if (tinted !== stripBitmap) {
+          stripBitmap.close();
+          stripBitmap = tinted;
+        }
+      }
+
+      if (needsResize) {
+        const resized = await resizeStripBitmap(
+          stripBitmap,
+          geom.glyphWidth,
+          geom.glyphHeight,
+          targetGlyphW,
+          targetGlyphH,
+          geom.pages,
+          rows
+        );
+        if (resized !== stripBitmap) {
+          stripBitmap.close();
+          stripBitmap = resized;
+        }
+      }
+
+      strips.push({ startRow, rows, bitmap: stripBitmap });
     }
 
-    if (needsNightTint) {
-      const tinted = await applyNightVisionTint(stripBitmap);
-      if (tinted !== stripBitmap) {
-        stripBitmap.close();
-        stripBitmap = tinted;
+    return strips;
+  } catch (err) {
+    for (const s of strips) {
+      try {
+        s.bitmap.close();
+      } catch {
+        // ignore
       }
     }
-
-    if (needsResize) {
-      const resized = await resizeStripBitmap(
-        stripBitmap,
-        geom.glyphWidth,
-        geom.glyphHeight,
-        targetGlyphW,
-        targetGlyphH,
-        geom.pages,
-        rows
-      );
-      if (resized !== stripBitmap) {
-        stripBitmap.close();
-        stripBitmap = resized;
-      }
-    }
-
-    strips.push({ startRow, rows, bitmap: stripBitmap });
+    throw err;
   }
-
-  return strips;
 }
 
 /**
@@ -576,23 +675,37 @@ export function detectFontAtlasGeometry(width: number, height: number): FontAtla
 }
 
 export async function loadCustomPngFont(blob: Blob, name: string): Promise<LoadedFontAsset> {
-  const imageBitmap = await createImageBitmap(blob);
-  const geom = detectFontAtlasGeometry(imageBitmap.width, imageBitmap.height);
-  const strips = await buildSafeFontStrips(blob, imageBitmap, geom, false);
-  return {
-    id: `custom-${name}`,
-    name,
-    isCustom: true,
-    imageBitmap,
-    strips,
-    imageWidth: imageBitmap.width,
-    imageHeight: imageBitmap.height,
-    glyphWidth: geom.glyphWidth,
-    glyphHeight: geom.glyphHeight,
-    glyphCount: geom.glyphCount,
-    pages: geom.pages,
-    colorMode: geom.colorMode,
-  };
+  const rawBitmap = await createImageBitmap(blob);
+  const imageWidth = rawBitmap.width;
+  const imageHeight = rawBitmap.height;
+  try {
+    const geom = detectFontAtlasGeometry(imageWidth, imageHeight);
+    const strips = await buildSafeFontStrips(blob, rawBitmap, geom, false);
+    if (strips && strips.length > 0) {
+      rawBitmap.close();
+    }
+    return {
+      id: `custom-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      isCustom: true,
+      imageBitmap: strips && strips.length > 0 ? null : rawBitmap,
+      strips,
+      imageWidth,
+      imageHeight,
+      glyphWidth: geom.glyphWidth,
+      glyphHeight: geom.glyphHeight,
+      glyphCount: geom.glyphCount,
+      pages: geom.pages,
+      colorMode: geom.colorMode,
+    };
+  } catch (err) {
+    try {
+      rawBitmap.close();
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
 }
 
 /**
@@ -649,50 +762,65 @@ export async function generateBuiltInFontAsset(
       }
       const blob = await res.blob();
       const rawBitmap = await createImageBitmap(blob);
-      const geom = detectFontAtlasGeometry(rawBitmap.width, rawBitmap.height);
-      const targetDims = TARGET_GLYPH_DIMS[effectiveResolution] ?? {
-        gw: geom.glyphWidth,
-        gh: geom.glyphHeight,
-      };
-      const isStripSheet = geom.colsInSheet === geom.pages;
-      const finalGlyphW = isStripSheet ? targetDims.gw : geom.glyphWidth;
-      const finalGlyphH = isStripSheet ? targetDims.gh : geom.glyphHeight;
-      const strips = await buildSafeFontStrips(
-        blob,
-        rawBitmap,
-        geom,
-        needsSyntheticNightTint,
-        finalGlyphW,
-        finalGlyphH
-      );
-      const imageBitmap =
-        needsSyntheticNightTint && !strips
-          ? await applyNightVisionTint(rawBitmap)
-          : rawBitmap;
-      if (imageBitmap !== rawBitmap) {
-        rawBitmap.close();
+      const rawW = rawBitmap.width;
+      const rawH = rawBitmap.height;
+      try {
+        const geom = detectFontAtlasGeometry(rawW, rawH);
+        const targetDims = TARGET_GLYPH_DIMS[effectiveResolution] ?? {
+          gw: geom.glyphWidth,
+          gh: geom.glyphHeight,
+        };
+        const isStripSheet = geom.colsInSheet === geom.pages;
+        const finalGlyphW = isStripSheet ? targetDims.gw : geom.glyphWidth;
+        const finalGlyphH = isStripSheet ? targetDims.gh : geom.glyphHeight;
+        const strips = await buildSafeFontStrips(
+          blob,
+          rawBitmap,
+          geom,
+          needsSyntheticNightTint,
+          finalGlyphW,
+          finalGlyphH
+        );
+        let imageBitmap: ImageBitmap | null = null;
+        if (strips && strips.length > 0) {
+          rawBitmap.close();
+        } else if (needsSyntheticNightTint) {
+          imageBitmap = await applyNightVisionTint(rawBitmap);
+          if (imageBitmap !== rawBitmap) {
+            rawBitmap.close();
+          }
+        } else {
+          imageBitmap = rawBitmap;
+        }
+        const rawLabel =
+          BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
+        const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
+        const variantSuffix = variant === 'night' ? ' · Night' : '';
+        const asset: LoadedFontAsset = {
+          id: `${preset}-${effectiveResolution}-${variant}-${firmware}`,
+          name: `${cleanLabel} (${effectiveResolution})${variantSuffix}`,
+          isCustom: false,
+          imageBitmap,
+          strips,
+          imageWidth: isStripSheet ? finalGlyphW * geom.pages : rawW,
+          imageHeight: isStripSheet ? finalGlyphH * geom.rowsInSheet : rawH,
+          glyphWidth: finalGlyphW,
+          glyphHeight: finalGlyphH,
+          glyphCount: geom.glyphCount,
+          pages: geom.pages,
+          colorMode: geom.colorMode,
+        };
+        touchResolvedFontCache(cacheKey, asset);
+        pendingFontCache.delete(cacheKey);
+        return asset;
+      } catch (err) {
+        try {
+          rawBitmap.close();
+        } catch {
+          // ignore
+        }
+        throw err;
       }
-      const rawLabel =
-        BUILTIN_FONT_PRESETS.find((p) => p.id === preset)?.label ?? 'Europa';
-      const cleanLabel = rawLabel.replace(/\s*\(Default\)$/, '');
-      const variantSuffix = variant === 'night' ? ' · Night' : '';
-      const asset: LoadedFontAsset = {
-        id: `${preset}-${effectiveResolution}-${variant}-${firmware}`,
-        name: `${cleanLabel} (${effectiveResolution})${variantSuffix}`,
-        isCustom: false,
-        imageBitmap,
-        strips,
-        imageWidth: isStripSheet ? finalGlyphW * geom.pages : imageBitmap.width,
-        imageHeight: isStripSheet ? finalGlyphH * geom.rowsInSheet : imageBitmap.height,
-        glyphWidth: finalGlyphW,
-        glyphHeight: finalGlyphH,
-        glyphCount: geom.glyphCount,
-        pages: geom.pages,
-        colorMode: geom.colorMode,
-      };
-      touchResolvedFontCache(cacheKey, asset);
-      pendingFontCache.delete(cacheKey);
-      return asset;
     })();
     pendingFontCache.set(cacheKey, pending);
   }

@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
@@ -200,15 +201,15 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         const thumbCanvas = document.createElement('canvas');
         thumbCanvas.width = thumbW;
         thumbCanvas.height = thumbH;
-        const tCtx = thumbCanvas.getContext('2d', { alpha: false });
-        if (!tCtx) return null;
-
-        tCtx.fillStyle = '#000000';
-        tCtx.fillRect(0, 0, thumbW, thumbH);
-        tCtx.imageSmoothingEnabled = true;
-        tCtx.imageSmoothingQuality = 'high';
-
         try {
+          const tCtx = thumbCanvas.getContext('2d', { alpha: false });
+          if (!tCtx) return null;
+
+          tCtx.fillStyle = '#000000';
+          tCtx.fillRect(0, 0, thumbW, thumbH);
+          tCtx.imageSmoothingEnabled = true;
+          tCtx.imageSmoothingQuality = 'high';
+
           tCtx.drawImage(videoSource, 0, 0, thumbW, thumbH);
           if (overlayCanvas && overlayCanvas.width > 0 && overlayCanvas.height > 0) {
             tCtx.drawImage(overlayCanvas, 0, 0, thumbW, thumbH);
@@ -216,6 +217,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
           return thumbCanvas.toDataURL('image/jpeg', 0.82);
         } catch {
           return null;
+        } finally {
+          thumbCanvas.width = 0;
+          thumbCanvas.height = 0;
         }
       },
     }),
@@ -427,6 +431,28 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     },
     [clearHideTimer]
   );
+
+  // Release high-res GPU canvas backing stores and native video decoder buffers on video switch/clear/unmount
+  useLayoutEffect(() => {
+    const vc = videoCanvasRef.current;
+    const oc = canvasRef.current;
+    const vid = videoRef.current;
+    return () => {
+      if (vc) {
+        vc.width = 0;
+        vc.height = 0;
+      }
+      if (oc) {
+        oc.width = 0;
+        oc.height = 0;
+      }
+      if (vid) {
+        vid.pause();
+        vid.removeAttribute('src');
+        vid.load();
+      }
+    };
+  }, [videoUrl, useFallbackVideo]);
 
   // Primary WebCodecs playback engine for dropped/loaded MP4 files
   useEffect(() => {
@@ -1086,8 +1112,8 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     dragDepthRef.current = 0;
     setIsDraggingFiles(false);
     const nativeDt = e.nativeEvent.dataTransfer ?? e.dataTransfer;
-    void extractDroppedFiles(nativeDt, playerMode).then((res) => {
-      if (res.files.length > 0 || res.hadDirectory || playerMode) {
+    void extractDroppedFiles(nativeDt, true).then((res) => {
+      if (res.files.length > 0 || res.hadDirectory || res.directoryBlocked || playerMode) {
         onFilesDropped(res.files, {
           hadDirectory: res.hadDirectory,
           directoryBlocked: res.directoryBlocked,
@@ -1599,9 +1625,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       {isDraggingFiles && (
         <div className="absolute inset-0 z-30 bg-amber-500/10 border-2 border-dashed border-amber-500 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
           <div className="px-5 py-3 rounded-lg bg-white/95 dark:bg-[#14181F]/95 border border-amber-500/40 shadow-xl text-xs font-semibold text-slate-900 dark:text-slate-100">
-            {playerMode
-              ? 'Drop MP4, OSD, SRT, PNG font files, or folders'
-              : 'Drop MP4, OSD, SRT, or PNG font files'}
+            Drop MP4, OSD, SRT, PNG font files, or folders
           </div>
         </div>
       )}

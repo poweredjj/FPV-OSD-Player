@@ -892,42 +892,54 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
     }
   }
 
-  // Feed ONLY non-`mdat` metadata boxes to MP4Box using File.slice() so multi-MB/multi-GB video
-  // payloads are never duplicated in RAM during inspection, and sanitize huge PCM audio `stsz`
-  // tables inside `moov` before `mp4box` expands them into millions of JS objects.
-  const metadataBoxes = topBoxes.filter(
-    (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
-  );
-  let virtualCursor = 0;
-  for (let i = 0; i < metadataBoxes.length; i++) {
-    const box = metadataBoxes[i];
-    const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
-    const u8 = new Uint8Array(ab);
-    if (box.type === 'ftyp' && !ftypBytes) ftypBytes = u8;
-    else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
-    else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
-      moofBytesList.push(u8);
+  let directMeta: ReturnType<typeof parseDirectMoovMetadata>;
+  let info: Movie | null = null;
+
+  try {
+    // Feed ONLY non-`mdat` metadata boxes to MP4Box using File.slice() so multi-MB/multi-GB video
+    // payloads are never duplicated in RAM during inspection, and sanitize huge PCM audio `stsz`
+    // tables inside `moov` before `mp4box` expands them into millions of JS objects.
+    const metadataBoxes = topBoxes.filter(
+      (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
+    );
+    let virtualCursor = 0;
+    for (let i = 0; i < metadataBoxes.length; i++) {
+      const box = metadataBoxes[i];
+      const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+      const u8 = new Uint8Array(ab);
+      if (box.type === 'ftyp' && !ftypBytes) ftypBytes = u8;
+      else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
+      else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
+        moofBytesList.push(u8);
+      }
+
+      const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+      const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+      virtualCursor += safeAb.byteLength;
+      mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
     }
+    mp4file.flush();
 
-    const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
-    const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
-    virtualCursor += safeAb.byteLength;
-    mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
-  }
-  mp4file.flush();
+    directMeta = parseDirectMoovMetadata(
+      ftypBytes,
+      moovBytes,
+      moofBytesList,
+      mdatTotalBytes,
+      file.size
+    );
+    ftypBytes = null;
+    moovBytes = null;
+    moofBytesList.length = 0;
 
-  const directMeta = parseDirectMoovMetadata(
-    ftypBytes,
-    moovBytes,
-    moofBytesList,
-    mdatTotalBytes,
-    file.size
-  );
-
-  const info = await readyPromise;
-  if (readyTimer !== null) {
-    clearTimeout(readyTimer);
-    readyTimer = null;
+    info = await readyPromise;
+  } finally {
+    ftypBytes = null;
+    moovBytes = null;
+    moofBytesList.length = 0;
+    if (readyTimer !== null) {
+      clearTimeout(readyTimer);
+      readyTimer = null;
+    }
   }
 
   const videoInfo = buildVideoInfo(file, info, directMeta);

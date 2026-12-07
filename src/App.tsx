@@ -8,11 +8,15 @@ import { QueueModal } from './components/QueueModal';
 import { TopBar } from './components/TopBar';
 import { computeRecommendedBitrateMbps, exportVideoWithOsd } from './export/videoExporter';
 import {
+  clearBuiltInFontCache,
   generateBuiltInFontAsset,
   getCachedBuiltInFontAsset,
   loadCustomPngFont,
   prefetchAdjacentBuiltInFonts,
+  releaseFontAsset,
+  retainFontAsset,
 } from './osd/fontEngine';
+import { clearOsdGlyphMipCache } from './osd/osdRenderer';
 import { inspectMp4File } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
 import { parseSrtText } from './parsers/srtParser';
@@ -120,6 +124,29 @@ function sortPlaylistAlphabetically(items: PlaylistItem[]): PlaylistItem[] {
   );
 }
 
+const MAX_PENDING_COMPANIONS = 200;
+
+function setBoundedCompanion<T>(map: Map<string, T>, key: string, value: T): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= MAX_PENDING_COMPANIONS) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) {
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, value);
+}
+
+function stripBuiltInFontBitmaps(font: LoadedFontAsset | null): LoadedFontAsset | null {
+  if (!font || font.isCustom) return font;
+  return {
+    ...font,
+    imageBitmap: null,
+    strips: undefined,
+  };
+}
+
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [playerMode, setPlayerMode] = useState<boolean>(() => loadPlayerMode());
@@ -182,11 +209,11 @@ export default function App() {
     srt: Map<string, SrtTimeline>;
   }>({ osd: new Map(), srt: new Map() });
   const trackBannerTimerRef = useRef<number | null>(null);
+  const downloadTimersRef = useRef<Set<number>>(new Set());
   const prevVideoNameRef = useRef<string | null>(null);
   const fontRequestSeqRef = useRef(0);
 
   const mp4InputRef = useRef<HTMLInputElement | null>(null);
-  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const osdInputRef = useRef<HTMLInputElement | null>(null);
   const srtInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
@@ -208,13 +235,14 @@ export default function App() {
     savePlaylistSortMode(playlistSortMode);
   }, [playlistSortMode]);
 
+  // Pin activeFont ImageBitmap while in use so evicted/replaced fonts dispose only once unpinned
   useEffect(() => {
+    if (!activeFont) return;
+    retainFontAsset(activeFont);
     return () => {
-      if (trackBannerTimerRef.current !== null) {
-        window.clearTimeout(trackBannerTimerRef.current);
-      }
+      releaseFontAsset(activeFont);
     };
-  }, []);
+  }, [activeFont]);
 
   // Persist firmware, OSD options, render options, and playback speed
   useEffect(() => {
@@ -342,14 +370,29 @@ export default function App() {
     };
   }, [videoUrl]);
 
-  // Clean up all queue blob URLs on unmount
+  // Clean up timers, blob URLs, pinned fonts, and GPU caches on unmount
   useEffect(() => {
+    const downloadTimers = downloadTimersRef.current;
     return () => {
+      batchAbortRef.current?.abort();
+      if (trackBannerTimerRef.current !== null) {
+        window.clearTimeout(trackBannerTimerRef.current);
+        trackBannerTimerRef.current = null;
+      }
+      for (const tid of downloadTimers) {
+        window.clearTimeout(tid);
+      }
+      downloadTimers.clear();
       for (const item of queueItemsRef.current) {
         if (item.progress.outputUrl) {
           URL.revokeObjectURL(item.progress.outputUrl);
         }
+        if (item.font?.isCustom) {
+          releaseFontAsset(item.font);
+        }
       }
+      clearOsdGlyphMipCache();
+      clearBuiltInFontCache();
     };
   }, []);
 
@@ -565,7 +608,7 @@ export default function App() {
 
         if (playerMode) {
           const stem = getFileTitleStem(file.name);
-          pendingCompanionsRef.current.osd.set(stem, parsed);
+          setBoundedCompanion(pendingCompanionsRef.current.osd, stem, parsed);
           const curItems = playlistItemsRef.current;
           const matchingByTitle = findMatchingPlaylistItemsByTitle(
             curItems,
@@ -621,7 +664,7 @@ export default function App() {
 
         if (playerMode) {
           const stem = getFileTitleStem(file.name);
-          pendingCompanionsRef.current.srt.set(stem, parsed);
+          setBoundedCompanion(pendingCompanionsRef.current.srt, stem, parsed);
           const curItems = playlistItemsRef.current;
           const matchingByTitle = findMatchingPlaylistItemsByTitle(
             curItems,
@@ -666,6 +709,7 @@ export default function App() {
       const asset = await loadCustomPngFont(file, file.name);
       await saveCachedCustomFont(file, file.name);
       if (seq === fontRequestSeqRef.current) {
+        clearOsdGlyphMipCache();
         setActiveFont(asset);
         setHasCustomFont(true);
       }
@@ -722,6 +766,7 @@ export default function App() {
   const handleClearCustomFont = useCallback(async () => {
     const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
+    clearOsdGlyphMipCache();
     setHasCustomFont(false);
     const builtIn =
       getCachedBuiltInFontAsset(
@@ -744,6 +789,7 @@ export default function App() {
   const handleResetToDefaultFont = useCallback(async () => {
     const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
+    clearOsdGlyphMipCache();
     setHasCustomFont(false);
     setOsdOptions((prev) => ({
       ...prev,
@@ -774,18 +820,24 @@ export default function App() {
       window.clearTimeout(trackBannerTimerRef.current);
       trackBannerTimerRef.current = null;
     }
+    for (const tid of downloadTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    downloadTimersRef.current.clear();
     setTrackBannerName(null);
     setPlaylistItems([]);
     setActivePlaylistId(null);
     activePlaylistIdRef.current = null;
     isPlayerPlayingRef.current = false;
 
-    setQueueItems((prev) => {
-      for (const item of prev) {
-        if (item.progress.outputUrl) URL.revokeObjectURL(item.progress.outputUrl);
-      }
-      return [];
-    });
+    for (const item of queueItemsRef.current) {
+      if (item.progress.outputUrl) URL.revokeObjectURL(item.progress.outputUrl);
+      if (item.font?.isCustom) releaseFontAsset(item.font);
+    }
+    setQueueItems([]);
+
+    clearOsdGlyphMipCache();
+    clearBuiltInFontCache();
 
     setVideoUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -805,7 +857,6 @@ export default function App() {
     setPlaylistOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
-    if (folderInputRef.current) folderInputRef.current.value = '';
     if (osdInputRef.current) osdInputRef.current.value = '';
     if (srtInputRef.current) srtInputRef.current.value = '';
     if (fontInputRef.current) fontInputRef.current.value = '';
@@ -856,6 +907,8 @@ export default function App() {
           }
         }
       } else {
+        pendingCompanionsRef.current.osd.clear();
+        pendingCompanionsRef.current.srt.clear();
         setPlaylistOpen(false);
       }
       return next;
@@ -909,6 +962,7 @@ export default function App() {
     playerSessionRef.current += 1;
     pendingCompanionsRef.current.osd.clear();
     pendingCompanionsRef.current.srt.clear();
+    clearOsdGlyphMipCache();
     setPlaylistItems([]);
     setActivePlaylistId(null);
     activePlaylistIdRef.current = null;
@@ -1013,7 +1067,7 @@ export default function App() {
       ) {
         if (meta?.directoryBlocked) {
           setToastError(
-            'Browser or preview iframe blocked reading the dropped folder. Please use the "folder" button in "load file" or open the app in a standalone tab.'
+            'Browser or preview iframe blocked reading the dropped folder. Please drop individual files, use "load file", or open the app in a standalone tab.'
           );
         } else if (meta?.hadDirectory) {
           setToastError('No supported .mp4, .osd, .srt, or .png files were found in the folder.');
@@ -1057,10 +1111,10 @@ export default function App() {
         const existing = playlistItemsRef.current;
 
         for (const [stem, parsed] of parsedOsdByStem) {
-          pendingCompanionsRef.current.osd.set(stem, parsed);
+          setBoundedCompanion(pendingCompanionsRef.current.osd, stem, parsed);
         }
         for (const [stem, parsed] of parsedSrtByStem) {
-          pendingCompanionsRef.current.srt.set(stem, parsed);
+          setBoundedCompanion(pendingCompanionsRef.current.srt, stem, parsed);
         }
 
         // First attach any companions to existing playlist items matching title (ignoring -NNN segment suffixes unless item has an exact match)
@@ -1200,6 +1254,12 @@ export default function App() {
       videoInfo.fps || 60
     );
     const thumbnailUrl = playerViewportRef.current?.captureThumbnailDataUrl() ?? null;
+    const queuedFont = activeFont?.isCustom
+      ? activeFont
+      : stripBuiltInFontBitmaps(activeFont);
+    if (queuedFont?.isCustom) {
+      retainFontAsset(queuedFont);
+    }
     const item: BatchQueueItem = {
       id: itemId,
       addedAt: Date.now(),
@@ -1207,7 +1267,7 @@ export default function App() {
       videoInfo: { ...videoInfo },
       osdTimeline,
       srtTimeline,
-      font: activeFont,
+      font: queuedFont,
       firmware,
       osdOptions: snapshotOptions,
       renderOptions: {
@@ -1233,25 +1293,31 @@ export default function App() {
   ]);
 
   const handleRemoveQueueItem = useCallback((id: string) => {
-    setQueueItems((prev) => {
-      const target = prev.find((it) => it.id === id);
-      if (target?.progress.outputUrl) {
-        URL.revokeObjectURL(target.progress.outputUrl);
-      }
-      return prev.filter((it) => it.id !== id);
-    });
+    const target = queueItemsRef.current.find((it) => it.id === id);
+    if (target?.progress.outputUrl) {
+      URL.revokeObjectURL(target.progress.outputUrl);
+    }
+    if (target?.font?.isCustom) {
+      releaseFontAsset(target.font);
+    }
+    setQueueItems((prev) => prev.filter((it) => it.id !== id));
   }, []);
 
   const handleClearQueue = useCallback(() => {
     if (isBatchRendering) return;
-    setQueueItems((prev) => {
-      for (const it of prev) {
-        if (it.progress.outputUrl) {
-          URL.revokeObjectURL(it.progress.outputUrl);
-        }
+    for (const tid of downloadTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    downloadTimersRef.current.clear();
+    for (const it of queueItemsRef.current) {
+      if (it.progress.outputUrl) {
+        URL.revokeObjectURL(it.progress.outputUrl);
       }
-      return [];
-    });
+      if (it.font?.isCustom) {
+        releaseFontAsset(it.font);
+      }
+    }
+    setQueueItems([]);
   }, [isBatchRendering]);
 
   const handleChangeQueueItemTargetHeight = useCallback((id: string, targetHeight: number) => {
@@ -1345,13 +1411,13 @@ export default function App() {
               it.id === itemId
                 ? {
                     ...it,
-                    font: resolvedFont,
                     progress: { ...INITIAL_RENDER_PROGRESS },
                   }
                 : it
             )
           );
 
+          retainFontAsset(resolvedFont);
           try {
             await exportVideoWithOsd({
               file: current.file,
@@ -1387,6 +1453,8 @@ export default function App() {
               )
             );
             if (controller.signal.aborted) break;
+          } finally {
+            releaseFontAsset(resolvedFont);
           }
         }
       } finally {
@@ -1434,15 +1502,22 @@ export default function App() {
   );
 
   const handleDownloadAllDone = useCallback(() => {
+    for (const tid of downloadTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    downloadTimersRef.current.clear();
+
     const doneItems = queueItemsRef.current.filter(
       (it) => it.progress.status === 'done' && it.progress.outputUrl && it.progress.outputFileName
     );
     doneItems.forEach((item, index) => {
-      window.setTimeout(() => {
+      const tid = window.setTimeout(() => {
+        downloadTimersRef.current.delete(tid);
         if (item.progress.outputUrl && item.progress.outputFileName) {
           triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
         }
       }, index * 350);
+      downloadTimersRef.current.add(tid);
     });
   }, [triggerDownload]);
 
@@ -1510,7 +1585,6 @@ export default function App() {
         onAddToQueue={handleAddToQueue}
         onOpenQueue={() => setQueueOpen((prev) => !prev)}
         onOpenMp4={() => mp4InputRef.current?.click()}
-        onOpenFolder={() => folderInputRef.current?.click()}
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
         onLoadFont={() => fontInputRef.current?.click()}
@@ -1611,19 +1685,6 @@ export default function App() {
         multiple={playerMode}
         accept="video/mp4,.mp4,.mov,.m4v"
         onChange={handleInputChange(loadMp4File)}
-        className="hidden"
-      />
-      <input
-        ref={folderInputRef}
-        type="file"
-        multiple
-        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
-        onChange={async (e) => {
-          const files = e.target.files ? Array.from(e.target.files) : [];
-          e.target.value = '';
-          if (files.length === 0) return;
-          await handleIncomingFiles(files, { hadDirectory: true, directoryBlocked: false });
-        }}
         className="hidden"
       />
       <input

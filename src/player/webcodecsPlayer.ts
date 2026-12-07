@@ -317,6 +317,7 @@ export class WebCodecsVideoPlayer {
   private gainNode: GainNode | null = null;
   private activeAudioSources = new Set<AudioBufferSourceNode>();
   private audioCursor = 0;
+  private audioEpoch = 0;
   private nextAudioCtxTime = 0;
   private pumpingAudio = false;
   private audioResyncPendingResume = false;
@@ -383,11 +384,11 @@ export class WebCodecsVideoPlayer {
         return;
       }
 
-      const mp4file: ISOFile = createFile();
+      let mp4file: ISOFile | null = createFile();
       let movieInfo: Movie | null = null;
       let readyTimer: number | null = null;
       const readyPromise = new Promise<Movie | null>((resolve) => {
-        mp4file.onReady = (info: Movie) => {
+        mp4file!.onReady = (info: Movie) => {
           movieInfo = info;
           if (readyTimer !== null) {
             window.clearTimeout(readyTimer);
@@ -402,25 +403,29 @@ export class WebCodecsVideoPlayer {
       });
 
       let rawMoovBytes: Uint8Array | null = null;
-      let virtualCursor = 0;
-      for (let i = 0; i < metadataBoxes.length; i++) {
-        const box = metadataBoxes[i];
-        const ab = await this.file.slice(box.offset, box.offset + box.size).arrayBuffer();
-        if (this.destroyed) return;
-        if (box.type === 'moov' && !rawMoovBytes) {
-          rawMoovBytes = new Uint8Array(ab);
+      let info: Movie | null = null;
+      try {
+        let virtualCursor = 0;
+        for (let i = 0; i < metadataBoxes.length; i++) {
+          const box = metadataBoxes[i];
+          const ab = await this.file.slice(box.offset, box.offset + box.size).arrayBuffer();
+          if (this.destroyed) return;
+          if (box.type === 'moov' && !rawMoovBytes) {
+            rawMoovBytes = new Uint8Array(ab);
+          }
+          const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
+          const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
+          virtualCursor += safeAb.byteLength;
+          mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
         }
-        const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
-        const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
-        virtualCursor += safeAb.byteLength;
-        mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
-      }
-      mp4file.flush();
+        mp4file.flush();
 
-      const info = await readyPromise;
-      if (readyTimer !== null) {
-        window.clearTimeout(readyTimer);
-        readyTimer = null;
+        info = await readyPromise;
+      } finally {
+        if (readyTimer !== null) {
+          window.clearTimeout(readyTimer);
+          readyTimer = null;
+        }
       }
       if (this.destroyed) return;
 
@@ -600,6 +605,10 @@ export class WebCodecsVideoPlayer {
           }));
         }
       }
+
+      // Release large temporary parser objects immediately before playback begins
+      rawMoovBytes = null;
+      mp4file = null;
 
       if (this.destroyed) return;
       this.ready = true;
@@ -978,14 +987,16 @@ export class WebCodecsVideoPlayer {
     const waitTempSlot = () =>
       new Promise<void>((resolve) => {
         let settled = false;
+        let tid = 0;
         const done = () => {
           if (settled) return;
           settled = true;
+          window.clearTimeout(tid);
           tempDecoder.ondequeue = null;
           resolve();
         };
         tempDecoder.ondequeue = done;
-        window.setTimeout(done, 12);
+        tid = window.setTimeout(done, 12);
       });
 
     try {
@@ -1031,6 +1042,7 @@ export class WebCodecsVideoPlayer {
       // ignore seek failure if superseded
     } finally {
       seekDone = true;
+      tempDecoder.ondequeue = null;
       holder.best?.frame.close();
       holder.fallback?.frame.close();
       holder.best = null;
@@ -1305,8 +1317,11 @@ export class WebCodecsVideoPlayer {
     if (!this.audioDecoder) {
       this.audioDecoder = new AudioDecoder({
         output: (audioData) => {
-          this.scheduleDecodedAudio(audioData);
-          audioData.close();
+          try {
+            this.scheduleDecodedAudio(audioData);
+          } finally {
+            audioData.close();
+          }
         },
         error: () => {
           // Audio never blocks or breaks video playback
@@ -1495,8 +1510,16 @@ export class WebCodecsVideoPlayer {
         ) {
           const s = this.audioSamples[this.audioCursor];
           if (s.ctsUs > horizonUs) break;
+          const epochAtRead = this.audioEpoch;
           const bytes = await this.audioReader.readSample(s.offset, s.size, true);
-          if (this.destroyed || !this.isPlaying || !this.audioCtx) break;
+          if (
+            this.destroyed ||
+            !this.isPlaying ||
+            !this.audioCtx ||
+            epochAtRead !== this.audioEpoch
+          ) {
+            break;
+          }
           if (bytes.byteLength > 0) {
             const buf = this.decodePcmBytesToAudioBuffer(bytes, pcmInfo);
             if (buf) {
@@ -1518,8 +1541,16 @@ export class WebCodecsVideoPlayer {
       ) {
         const s = this.audioSamples[this.audioCursor];
         if (s.ctsUs > horizonUs) break;
+        const epochAtRead = this.audioEpoch;
         const bytes = await this.audioReader.readSample(s.offset, s.size, true);
-        if (this.destroyed || !this.isPlaying || !this.audioDecoder) break;
+        if (
+          this.destroyed ||
+          !this.isPlaying ||
+          !this.audioDecoder ||
+          epochAtRead !== this.audioEpoch
+        ) {
+          break;
+        }
         if (bytes.byteLength > 0) {
           try {
             this.audioDecoder.decode(
@@ -1542,6 +1573,7 @@ export class WebCodecsVideoPlayer {
   }
 
   private stopAudioPlayback(): void {
+    this.audioEpoch++;
     for (const src of this.activeAudioSources) {
       try {
         src.onended = null;
@@ -1559,14 +1591,21 @@ export class WebCodecsVideoPlayer {
     if (this.destroyed) return;
     this.destroyed = true;
     this.isPlaying = false;
+    this.decodeEpoch++;
+    this.pendingSeek = null;
     this.stopLoop();
     this.stopAudioPlayback();
     this.clearDecodedQueue();
     this.videoReader.clear();
     this.audioReader.clear();
+    this.videoSamples = [];
+    this.syncIndices = [];
+    this.audioSamples = [];
+    this.pcmAudioInfo = null;
 
     if (this.videoDecoder) {
       try {
+        this.videoDecoder.ondequeue = null;
         this.videoDecoder.close();
       } catch {
         // ignore

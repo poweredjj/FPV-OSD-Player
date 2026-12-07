@@ -290,48 +290,66 @@ function openFontDatabase(): Promise<IDBDatabase> {
 
 export async function saveCachedCustomFont(file: File | Blob, name: string): Promise<void> {
   const db = await openFontDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(FONT_STORE, 'readwrite');
-    const store = tx.objectStore(FONT_STORE);
-    const record: CachedCustomFontRecord = {
-      id: CUSTOM_FONT_RECORD_KEY,
-      name,
-      blob: file,
-      updatedAt: Date.now(),
-    };
-    store.put(record);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(FONT_STORE, 'readwrite');
+      const store = tx.objectStore(FONT_STORE);
+      const record: CachedCustomFontRecord = {
+        id: CUSTOM_FONT_RECORD_KEY,
+        name,
+        blob: file,
+        updatedAt: Date.now(),
+      };
+      store.put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export async function loadCachedCustomFont(): Promise<CachedCustomFontRecord | null> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFontDatabase();
+    db = await openFontDatabase();
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(FONT_STORE, 'readonly');
+      const tx = db!.transaction(FONT_STORE, 'readonly');
       const store = tx.objectStore(FONT_STORE);
       const req = store.get(CUSTOM_FONT_RECORD_KEY);
-      req.onsuccess = () => resolve((req.result as CachedCustomFontRecord) ?? null);
+      let result: CachedCustomFontRecord | null = null;
+      req.onsuccess = () => {
+        result = (req.result as CachedCustomFontRecord) ?? null;
+      };
       req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
     });
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
 export async function clearCachedCustomFont(): Promise<void> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFontDatabase();
+    db = await openFontDatabase();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(FONT_STORE, 'readwrite');
+      const tx = db!.transaction(FONT_STORE, 'readwrite');
       const store = tx.objectStore(FONT_STORE);
       store.delete(CUSTOM_FONT_RECORD_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
     });
   } catch {
     // ignore
+  } finally {
+    db?.close();
   }
 }
 

@@ -43,6 +43,30 @@ function createScratchSurface(w: number, h: number): GlyphSurface {
   return c;
 }
 
+function disposeGlyphSurface(surface: GlyphSurface | null | undefined): void {
+  if (!surface) return;
+  try {
+    surface.width = 0;
+    surface.height = 0;
+  } catch {
+    // ignore
+  }
+}
+
+function disposeMipBucket(bucket: Map<string, GlyphSurface>): void {
+  for (const surface of bucket.values()) {
+    disposeGlyphSurface(surface);
+  }
+  bucket.clear();
+}
+
+export function clearOsdGlyphMipCache(): void {
+  for (const bucket of mipCacheBuckets.values()) {
+    disposeMipBucket(bucket);
+  }
+  mipCacheBuckets.clear();
+}
+
 function getOrCreateMipBucket(cacheKey: string): Map<string, GlyphSurface> {
   let bucket = mipCacheBuckets.get(cacheKey);
   if (bucket) {
@@ -54,7 +78,11 @@ function getOrCreateMipBucket(cacheKey: string): Map<string, GlyphSurface> {
   if (mipCacheBuckets.size >= MAX_MIP_BUCKETS) {
     const oldestKey = mipCacheBuckets.keys().next().value;
     if (oldestKey !== undefined) {
+      const oldestBucket = mipCacheBuckets.get(oldestKey);
       mipCacheBuckets.delete(oldestKey);
+      if (oldestBucket) {
+        disposeMipBucket(oldestBucket);
+      }
     }
   }
   bucket = new Map();
@@ -190,6 +218,7 @@ function getSmoothCachedGlyph(
   if (c0 && targetW < curW && targetH < curH) {
     const gammaDown = downsampleGlyphGammaAware(c0, curW, curH, targetW, targetH);
     if (gammaDown) {
+      disposeGlyphSurface(current);
       current = gammaDown;
       curW = targetW;
       curH = targetH;
@@ -209,6 +238,7 @@ function getSmoothCachedGlyph(
       cn.imageSmoothingQuality = 'high';
       cn.drawImage(current, 0, 0, curW, curH, 0, 0, nextW, nextH);
     }
+    disposeGlyphSurface(current);
     current = next;
     curW = nextW;
     curH = nextH;
@@ -225,11 +255,12 @@ function getSmoothCachedGlyph(
       cf.imageSmoothingQuality = 'high';
       cf.drawImage(current, 0, 0, curW, curH, 0, 0, targetW, targetH);
     }
+    disposeGlyphSurface(current);
     current = finalSurface;
   }
 
   if (bucket.size > 800) {
-    bucket.clear();
+    disposeMipBucket(bucket);
   }
   bucket.set(slotKey, current);
   return current;
@@ -354,7 +385,7 @@ export function renderOsdAndSrtOverlay({
           continue;
         }
 
-        let sourceBitmap = font.imageBitmap;
+        let sourceBitmap: ImageBitmap | null = font.imageBitmap;
         let sampleSy = sy;
         if (font.strips && font.strips.length > 0 && sheetCols === 1) {
           const strip = font.strips[Math.floor(sRow / 32)];
@@ -363,6 +394,7 @@ export function renderOsdAndSrtOverlay({
             sampleSy = (sRow - strip.startRow) * font.glyphHeight;
           }
         }
+        if (!sourceBitmap) continue;
 
         const smoothGlyph = getSmoothCachedGlyph(
           font,

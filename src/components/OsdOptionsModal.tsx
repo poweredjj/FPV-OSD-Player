@@ -91,10 +91,14 @@ export function OsdOptionsModal({
   useEffect(() => {
     if (open) {
       setShouldRender(true);
-      const raf = requestAnimationFrame(() => {
-        requestAnimationFrame(() => setSlideIn(true));
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setSlideIn(true));
       });
-      return () => cancelAnimationFrame(raf);
+      return () => {
+        cancelAnimationFrame(raf1);
+        if (raf2) cancelAnimationFrame(raf2);
+      };
     } else {
       setFontMenuOpen(false);
       setSlideIn(false);

@@ -126,6 +126,10 @@ export interface OsdOptions {
   fontPreset: FontPresetId;
   fontVariant: FontVariant;
   fontResolution: FontResolution;
+  osdOutlineEnabled: boolean;
+  osdOutlineThickness: number;
+  osdOutlineColor: string;
+  osdOutlineOpacity: number;
   srtEnabled: boolean;
   hiddenSrtFields: string[];
   srtPosition: 'bottom' | 'top';

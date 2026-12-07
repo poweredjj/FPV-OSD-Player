@@ -31,7 +31,10 @@ const srtWidthInertiaCache = new WeakMap<object, Map<string, number>>();
 type GlyphSurface = HTMLCanvasElement | OffscreenCanvas;
 
 const mipCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
+const outlineCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
 const MAX_MIP_BUCKETS = 6;
+const MAX_OUTLINE_BUCKETS = 4;
+let outlineLayerSurface: GlyphSurface | null = null;
 
 function createScratchSurface(w: number, h: number): GlyphSurface {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -65,29 +68,204 @@ export function clearOsdGlyphMipCache(): void {
     disposeMipBucket(bucket);
   }
   mipCacheBuckets.clear();
+  for (const bucket of outlineCacheBuckets.values()) {
+    disposeMipBucket(bucket);
+  }
+  outlineCacheBuckets.clear();
+  disposeGlyphSurface(outlineLayerSurface);
+  outlineLayerSurface = null;
 }
 
-function getOrCreateMipBucket(cacheKey: string): Map<string, GlyphSurface> {
-  let bucket = mipCacheBuckets.get(cacheKey);
+function getOrCreateBucket(
+  buckets: Map<string, Map<string, GlyphSurface>>,
+  maxBuckets: number,
+  cacheKey: string
+): Map<string, GlyphSurface> {
+  let bucket = buckets.get(cacheKey);
   if (bucket) {
     // Refresh insertion order for LRU
-    mipCacheBuckets.delete(cacheKey);
-    mipCacheBuckets.set(cacheKey, bucket);
+    buckets.delete(cacheKey);
+    buckets.set(cacheKey, bucket);
     return bucket;
   }
-  if (mipCacheBuckets.size >= MAX_MIP_BUCKETS) {
-    const oldestKey = mipCacheBuckets.keys().next().value;
+  if (buckets.size >= maxBuckets) {
+    const oldestKey = buckets.keys().next().value;
     if (oldestKey !== undefined) {
-      const oldestBucket = mipCacheBuckets.get(oldestKey);
-      mipCacheBuckets.delete(oldestKey);
+      const oldestBucket = buckets.get(oldestKey);
+      buckets.delete(oldestKey);
       if (oldestBucket) {
         disposeMipBucket(oldestBucket);
       }
     }
   }
   bucket = new Map();
-  mipCacheBuckets.set(cacheKey, bucket);
+  buckets.set(cacheKey, bucket);
   return bucket;
+}
+
+function getOrCreateMipBucket(cacheKey: string): Map<string, GlyphSurface> {
+  return getOrCreateBucket(mipCacheBuckets, MAX_MIP_BUCKETS, cacheKey);
+}
+
+function getOrCreateOutlineBucket(cacheKey: string): Map<string, GlyphSurface> {
+  return getOrCreateBucket(outlineCacheBuckets, MAX_OUTLINE_BUCKETS, cacheKey);
+}
+
+function parseHexRgb(hex: string | undefined): [number, number, number] {
+  if (typeof hex !== 'string') return [0, 0, 0];
+  const m = /^#?([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(hex.trim());
+  if (!m) return [0, 0, 0];
+  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}
+
+function edt1d(
+  f: Float64Array,
+  n: number,
+  out: Float64Array,
+  v: Int32Array,
+  z: Float64Array
+): void {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -1e15;
+  z[1] = 1e15;
+  for (let q = 1; q < n; q++) {
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (k > 0 && s <= z[k]) {
+      k--;
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = 1e15;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const d = q - v[k];
+    out[q] = f[v[k]] + d * d;
+  }
+}
+
+let edtGridBuf = new Float64Array(0);
+let edtLineInBuf = new Float64Array(0);
+let edtLineOutBuf = new Float64Array(0);
+let edtVBuf = new Int32Array(0);
+let edtZBuf = new Float64Array(0);
+
+function getOutlineCachedGlyph(
+  font: LoadedFontAsset,
+  smoothGlyph: GlyphSurface,
+  slotKey: string,
+  targetW: number,
+  targetH: number,
+  radiusPx: number,
+  pad: number,
+  rgb: [number, number, number]
+): GlyphSurface {
+  const cacheKey = `${font.id}:${font.imageWidth}x${font.imageHeight}:${targetW}x${targetH}:r${radiusPx.toFixed(2)}:${rgb[0]},${rgb[1]},${rgb[2]}`;
+  const bucket = getOrCreateOutlineBucket(cacheKey);
+  const existing = bucket.get(slotKey);
+  if (existing) return existing;
+
+  const outW = targetW + pad * 2;
+  const outH = targetH + pad * 2;
+  const outSurface = createScratchSurface(outW, outH);
+  const outCtx = outSurface.getContext('2d') as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null;
+  const srcCtx = smoothGlyph.getContext('2d') as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null;
+
+  if (outCtx && srcCtx) {
+    const srcData = srcCtx.getImageData(0, 0, targetW, targetH).data;
+    const totalPixels = outW * outH;
+    const maxDim = Math.max(outW, outH);
+
+    if (edtGridBuf.length < totalPixels) edtGridBuf = new Float64Array(totalPixels);
+    if (edtLineInBuf.length < maxDim) edtLineInBuf = new Float64Array(maxDim);
+    if (edtLineOutBuf.length < maxDim) edtLineOutBuf = new Float64Array(maxDim);
+    if (edtVBuf.length < maxDim) edtVBuf = new Int32Array(maxDim);
+    if (edtZBuf.length < maxDim + 1) edtZBuf = new Float64Array(maxDim + 1);
+
+    edtGridBuf.fill(1e9, 0, totalPixels);
+
+    for (let y = 0; y < targetH; y++) {
+      const dstRow = (y + pad) * outW + pad;
+      const srcRow = y * targetW;
+      for (let x = 0; x < targetW; x++) {
+        const a = srcData[(srcRow + x) * 4 + 3];
+        if (a >= 252) {
+          edtGridBuf[dstRow + x] = 0;
+        } else if (a > 5) {
+          const e = 1 - a / 255;
+          edtGridBuf[dstRow + x] = e * e;
+        }
+      }
+    }
+
+    for (let x = 0; x < outW; x++) {
+      for (let y = 0; y < outH; y++) edtLineInBuf[y] = edtGridBuf[y * outW + x];
+      edt1d(edtLineInBuf, outH, edtLineOutBuf, edtVBuf, edtZBuf);
+      for (let y = 0; y < outH; y++) edtGridBuf[y * outW + x] = edtLineOutBuf[y];
+    }
+
+    for (let y = 0; y < outH; y++) {
+      const rowOff = y * outW;
+      for (let x = 0; x < outW; x++) edtLineInBuf[x] = edtGridBuf[rowOff + x];
+      edt1d(edtLineInBuf, outW, edtLineOutBuf, edtVBuf, edtZBuf);
+      for (let x = 0; x < outW; x++) edtGridBuf[rowOff + x] = edtLineOutBuf[x];
+    }
+
+    const outImg = outCtx.createImageData(outW, outH);
+    const dst = outImg.data;
+    const [cr, cg, cb] = rgb;
+    const thresh = radiusPx + 0.5;
+    for (let i = 0; i < totalPixels; i++) {
+      const d = Math.sqrt(edtGridBuf[i]);
+      const cov = thresh - d;
+      if (cov > 0) {
+        const outIdx = i * 4;
+        dst[outIdx] = cr;
+        dst[outIdx + 1] = cg;
+        dst[outIdx + 2] = cb;
+        dst[outIdx + 3] = cov >= 1 ? 255 : Math.round(cov * 255);
+      }
+    }
+    outCtx.putImageData(outImg, 0, 0);
+  }
+
+  if (bucket.size > 800) {
+    disposeMipBucket(bucket);
+  }
+  bucket.set(slotKey, outSurface);
+  return outSurface;
+}
+
+function getOutlineLayerContext(
+  width: number,
+  height: number
+): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null {
+  if (
+    !outlineLayerSurface ||
+    outlineLayerSurface.width !== width ||
+    outlineLayerSurface.height !== height
+  ) {
+    disposeGlyphSurface(outlineLayerSurface);
+    outlineLayerSurface = createScratchSurface(width, height);
+  }
+  const layerCtx = outlineLayerSurface.getContext('2d') as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null;
+  if (layerCtx) {
+    layerCtx.clearRect(0, 0, width, height);
+  }
+  return layerCtx;
 }
 
 function downsampleGlyphGammaAware(
@@ -349,9 +527,29 @@ export function renderOsdAndSrtOverlay({
 
     const maskRects = buildMaskPixelRects(options.masks, canvasWidth, canvasHeight);
 
+    const outlineThickness =
+      typeof options.osdOutlineThickness === 'number' && Number.isFinite(options.osdOutlineThickness)
+        ? Math.max(1, Math.min(15, options.osdOutlineThickness))
+        : 3;
+    const outlineOpacity =
+      typeof options.osdOutlineOpacity === 'number' && Number.isFinite(options.osdOutlineOpacity)
+        ? Math.max(0, Math.min(1, options.osdOutlineOpacity))
+        : 1;
+    const outlineActive = Boolean(options.osdOutlineEnabled) && outlineOpacity > 0;
+    const outlineRadiusPx = outlineActive ? Math.max(0.5, outlineThickness * heightScale) : 0;
+    const outlinePad = outlineActive ? Math.ceil(outlineRadiusPx) + 1 : 0;
+    const outlineRgb = outlineActive ? parseHexRgb(options.osdOutlineColor) : ([0, 0, 0] as [number, number, number]);
+
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+
+    const pendingGlyphs: Array<{
+      dx: number;
+      dy: number;
+      slotKey: string;
+      smoothGlyph: GlyphSurface;
+    }> = [];
 
     const cells = osdFrame.cells;
     for (let r = 0; r < rows; r++) {
@@ -396,17 +594,74 @@ export function renderOsdAndSrtOverlay({
         }
         if (!sourceBitmap) continue;
 
+        const slotKey = `${sx},${sy}`;
         const smoothGlyph = getSmoothCachedGlyph(
           font,
           sourceBitmap,
           sx,
           sampleSy,
-          `${sx},${sy}`,
+          slotKey,
           targetCellW,
           targetCellH
         );
-        ctx.drawImage(smoothGlyph, dx, dy, cellW, cellH);
+        pendingGlyphs.push({ dx, dy, slotKey, smoothGlyph });
       }
+    }
+
+    // Pass 1: Draw outlines strictly BEHIND all glyphs (composite via scratch layer when opacity < 1 to avoid overlap seams)
+    if (outlineActive && pendingGlyphs.length > 0) {
+      const padScaleX = cellW / targetCellW;
+      const padScaleY = cellH / targetCellH;
+      const offX = outlinePad * padScaleX;
+      const offY = outlinePad * padScaleY;
+      const drawOutlineW = cellW + offX * 2;
+      const drawOutlineH = cellH + offY * 2;
+
+      const useCompositeLayer = outlineOpacity < 0.999;
+      const layerCtx = useCompositeLayer ? getOutlineLayerContext(canvasWidth, canvasHeight) : null;
+      const targetOutlineCtx = layerCtx ?? ctx;
+
+      if (layerCtx) {
+        layerCtx.save();
+        layerCtx.imageSmoothingEnabled = true;
+        layerCtx.imageSmoothingQuality = 'high';
+      } else if (outlineOpacity < 1) {
+        ctx.globalAlpha = outlineOpacity;
+      }
+
+      for (let i = 0; i < pendingGlyphs.length; i++) {
+        const item = pendingGlyphs[i];
+        const outlineGlyph = getOutlineCachedGlyph(
+          font,
+          item.smoothGlyph,
+          item.slotKey,
+          targetCellW,
+          targetCellH,
+          outlineRadiusPx,
+          outlinePad,
+          outlineRgb
+        );
+        targetOutlineCtx.drawImage(
+          outlineGlyph,
+          item.dx - offX,
+          item.dy - offY,
+          drawOutlineW,
+          drawOutlineH
+        );
+      }
+
+      if (layerCtx && outlineLayerSurface) {
+        layerCtx.restore();
+        ctx.globalAlpha = outlineOpacity;
+        ctx.drawImage(outlineLayerSurface, 0, 0);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Pass 2: Draw crisp OSD glyphs cleanly on top
+    for (let i = 0; i < pendingGlyphs.length; i++) {
+      const item = pendingGlyphs[i];
+      ctx.drawImage(item.smoothGlyph, item.dx, item.dy, cellW, cellH);
     }
     ctx.restore();
   }

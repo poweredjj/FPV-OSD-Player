@@ -96,6 +96,10 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   fontPreset: 'europa',
   fontVariant: 'regular',
   fontResolution: '1080p',
+  osdOutlineEnabled: false,
+  osdOutlineThickness: 3,
+  osdOutlineColor: '#000000',
+  osdOutlineOpacity: 1,
   srtEnabled: false,
   hiddenSrtFields: [],
   srtPosition: 'bottom',
@@ -228,6 +232,19 @@ export function loadOsdOptions(): OsdOptions {
       fontPreset,
       fontVariant: parsed.fontVariant === 'night' ? 'night' : 'regular',
       fontResolution,
+      osdOutlineEnabled: typeof parsed.osdOutlineEnabled === 'boolean' ? parsed.osdOutlineEnabled : false,
+      osdOutlineThickness:
+        typeof parsed.osdOutlineThickness === 'number' && Number.isFinite(parsed.osdOutlineThickness)
+          ? Math.max(1, Math.min(15, Math.round(parsed.osdOutlineThickness)))
+          : 3,
+      osdOutlineColor:
+        typeof parsed.osdOutlineColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.osdOutlineColor)
+          ? parsed.osdOutlineColor.toLowerCase()
+          : '#000000',
+      osdOutlineOpacity:
+        typeof parsed.osdOutlineOpacity === 'number' && Number.isFinite(parsed.osdOutlineOpacity)
+          ? Math.max(0, Math.min(1, parsed.osdOutlineOpacity))
+          : 1,
       srtEnabled: migrated && typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : false,
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',

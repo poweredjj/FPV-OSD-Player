@@ -125,10 +125,25 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
     const samples = rawTrak?.samples;
     if (!samples || samples.length === 0) return null;
 
-    const syncIdx = Math.max(
+    const desiredIdx = Math.min(samples.length - 1, 59);
+    let keyIdx = -1;
+    for (let i = desiredIdx; i >= 0; i--) {
+      if (samples[i]?.is_sync) {
+        keyIdx = i;
+        break;
+      }
+    }
+    if (keyIdx < 0) {
+      keyIdx = Math.max(0, samples.findIndex((s) => Boolean(s.is_sync)));
+    }
+    const targetIdx = Math.max(desiredIdx, keyIdx);
+    const targetSample = samples[targetIdx];
+    const targetTsScale = targetSample?.timescale || vTrack.timescale || 90000;
+    const targetTsUs = Math.max(
       0,
-      samples.findIndex((s) => Boolean(s.is_sync))
+      Math.round(((targetSample?.cts ?? 0) / targetTsScale) * 1_000_000)
     );
+
     const width = vTrack.video?.width || vTrack.track_width || 1920;
     const height = vTrack.video?.height || vTrack.track_height || 1080;
     const description = extractCodecDescription(mp4file, vTrack.id);
@@ -160,11 +175,21 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
     }
     if (!supportedCfg) return null;
 
-    let firstFrame: VideoFrame | null = null;
+    let bestFrame: VideoFrame | null = null;
+    let bestDist = Infinity;
     const decoder = new VideoDecoder({
       output: (frame) => {
-        if (!firstFrame) {
-          firstFrame = frame;
+        const dist = Math.abs(frame.timestamp - targetTsUs);
+        if (!bestFrame || dist <= bestDist) {
+          if (bestFrame) {
+            try {
+              bestFrame.close();
+            } catch {
+              // ignore
+            }
+          }
+          bestFrame = frame;
+          bestDist = dist;
         } else {
           frame.close();
         }
@@ -176,15 +201,15 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
 
     try {
       decoder.configure(supportedCfg);
-      const endIdx = Math.min(samples.length - 1, syncIdx + 2);
-      for (let i = syncIdx; i <= endIdx; i++) {
+      const endIdx = Math.min(samples.length - 1, targetIdx + 2);
+      for (let i = keyIdx; i <= endIdx; i++) {
         const s = samples[i];
         if (!s || s.size <= 0) continue;
         const ab = await file.slice(s.offset, s.offset + s.size).arrayBuffer();
         const ts = s.timescale || vTrack.timescale || 90000;
         decoder.decode(
           new EncodedVideoChunk({
-            type: i === syncIdx || s.is_sync ? 'key' : 'delta',
+            type: i === keyIdx || s.is_sync ? 'key' : 'delta',
             timestamp: Math.max(0, Math.round((s.cts / ts) * 1_000_000)),
             duration: Math.max(1, Math.round((s.duration / ts) * 1_000_000)),
             data: new Uint8Array(ab),
@@ -193,8 +218,8 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
       }
       await decoder.flush();
 
-      if (firstFrame) {
-        const f = firstFrame as VideoFrame;
+      if (bestFrame) {
+        const f = bestFrame as VideoFrame;
         return renderSourceToThumbnailDataUrl(
           f,
           f.displayWidth || width,
@@ -203,9 +228,9 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
       }
       return null;
     } finally {
-      if (firstFrame) {
+      if (bestFrame) {
         try {
-          (firstFrame as VideoFrame).close();
+          (bestFrame as VideoFrame).close();
         } catch {
           // ignore
         }
@@ -221,7 +246,7 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
   }
 }
 
-async function extractThumbnailViaHtmlVideo(file: File): Promise<string | null> {
+async function extractThumbnailViaHtmlVideo(file: File, fps?: number): Promise<string | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
@@ -230,11 +255,14 @@ async function extractThumbnailViaHtmlVideo(file: File): Promise<string | null> 
     video.preload = 'auto';
 
     let settled = false;
+    let seekInitiated = false;
     const cleanup = (result: string | null) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeoutId);
+      video.onloadedmetadata = null;
       video.onloadeddata = null;
+      video.onseeked = null;
       video.onerror = null;
       video.removeAttribute('src');
       video.load();
@@ -242,9 +270,33 @@ async function extractThumbnailViaHtmlVideo(file: File): Promise<string | null> 
       resolve(result);
     };
 
-    const timeoutId = window.setTimeout(() => cleanup(null), 4000);
+    const timeoutId = window.setTimeout(() => {
+      const fallbackThumb =
+        video.readyState >= 2
+          ? renderSourceToThumbnailDataUrl(video, video.videoWidth, video.videoHeight)
+          : null;
+      cleanup(fallbackThumb);
+    }, 4500);
+
+    video.onloadedmetadata = () => {
+      const dur = video.duration;
+      const desiredSec = fps && Number.isFinite(fps) && fps > 0 ? 59 / fps : 1.0;
+      if (Number.isFinite(dur) && dur > 0.15) {
+        const seekTo = Math.min(Math.max(0, dur - 0.05), desiredSec);
+        if (seekTo > 0.03) {
+          seekInitiated = true;
+          video.currentTime = seekTo;
+        }
+      }
+    };
+
+    video.onseeked = () => {
+      const thumb = renderSourceToThumbnailDataUrl(video, video.videoWidth, video.videoHeight);
+      cleanup(thumb);
+    };
 
     video.onloadeddata = () => {
+      if (seekInitiated) return;
       const thumb = renderSourceToThumbnailDataUrl(video, video.videoWidth, video.videoHeight);
       cleanup(thumb);
     };
@@ -253,8 +305,11 @@ async function extractThumbnailViaHtmlVideo(file: File): Promise<string | null> 
   });
 }
 
-export async function extractFirstVideoFrameThumbnail(file: File): Promise<string | null> {
+export async function extractFirstVideoFrameThumbnail(
+  file: File,
+  fps?: number
+): Promise<string | null> {
   const wcThumb = await extractThumbnailViaWebCodecs(file);
   if (wcThumb) return wcThumb;
-  return extractThumbnailViaHtmlVideo(file);
+  return extractThumbnailViaHtmlVideo(file, fps);
 }

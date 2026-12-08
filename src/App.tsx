@@ -603,9 +603,11 @@ export default function App() {
     (itemId: string, file: File, sessionToken: number, hadActiveTemplateOnCreation: boolean) => {
       inspectionChainRef.current = inspectionChainRef.current.then(async () => {
         if (playerSessionRef.current !== sessionToken) return;
+        let detectedFps = 0;
         try {
           const inspected = await inspectMp4File(file);
           if (playerSessionRef.current !== sessionToken) return;
+          detectedFps = inspected.videoInfo.fps || 0;
 
           const existingItem = playlistItemsRef.current.find((it) => it.id === itemId);
           const stem = existingItem?.titleStem ?? getFileTitleStem(file.name);
@@ -710,7 +712,7 @@ export default function App() {
         }
 
         try {
-          const thumb = await extractFirstVideoFrameThumbnail(file);
+          const thumb = await extractFirstVideoFrameThumbnail(file, detectedFps);
           if (playerSessionRef.current !== sessionToken) return;
           setPlaylistItems((prev) =>
             prev.map((it) =>

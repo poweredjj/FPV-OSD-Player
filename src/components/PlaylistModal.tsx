@@ -147,6 +147,7 @@ export function PlaylistModal({
 }: PlaylistModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<{ index: number; pos: 'before' | 'after' } | null>(
     null
@@ -166,6 +167,16 @@ export function PlaylistModal({
     width: number;
     height: number;
   } | null>(null);
+  const resizeStateRef = useRef<{
+    pointerId: number;
+    dir: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -184,6 +195,34 @@ export function PlaylistModal({
         window.clearTimeout(appliedTimerRef.current);
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const onWindowResize = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      setSize((prev) => {
+        if (!prev) return prev;
+        const maxW = Math.max(300, vw - 16);
+        const maxH = Math.max(240, vh - 16);
+        const nextW = Math.min(prev.width, maxW);
+        const nextH = Math.min(prev.height, maxH);
+        if (nextW === prev.width && nextH === prev.height) return prev;
+        return { width: nextW, height: nextH };
+      });
+      setPosition((prev) => {
+        if (!prev) return prev;
+        const curW = asideRef.current?.getBoundingClientRect().width ?? 420;
+        const maxX = Math.max(8, vw - Math.min(curW, vw - 16) - 8);
+        const maxY = Math.max(8, vh - 52);
+        const nextX = Math.max(8, Math.min(maxX, prev.x));
+        const nextY = Math.max(8, Math.min(maxY, prev.y));
+        if (nextX === prev.x && nextY === prev.y) return prev;
+        return { x: nextX, y: nextY };
+      });
+    };
+    window.addEventListener('resize', onWindowResize);
+    return () => window.removeEventListener('resize', onWindowResize);
   }, []);
 
   if (!open) return null;
@@ -239,6 +278,80 @@ export function PlaylistModal({
     const drag = dragStateRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragStateRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleResizePointerDown =
+    (dir: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw') =>
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const aside = asideRef.current;
+      if (!aside) return;
+      const rect = aside.getBoundingClientRect();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      resizeStateRef.current = {
+        pointerId: e.pointerId,
+        dir,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: rect.left,
+        origY: rect.top,
+        origW: rect.width,
+        origH: rect.height,
+      };
+    };
+
+  const handleResizePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rs = resizeStateRef.current;
+    if (!rs || rs.pointerId !== e.pointerId) return;
+    const dx = e.clientX - rs.startX;
+    const dy = e.clientY - rs.startY;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const minW = Math.min(360, vw - 16);
+    const minH = Math.min(260, vh - 16);
+
+    let nextX = rs.origX;
+    let nextY = rs.origY;
+    let nextW = rs.origW;
+    let nextH = rs.origH;
+
+    if (rs.dir.includes('e')) {
+      const maxW = Math.max(minW, vw - rs.origX - 8);
+      nextW = Math.max(minW, Math.min(maxW, rs.origW + dx));
+    }
+    if (rs.dir.includes('w')) {
+      const rightEdge = rs.origX + rs.origW;
+      const clampedX = Math.max(8, Math.min(rightEdge - minW, rs.origX + dx));
+      nextX = clampedX;
+      nextW = rightEdge - clampedX;
+    }
+    if (rs.dir.includes('s')) {
+      const maxH = Math.max(minH, vh - rs.origY - 8);
+      nextH = Math.max(minH, Math.min(maxH, rs.origH + dy));
+    }
+    if (rs.dir.includes('n')) {
+      const bottomEdge = rs.origY + rs.origH;
+      const clampedY = Math.max(8, Math.min(bottomEdge - minH, rs.origY + dy));
+      nextY = clampedY;
+      nextH = bottomEdge - clampedY;
+    }
+
+    setPosition({ x: Math.round(nextX), y: Math.round(nextY) });
+    setSize({ width: Math.round(nextW), height: Math.round(nextH) });
+  };
+
+  const handleResizePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rs = resizeStateRef.current;
+    if (!rs || rs.pointerId !== e.pointerId) return;
+    resizeStateRef.current = null;
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -312,11 +425,89 @@ export function PlaylistModal({
         }
       }}
       onDrop={handleContainerDrop}
-      style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
-      className={`fixed z-40 w-[86vw] max-w-[1160px] max-h-[85vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
-        position ? '' : 'right-4 top-16'
+      style={{
+        ...(position ? { left: `${position.x}px`, top: `${position.y}px` } : {}),
+        width: size ? `${size.width}px` : 'min(95vw, max(75vw, 880px))',
+        ...(size
+          ? { height: `${size.height}px` }
+          : { maxHeight: '85vh' }),
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: size ? 'calc(100vh - 16px)' : '85vh',
+      }}
+      className={`fixed z-40 flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/98 dark:bg-[#14181F]/98 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
+        position ? '' : 'right-2.5 sm:right-4 top-16'
       }`}
     >
+      {/* Edge & Corner Resize Handles */}
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('n')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute inset-x-3 -top-1 h-2 cursor-n-resize z-20"
+      />
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('s')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute inset-x-3 -bottom-1 h-2 cursor-s-resize z-20"
+      />
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('w')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute inset-y-3 -left-1 w-2 cursor-w-resize z-20"
+      />
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('e')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute inset-y-3 -right-1 w-2 cursor-e-resize z-20"
+      />
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('nw')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute -top-1 -left-1 w-3.5 h-3.5 cursor-nw-resize z-30"
+      />
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('ne')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute -top-1 -right-1 w-3.5 h-3.5 cursor-ne-resize z-30"
+      />
+      <div
+        aria-hidden="true"
+        onPointerDown={handleResizePointerDown('sw')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute -bottom-1 -left-1 w-3.5 h-3.5 cursor-sw-resize z-30"
+      />
+      <div
+        aria-hidden="true"
+        title="Drag to resize playlist window"
+        onPointerDown={handleResizePointerDown('se')}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        onPointerCancel={handleResizePointerUp}
+        className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-30 flex items-end justify-end p-0.5 text-slate-400/70 hover:text-amber-500"
+      >
+        <svg viewBox="0 0 10 10" className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+          <path d="M9 3.5L3.5 9M9 6.5L6.5 9" strokeLinecap="round" />
+        </svg>
+      </div>
       {/* Draggable Floating Header */}
       <div
         onPointerDown={handleHeaderPointerDown}
@@ -346,14 +537,19 @@ export function PlaylistModal({
       </div>
 
       {/* Info Hint Banner */}
-      <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-[#11151B]/75 text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
-        <Info className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-        <span>
-          Click a video to preview and edit its independent settings (aspect ratio, OSD, SRT, font,
-          masks). Drag <strong className="font-mono">.osd</strong> or{' '}
-          <strong className="font-mono">.srt</strong> files directly onto any video row below to
-          attach them to that video regardless of filename.
-        </span>
+      <div className="flex items-start gap-2 px-4 py-2 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-[#11151B]/75 text-[11px] leading-snug text-slate-600 dark:text-slate-300 shrink-0">
+        <Info className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+        <div className="flex flex-col gap-0.5">
+          <span>
+            Click a video to preview and edit its independent settings (aspect ratio, OSD, SRT, font,
+            masks).
+          </span>
+          <span>
+            Drag <strong className="font-mono">.osd</strong> or{' '}
+            <strong className="font-mono">.srt</strong> files directly onto any video row below to
+            attach them to that video regardless of filename.
+          </span>
+        </div>
       </div>
 
       {/* Playlist Items */}
@@ -504,7 +700,7 @@ export function PlaylistModal({
                   <div className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-amber-500 z-10" />
                 )}
 
-                <div className="p-3 pb-2 flex flex-wrap lg:flex-nowrap items-center gap-3">
+                <div className="p-3 pb-2 flex items-center gap-3">
                   <span
                     title="Drag to reorder"
                     className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
@@ -530,245 +726,251 @@ export function PlaylistModal({
                     </span>
                   </div>
 
-                  {/* Center Metadata, Settings Summary & Render Progress */}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {item.file.name}
-                      </span>
-                      {isActive && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500 text-slate-950 shrink-0 leading-none">
-                          Active
+                  {/* Right Content: Full-width Title & File Properties above Status Badges + Render Controls */}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {item.file.name}
                         </span>
-                      )}
-                      {isFileDropHovered && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500 text-slate-950 shrink-0 leading-none">
-                          Drop .OSD / .SRT to attach
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-slate-600 dark:text-slate-300">
-                      <span>{durLabel}</span>
-                      <span>{resLabel}</span>
-                      <span>{fpsLabel}</span>
-                      <span>AR: {item.aspectRatio}</span>
-                      <span>
-                        {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {selectedHeight}p
-                      </span>
-                      <span className="truncate max-w-[200px] text-slate-500 dark:text-slate-400">
-                        {fontLabel}
-                      </span>
-                    </div>
-
-                    {/* Status Annotations */}
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                      <span className="inline-flex items-center gap-1">
-                        <span
-                          title={hasOsd ? item.osdTimeline?.fileName : undefined}
-                          className={`px-1.5 py-0.5 rounded border leading-tight ${
-                            hasOsd
-                              ? item.osdOptions.osdEnabled
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                              : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          OSD:{' '}
-                          {hasOsd
-                            ? `${item.osdOptions.osdEnabled ? 'ON' : 'OFF'} (${osdSourceTag})`
-                            : 'None'}
-                        </span>
-                        {hasExternalOsd && (
-                          <button
-                            type="button"
-                            disabled={activeRender || isBatchRendering}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRemoveItemOsd(item.id);
-                            }}
-                            title={`Remove external OSD (${item.osdTimeline?.fileName ?? 'file'})`}
-                            aria-label={`Remove external OSD from ${item.file.name}`}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight"
-                          >
-                            <X className="w-2.5 h-2.5 shrink-0" />
-                            <span>remove</span>
-                          </button>
+                        {isActive && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500 text-slate-950 shrink-0 leading-none">
+                            Active
+                          </span>
                         )}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <span
-                          title={hasSrt ? item.srtTimeline?.fileName : undefined}
-                          className={`px-1.5 py-0.5 rounded border leading-tight ${
-                            hasSrt
-                              ? item.osdOptions.srtEnabled
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                              : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          SRT:{' '}
-                          {hasSrt
-                            ? `${item.osdOptions.srtEnabled ? 'ON' : 'OFF'} (${srtSourceTag})`
-                            : 'None'}
-                        </span>
-                        {hasExternalSrt && (
-                          <button
-                            type="button"
-                            disabled={activeRender || isBatchRendering}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRemoveItemSrt(item.id);
-                            }}
-                            title={`Remove external SRT (${item.srtTimeline?.fileName ?? 'file'})`}
-                            aria-label={`Remove external SRT from ${item.file.name}`}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight"
-                          >
-                            <X className="w-2.5 h-2.5 shrink-0" />
-                            <span>remove</span>
-                          </button>
-                        )}
-                      </span>
-                      {item.osdOptions.masks.length > 0 && (
-                        <span className="px-1.5 py-0.5 rounded border border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-600 dark:text-slate-300 leading-tight">
-                          Masks: {item.osdOptions.masks.length}
-                        </span>
-                      )}
-                      {item.osdOptions.osdOutlineEnabled && (
-                        <span className="px-1.5 py-0.5 rounded border border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-600 dark:text-slate-300 leading-tight">
-                          Outlines
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Render progress line */}
-                    {(p.status !== 'idle' || activeRender) && (
-                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
-                        <span
-                          className={
-                            isError
-                              ? 'text-red-600 dark:text-red-400'
-                              : isDone
-                                ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                : activeRender
-                                  ? 'text-amber-600 dark:text-amber-400 font-medium'
-                                  : 'text-slate-500 dark:text-slate-400'
-                          }
-                        >
-                          {p.status === 'preparing' && 'Preparing...'}
-                          {p.status === 'rendering' &&
-                            `Rendering ${p.progress}%${p.fpsSpeed > 0 ? ` · ${p.fpsSpeed} fps` : ''}`}
-                          {p.status === 'muxing' &&
-                            (item.renderOptions.encoder === 'quicktime-mov'
-                              ? 'Muxing MOV...'
-                              : 'Muxing MP4...')}
-                          {isDone && `Done · ${formatBytes(p.outputSizeBytes)}`}
-                          {isError && (p.errorMessage || 'Render failed')}
-                        </span>
-                        {activeRender && (
-                          <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                            {p.currentFrame}/{p.totalFrames}
+                        {isFileDropHovered && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500 text-slate-950 shrink-0 leading-none">
+                            Drop .OSD / .SRT to attach
                           </span>
                         )}
                       </div>
-                    )}
-                  </div>
 
-                  {/* Right Actions: Resolution, Bitrate, Download, Render, Remove */}
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="flex flex-wrap items-center gap-1.5 shrink-0"
-                  >
-                    <select
-                      aria-label={`Output vertical resolution for ${item.file.name}`}
-                      disabled={activeRender || isBatchRendering}
-                      value={selectedHeight}
-                      onChange={(e) => onChangeItemTargetHeight(item.id, Number(e.target.value))}
-                      className="px-2 py-1 text-[11px] font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 disabled:opacity-45 cursor-pointer"
-                    >
-                      {resChoices.map((h) => (
-                        <option key={h} value={h}>
-                          {h}p{info && h === nativeH ? ' (native)' : ''}
-                        </option>
-                      ))}
-                    </select>
-
-                    <div className="inline-flex items-center gap-0.5">
-                      <select
-                        aria-label={`Encoding bitrate for ${item.file.name}`}
-                        disabled={activeRender || isBatchRendering}
-                        value={item.renderOptions.bitrateMbps}
-                        onChange={(e) => onChangeItemBitrate(item.id, Number(e.target.value))}
-                        title={
-                          item.bitrateLocked
-                            ? 'Manual bitrate (locked against auto-recalc on resolution or aspect changes)'
-                            : 'Auto bitrate calculated from resolution and FPS'
-                        }
-                        className="px-2 py-1 text-[11px] font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 disabled:opacity-45 cursor-pointer"
-                      >
-                        {QUEUE_BITRATE_CHOICES.map((mbps) => (
-                          <option key={mbps} value={mbps}>
-                            {mbps} Mbps
-                          </option>
-                        ))}
-                      </select>
-                      {item.bitrateLocked && (
-                        <button
-                          type="button"
-                          disabled={activeRender || isBatchRendering}
-                          onClick={() => onUnlockItemBitrate(item.id)}
-                          title="Manual bitrate locked — click to revert to automatic bitrate"
-                          aria-label={`Unlock automatic bitrate for ${item.file.name}`}
-                          className="p-1 rounded text-amber-500 hover:bg-amber-500/15 disabled:opacity-45 cursor-pointer"
-                        >
-                          <Lock className="w-3 h-3" />
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                        <span className="whitespace-nowrap">{durLabel}</span>
+                        <span className="whitespace-nowrap">{resLabel}</span>
+                        <span className="whitespace-nowrap">{fpsLabel}</span>
+                        <span className="whitespace-nowrap">AR: {item.aspectRatio}</span>
+                        <span className="whitespace-nowrap">
+                          {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {selectedHeight}p
+                        </span>
+                        <span className="truncate max-w-[260px] text-slate-500 dark:text-slate-400">
+                          {fontLabel}
+                        </span>
+                      </div>
                     </div>
 
-                    {isDone && (
-                      <button
-                        type="button"
-                        onClick={() => onDownloadItem(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer"
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>Download</span>
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {/* Left: Status Annotations & Render Progress */}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                          <span className="inline-flex items-center gap-1">
+                            <span
+                              title={hasOsd ? item.osdTimeline?.fileName : undefined}
+                              className={`px-1.5 py-0.5 rounded border leading-tight whitespace-nowrap ${
+                                hasOsd
+                                  ? item.osdOptions.osdEnabled
+                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                  : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              OSD:{' '}
+                              {hasOsd
+                                ? `${item.osdOptions.osdEnabled ? 'ON' : 'OFF'} (${osdSourceTag})`
+                                : 'None'}
+                            </span>
+                            {hasExternalOsd && (
+                              <button
+                                type="button"
+                                disabled={activeRender || isBatchRendering}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveItemOsd(item.id);
+                                }}
+                                title={`Remove external OSD (${item.osdTimeline?.fileName ?? 'file'})`}
+                                aria-label={`Remove external OSD from ${item.file.name}`}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight whitespace-nowrap"
+                              >
+                                <X className="w-2.5 h-2.5 shrink-0" />
+                                <span>remove</span>
+                              </button>
+                            )}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span
+                              title={hasSrt ? item.srtTimeline?.fileName : undefined}
+                              className={`px-1.5 py-0.5 rounded border leading-tight whitespace-nowrap ${
+                                hasSrt
+                                  ? item.osdOptions.srtEnabled
+                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                  : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              SRT:{' '}
+                              {hasSrt
+                                ? `${item.osdOptions.srtEnabled ? 'ON' : 'OFF'} (${srtSourceTag})`
+                                : 'None'}
+                            </span>
+                            {hasExternalSrt && (
+                              <button
+                                type="button"
+                                disabled={activeRender || isBatchRendering}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveItemSrt(item.id);
+                                }}
+                                title={`Remove external SRT (${item.srtTimeline?.fileName ?? 'file'})`}
+                                aria-label={`Remove external SRT from ${item.file.name}`}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight whitespace-nowrap"
+                              >
+                                <X className="w-2.5 h-2.5 shrink-0" />
+                                <span>remove</span>
+                              </button>
+                            )}
+                          </span>
+                          {item.osdOptions.masks.length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded border border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-600 dark:text-slate-300 leading-tight whitespace-nowrap">
+                              Masks: {item.osdOptions.masks.length}
+                            </span>
+                          )}
+                          {item.osdOptions.osdOutlineEnabled && (
+                            <span className="px-1.5 py-0.5 rounded border border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-600 dark:text-slate-300 leading-tight whitespace-nowrap">
+                              Outlines
+                            </span>
+                          )}
+                        </div>
 
-                    {activeRender ? (
-                      <button
-                        type="button"
-                        onClick={onCancelBatchRender}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
-                      >
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                        <span>Cancel</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isBatchRendering}
-                        onClick={() => onRenderItem(item.id)}
-                        title="Render this video"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                      >
-                        <Film className="w-3 h-3" />
-                        <span>Render</span>
-                      </button>
-                    )}
+                        {/* Render progress line */}
+                        {(p.status !== 'idle' || activeRender) && (
+                          <div className="flex items-center gap-3 text-[11px]">
+                            <span
+                              className={
+                                isError
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : isDone
+                                    ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                                    : activeRender
+                                      ? 'text-amber-600 dark:text-amber-400 font-medium'
+                                      : 'text-slate-500 dark:text-slate-400'
+                              }
+                            >
+                              {p.status === 'preparing' && 'Preparing...'}
+                              {p.status === 'rendering' &&
+                                `Rendering ${p.progress}%${p.fpsSpeed > 0 ? ` · ${p.fpsSpeed} fps` : ''}`}
+                              {p.status === 'muxing' &&
+                                (item.renderOptions.encoder === 'quicktime-mov'
+                                  ? 'Muxing MOV...'
+                                  : 'Muxing MP4...')}
+                              {isDone && `Done · ${formatBytes(p.outputSizeBytes)}`}
+                              {isError && (p.errorMessage || 'Render failed')}
+                            </span>
+                            {activeRender && (
+                              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                {p.currentFrame}/{p.totalFrames}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
-                    <button
-                      type="button"
-                      disabled={activeRender}
-                      onClick={() => onRemoveItem(item.id)}
-                      aria-label={`Remove ${item.file.name} from playlist`}
-                      title="Remove from playlist"
-                      className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      {/* Right Actions: Resolution, Bitrate, Download, Render, Remove */}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex flex-wrap items-center justify-end gap-1.5 ml-auto shrink-0"
+                      >
+                        <select
+                          aria-label={`Output vertical resolution for ${item.file.name}`}
+                          disabled={activeRender || isBatchRendering}
+                          value={selectedHeight}
+                          onChange={(e) => onChangeItemTargetHeight(item.id, Number(e.target.value))}
+                          className="px-2 py-1 text-[11px] font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 disabled:opacity-45 cursor-pointer"
+                        >
+                          {resChoices.map((h) => (
+                            <option key={h} value={h}>
+                              {h}p{info && h === nativeH ? ' (native)' : ''}
+                            </option>
+                          ))}
+                        </select>
+
+                        <div className="inline-flex items-center gap-0.5">
+                          <select
+                            aria-label={`Encoding bitrate for ${item.file.name}`}
+                            disabled={activeRender || isBatchRendering}
+                            value={item.renderOptions.bitrateMbps}
+                            onChange={(e) => onChangeItemBitrate(item.id, Number(e.target.value))}
+                            title={
+                              item.bitrateLocked
+                                ? 'Manual bitrate (locked against auto-recalc on resolution or aspect changes)'
+                                : 'Auto bitrate calculated from resolution and FPS'
+                            }
+                            className="px-2 py-1 text-[11px] font-mono rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 disabled:opacity-45 cursor-pointer"
+                          >
+                            {QUEUE_BITRATE_CHOICES.map((mbps) => (
+                              <option key={mbps} value={mbps}>
+                                {mbps} Mbps
+                              </option>
+                            ))}
+                          </select>
+                          {item.bitrateLocked && (
+                            <button
+                              type="button"
+                              disabled={activeRender || isBatchRendering}
+                              onClick={() => onUnlockItemBitrate(item.id)}
+                              title="Manual bitrate locked — click to revert to automatic bitrate"
+                              aria-label={`Unlock automatic bitrate for ${item.file.name}`}
+                              className="p-1 rounded text-amber-500 hover:bg-amber-500/15 disabled:opacity-45 cursor-pointer"
+                            >
+                              <Lock className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+
+                        {isDone && (
+                          <button
+                            type="button"
+                            onClick={() => onDownloadItem(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Download</span>
+                          </button>
+                        )}
+
+                        {activeRender ? (
+                          <button
+                            type="button"
+                            onClick={onCancelBatchRender}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-red-300 dark:border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 cursor-pointer"
+                          >
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>Cancel</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBatchRendering}
+                            onClick={() => onRenderItem(item.id)}
+                            title="Render this video"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <Film className="w-3 h-3" />
+                            <span>Render</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={activeRender}
+                          onClick={() => onRemoveItem(item.id)}
+                          aria-label={`Remove ${item.file.name} from playlist`}
+                          title="Remove from playlist"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -794,8 +996,8 @@ export function PlaylistModal({
       </div>
 
       {/* Render Encoding Settings */}
-      <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0 bg-slate-50/60 dark:bg-[#11151B]/60 grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="space-y-1">
+      <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 shrink-0 bg-slate-50/60 dark:bg-[#11151B]/60 flex flex-wrap gap-3">
+        <div className="space-y-1 flex-1 min-w-[240px]">
           <label
             htmlFor="playlist-encoder-select"
             className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
@@ -830,11 +1032,11 @@ export function PlaylistModal({
         </div>
 
         <div
-          className={`space-y-1 transition-opacity duration-150 ${
+          className={`space-y-1 flex-1 min-w-[240px] transition-opacity duration-150 ${
             hasScaledItem ? 'opacity-100' : 'opacity-45'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <label
               htmlFor="playlist-scaling-quality-select"
               className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"

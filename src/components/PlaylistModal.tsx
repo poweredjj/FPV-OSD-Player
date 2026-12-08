@@ -376,15 +376,11 @@ export function PlaylistModal({
             const durLabel = formatDuration(info?.durationSec);
 
             const hasOsd = Boolean(item.osdTimeline);
-            const hasExternalOsd = Boolean(
-              item.osdTimeline && item.osdTimeline.source !== 'embedded-mp4'
-            );
+            const hasExternalOsd = item.osdTimeline?.source === 'external-osd';
             const osdSourceTag =
               item.osdTimeline?.source === 'embedded-mp4' ? 'metadata' : 'file';
             const hasSrt = Boolean(item.srtTimeline);
-            const hasExternalSrt = Boolean(
-              item.srtTimeline && item.srtTimeline.source !== 'embedded-mp4'
-            );
+            const hasExternalSrt = item.srtTimeline?.source === 'external-srt';
             const srtSourceTag =
               item.srtTimeline?.source === 'embedded-mp4' ? 'metadata' : 'file';
 
@@ -566,7 +562,7 @@ export function PlaylistModal({
                     </div>
 
                     {/* Status Annotations */}
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
                       <span className="inline-flex items-center gap-1">
                         <span
                           title={hasOsd ? item.osdTimeline?.fileName : undefined}

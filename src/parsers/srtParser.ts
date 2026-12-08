@@ -228,16 +228,40 @@ function formatCelsiusUnit(raw: string): string {
 
 export function buildSrtRenderTokens(
   cue: SrtCue,
-  hiddenFields: string[]
+  hiddenFields: string[],
+  customFieldOrder?: string[]
 ): SrtRenderToken[] {
   if (cue.fieldOrder.length === 0) {
     return cue.rawText ? [{ kind: 'raw', text: cue.rawText }] : [];
   }
 
   const hiddenSet = new Set(hiddenFields.map((f) => f.toLowerCase()));
+  let orderedKeys = cue.fieldOrder;
+  if (customFieldOrder && customFieldOrder.length > 0) {
+    const rankMap = new Map<string, number>();
+    customFieldOrder.forEach((key, idx) => {
+      const lower = key.toLowerCase();
+      if (!rankMap.has(lower)) {
+        rankMap.set(lower, idx);
+      }
+    });
+    const origIdxMap = new Map<string, number>();
+    cue.fieldOrder.forEach((key, idx) => {
+      origIdxMap.set(key.toLowerCase(), idx);
+    });
+    orderedKeys = [...cue.fieldOrder].sort((a, b) => {
+      const ra = rankMap.get(a.toLowerCase());
+      const rb = rankMap.get(b.toLowerCase());
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return (origIdxMap.get(a.toLowerCase()) ?? 0) - (origIdxMap.get(b.toLowerCase()) ?? 0);
+    });
+  }
+
   const tokens: SrtRenderToken[] = [];
 
-  for (const key of cue.fieldOrder) {
+  for (const key of orderedKeys) {
     const keyLower = key.toLowerCase();
     if (hiddenSet.has(keyLower)) continue;
     const val = cue.fields[key];

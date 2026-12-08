@@ -101,6 +101,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   osdOutlineOpacity: 1,
   srtEnabled: false,
   hiddenSrtFields: [],
+  srtFieldOrder: [],
   srtPosition: 'bottom',
   srtScale: 1,
   srtMargin: 28,
@@ -246,6 +247,9 @@ export function loadOsdOptions(): OsdOptions {
           : 1,
       srtEnabled: migrated && typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : false,
       hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
+      srtFieldOrder: Array.isArray(parsed.srtFieldOrder)
+        ? parsed.srtFieldOrder.filter((f): f is string => typeof f === 'string')
+        : [],
       srtPosition: parsed.srtPosition === 'top' ? 'top' : 'bottom',
       srtScale:
         typeof parsed.srtScale === 'number' && Number.isFinite(parsed.srtScale)

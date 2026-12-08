@@ -74,6 +74,7 @@ function cloneOsdOptions(opts: OsdOptions): OsdOptions {
   return {
     ...opts,
     hiddenSrtFields: [...opts.hiddenSrtFields],
+    srtFieldOrder: [...(opts.srtFieldOrder ?? [])],
     masks: opts.masks.map((m) => ({ ...m })),
   };
 }
@@ -2106,7 +2107,7 @@ export default function App() {
     });
   }, [triggerDownload]);
 
-  const hasActiveModal = infoOpen || creditsOpen;
+  const hasActiveModal = creditsOpen;
   const activePlaylistIndex = activePlaylistId
     ? playlistItems.findIndex((it) => it.id === activePlaylistId)
     : -1;
@@ -2149,7 +2150,7 @@ export default function App() {
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
         onLoadFont={() => fontInputRef.current?.click()}
-        onOpenInfo={() => setInfoOpen(true)}
+        onOpenInfo={() => setInfoOpen((prev) => !prev)}
         onOpenOptions={() => setOptionsOpen(true)}
         onResetAll={handleResetAll}
         onOpenCredits={() => setCreditsOpen(true)}

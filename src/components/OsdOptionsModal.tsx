@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { ChevronDown, Moon, Sun, X } from 'lucide-react';
+import { ChevronDown, GripVertical, Moon, Sun, X } from 'lucide-react';
 import {
   BUILTIN_FONT_PRESETS,
   FIRMWARE_LABELS,
@@ -94,7 +94,13 @@ export function OsdOptionsModal({
   const [showHighRes, setShowHighRes] = useState(true);
   const [showLowRes, setShowLowRes] = useState(true);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [draggedSrtIdx, setDraggedSrtIdx] = useState<number | null>(null);
+  const [srtDropTarget, setSrtDropTarget] = useState<{
+    index: number;
+    pos: 'before' | 'after';
+  } | null>(null);
   const dragDepthRef = useRef(0);
+  const draggedSrtIdxRef = useRef<number | null>(null);
   const fontMenuRef = useRef<HTMLDivElement | null>(null);
   const fontListRef = useRef<HTMLUListElement | null>(null);
 
@@ -167,7 +173,7 @@ export function OsdOptionsModal({
     update({ hiddenSrtFields: nextHidden });
   };
 
-  const allSrtFields = srtTimeline?.availableFields ?? [
+  const baseSrtFields = srtTimeline?.availableFields ?? [
     'Signal',
     'CH',
     'FlightTime',
@@ -182,7 +188,47 @@ export function OsdOptionsModal({
     'GndTemp',
   ];
 
+  const customSrtOrder = options.srtFieldOrder ?? [];
+  const allSrtFields =
+    customSrtOrder.length > 0
+      ? (() => {
+          const rankMap = new Map<string, number>();
+          customSrtOrder.forEach((f, idx) => {
+            const lower = f.toLowerCase();
+            if (!rankMap.has(lower)) rankMap.set(lower, idx);
+          });
+          const origIdxMap = new Map<string, number>();
+          baseSrtFields.forEach((f, idx) => origIdxMap.set(f.toLowerCase(), idx));
+          return [...baseSrtFields].sort((a, b) => {
+            const ra = rankMap.get(a.toLowerCase());
+            const rb = rankMap.get(b.toLowerCase());
+            if (ra !== undefined && rb !== undefined) return ra - rb;
+            if (ra !== undefined) return -1;
+            if (rb !== undefined) return 1;
+            return (origIdxMap.get(a.toLowerCase()) ?? 0) - (origIdxMap.get(b.toLowerCase()) ?? 0);
+          });
+        })()
+      : baseSrtFields;
+
+  const reorderSrtField = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    if (fromIndex >= allSrtFields.length || toIndex >= allSrtFields.length) return;
+    const reorderedVisible = [...allSrtFields];
+    const [moved] = reorderedVisible.splice(fromIndex, 1);
+    reorderedVisible.splice(toIndex, 0, moved);
+    const visibleLower = new Set(reorderedVisible.map((f) => f.toLowerCase()));
+    const preservedExtra = customSrtOrder.filter((f) => !visibleLower.has(f.toLowerCase()));
+    update({ srtFieldOrder: [...reorderedVisible, ...preservedExtra] });
+  };
+
+  const isInternalSrtReorderDrag = (e: DragEvent<HTMLElement>): boolean => {
+    if (draggedSrtIdxRef.current !== null) return true;
+    const types = e.dataTransfer?.types;
+    return Boolean(types && Array.from(types).includes('application/x-fpv-srt-field-reorder'));
+  };
+
   const hasDraggedFiles = (e: DragEvent<HTMLDivElement>) =>
+    !isInternalSrtReorderDrag(e) &&
     Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
@@ -1001,27 +1047,99 @@ export function OsdOptionsModal({
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 pt-1">
-              {allSrtFields.map((field) => {
-                const visible = !options.hiddenSrtFields.includes(field);
-                return (
-                  <label
-                    key={field}
-                    className="flex items-center gap-2.5 px-3 py-1.5 rounded-md border border-slate-300/70 dark:border-white/15 bg-white/75 dark:bg-[#1A2029]/75 text-xs font-mono cursor-pointer select-none hover:bg-white/90 dark:hover:bg-[#232A36]/85 transition-colors"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={visible}
-                      onChange={() => toggleSrtField(field)}
-                      className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500 shrink-0"
-                    />
-                    <SrtFieldIconSwatch field={field} />
-                    <span className="truncate font-medium text-slate-900 dark:text-slate-100">
-                      {field}
-                    </span>
-                  </label>
-                );
-              })}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                <span className="font-semibold uppercase tracking-wider">Elements</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Drag to reorder
+                </span>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {allSrtFields.map((field, idx) => {
+                  const visible = !options.hiddenSrtFields.includes(field);
+                  const isDraggingThis = draggedSrtIdx === idx;
+                  const showDropBefore =
+                    srtDropTarget?.index === idx && srtDropTarget.pos === 'before';
+                  const showDropAfter =
+                    srtDropTarget?.index === idx && srtDropTarget.pos === 'after';
+
+                  return (
+                    <div
+                      key={field}
+                      draggable
+                      onDragStart={(e) => {
+                        if ((e.target as HTMLElement | null)?.closest('input')) {
+                          e.preventDefault();
+                          return;
+                        }
+                        e.stopPropagation();
+                        draggedSrtIdxRef.current = idx;
+                        setDraggedSrtIdx(idx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('application/x-fpv-srt-field-reorder', field);
+                      }}
+                      onDragOver={(e) => {
+                        if (!isInternalSrtReorderDrag(e)) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = 'move';
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pos: 'before' | 'after' =
+                          e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                        setSrtDropTarget((prev) =>
+                          prev && prev.index === idx && prev.pos === pos ? prev : { index: idx, pos }
+                        );
+                      }}
+                      onDrop={(e) => {
+                        if (!isInternalSrtReorderDrag(e)) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const fromIdx = draggedSrtIdxRef.current;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pos: 'before' | 'after' =
+                          e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                        draggedSrtIdxRef.current = null;
+                        setDraggedSrtIdx(null);
+                        setSrtDropTarget(null);
+                        if (fromIdx === null) return;
+                        const rawInsertIdx = pos === 'before' ? idx : idx + 1;
+                        const finalIdx = fromIdx < rawInsertIdx ? rawInsertIdx - 1 : rawInsertIdx;
+                        if (finalIdx !== fromIdx) {
+                          reorderSrtField(fromIdx, finalIdx);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        draggedSrtIdxRef.current = null;
+                        setDraggedSrtIdx(null);
+                        setSrtDropTarget(null);
+                      }}
+                      className={`relative flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-300/70 dark:border-white/15 bg-white/75 dark:bg-[#1A2029]/75 text-xs font-mono cursor-grab active:cursor-grabbing select-none hover:bg-white/90 dark:hover:bg-[#232A36]/85 transition-colors ${
+                        isDraggingThis ? 'opacity-45' : ''
+                      }`}
+                    >
+                      {showDropBefore && (
+                        <div className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded-full bg-amber-500 z-10" />
+                      )}
+                      {showDropAfter && (
+                        <div className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-amber-500 z-10" />
+                      )}
+                      <GripVertical className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={visible}
+                          onChange={() => toggleSrtField(field)}
+                          className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500 shrink-0 cursor-pointer"
+                        />
+                        <SrtFieldIconSwatch field={field} />
+                        <span className="truncate font-medium text-slate-900 dark:text-slate-100">
+                          {field}
+                        </span>
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
         </div>
@@ -1045,6 +1163,7 @@ export function OsdOptionsModal({
                 osdOutlineColor: '#000000',
                 osdOutlineOpacity: 1,
                 hiddenSrtFields: [],
+                srtFieldOrder: [],
                 srtPosition: 'bottom',
                 srtScale: 1,
                 srtMargin: 28,

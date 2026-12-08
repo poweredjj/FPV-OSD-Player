@@ -909,7 +909,7 @@ export function renderOsdAndSrtOverlay({
 
   // 2. Render SRT Telemetry Bar (if SRT toggle is ON and active cue exists)
   if (options.srtEnabled && srtCue) {
-    const tokens = buildSrtRenderTokens(srtCue, options.hiddenSrtFields);
+    const tokens = buildSrtRenderTokens(srtCue, options.hiddenSrtFields, options.srtFieldOrder);
     if (tokens.length === 0) return;
 
     const basePx = Math.round((canvasHeight / 1080) * 20 * (options.srtScale || 1));

@@ -132,6 +132,7 @@ export interface OsdOptions {
   osdOutlineOpacity: number;
   srtEnabled: boolean;
   hiddenSrtFields: string[];
+  srtFieldOrder: string[];
   srtPosition: 'bottom' | 'top';
   srtScale: number;
   srtMargin: number;

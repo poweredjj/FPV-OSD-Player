@@ -72,7 +72,7 @@ interface PlayerViewportProps {
     files: FileList | File[],
     meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
   ) => void;
-  playerMode?: boolean;
+  showPlaylistNav?: boolean;
   aspectRatio?: PlayerAspectRatio;
   hasPrevVideo?: boolean;
   hasNextVideo?: boolean;
@@ -127,7 +127,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     resetVersion = 0,
     onOpenMp4,
     onFilesDropped,
-    playerMode = false,
+    showPlaylistNav = false,
     aspectRatio = 'native',
     hasPrevVideo = false,
     hasNextVideo = false,
@@ -285,11 +285,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) return;
 
       const containerRatio = cw / ch;
-      const effectiveAspect = playerMode ? aspectRatio : 'native';
       const videoRatio =
-        effectiveAspect === '4:3'
+        aspectRatio === '4:3'
           ? 4 / 3
-          : effectiveAspect === '16:9'
+          : aspectRatio === '16:9'
             ? 16 / 9
             : vw / vh;
 
@@ -320,7 +319,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
       setCanvasRect({ left, top, width: drawW, height: drawH });
     },
-    [aspectRatio, playerMode, videoInfo?.height, videoInfo?.width]
+    [aspectRatio, videoInfo?.height, videoInfo?.width]
   );
 
   const drawCurrentOverlay = useCallback(
@@ -1113,7 +1112,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     setIsDraggingFiles(false);
     const nativeDt = e.nativeEvent.dataTransfer ?? e.dataTransfer;
     void extractDroppedFiles(nativeDt, true).then((res) => {
-      if (res.files.length > 0 || res.hadDirectory || res.directoryBlocked || playerMode) {
+      if (res.files.length > 0 || res.hadDirectory || res.directoryBlocked) {
         onFilesDropped(res.files, {
           hadDirectory: res.hadDirectory,
           directoryBlocked: res.directoryBlocked,
@@ -1317,9 +1316,8 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             className="absolute pointer-events-none"
           />
 
-          {/* Interactive OSD Mask Overlay (disabled in Player Mode and hidden during clean fullscreen playback) */}
-          {!playerMode &&
-            (addingMask || (showMasks && (!isFullscreen || showBottomBar) && osdOptions.masks.length > 0)) &&
+          {/* Interactive OSD Mask Overlay (hidden during clean fullscreen playback) */}
+          {(addingMask || (showMasks && (!isFullscreen || showBottomBar) && osdOptions.masks.length > 0)) &&
             canvasRect.width > 0 && (
             <div
               ref={maskLayerRef}
@@ -1478,7 +1476,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
               {/* Control Row */}
               <div className="flex items-center justify-between gap-4 text-white">
                 <div className="flex items-center gap-3">
-                  {playerMode && (
+                  {showPlaylistNav && (
                     <button
                       type="button"
                       disabled={!hasPrevVideo}
@@ -1508,7 +1506,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   </button>
 
-                  {playerMode && (
+                  {showPlaylistNav && (
                     <button
                       type="button"
                       disabled={!hasNextVideo}

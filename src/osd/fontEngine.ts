@@ -556,11 +556,15 @@ async function resizeStripBitmap(
     return await createImageBitmap(dstCanvas);
   }
 
-  // Isolate each glyph cell onto its own scratch canvas before upscaling so bicubic
-  // filtering clamps strictly to that glyph's boundaries and never bleeds adjacent rows/pages.
+  // Isolate each glyph cell onto its own scratch canvas with a 2px edge-clamped border
+  // before upscaling so bicubic filtering never samples transparent out-of-bounds pixels
+  // and never leaves vertical/horizontal seams between adjacent multi-tile OSD glyphs.
+  const pad = 2;
+  const paddedW = srcGlyphW + pad * 2;
+  const paddedH = srcGlyphH + pad * 2;
   cellSrcCanvas = document.createElement('canvas');
-  cellSrcCanvas.width = srcGlyphW;
-  cellSrcCanvas.height = srcGlyphH;
+  cellSrcCanvas.width = paddedW;
+  cellSrcCanvas.height = paddedH;
   const cellSrcCtx = cellSrcCanvas.getContext('2d');
   cellDstCanvas = document.createElement('canvas');
   cellDstCanvas.width = targetGlyphW;
@@ -569,9 +573,9 @@ async function resizeStripBitmap(
 
   if (!cellSrcCtx || !cellDstCtx) return stripBitmap;
 
-  const cellSrcImg = cellSrcCtx.createImageData(srcGlyphW, srcGlyphH);
+  const cellSrcImg = cellSrcCtx.createImageData(paddedW, paddedH);
   const cellSrcData = cellSrcImg.data;
-  const cellRowBytes = srcGlyphW * 4;
+  const paddedRowBytes = paddedW * 4;
   cellDstCtx.imageSmoothingEnabled = true;
   cellDstCtx.imageSmoothingQuality = 'high';
   dstCtx.imageSmoothingEnabled = false;
@@ -586,24 +590,60 @@ async function resizeStripBitmap(
 
       let hasInk = false;
       for (let sy = 0; sy < srcGlyphH; sy++) {
-        const srcOff = ((baseSrcY + sy) * srcW + baseSrcX) * 4;
-        const dstOff = sy * cellRowBytes;
-        for (let b = 0; b < cellRowBytes; b++) {
-          const v = src[srcOff + b];
-          cellSrcData[dstOff + b] = v;
-          if ((b & 3) === 3 && v > 0) {
-            hasInk = true;
+        const srcRowBase = ((baseSrcY + sy) * srcW + baseSrcX) * 4;
+        const dstRowBase = (sy + pad) * paddedRowBytes;
+        for (let sx = 0; sx < srcGlyphW; sx++) {
+          const sOff = srcRowBase + sx * 4;
+          const dOff = dstRowBase + (sx + pad) * 4;
+          const r = src[sOff];
+          const g = src[sOff + 1];
+          const b = src[sOff + 2];
+          const a = src[sOff + 3];
+          cellSrcData[dOff] = r;
+          cellSrcData[dOff + 1] = g;
+          cellSrcData[dOff + 2] = b;
+          cellSrcData[dOff + 3] = a;
+          if (a > 0) hasInk = true;
+        }
+        if (hasInk) {
+          // Clamp left & right edges into the 2px horizontal pad
+          const leftOff = dstRowBase + pad * 4;
+          const rightOff = dstRowBase + (pad + srcGlyphW - 1) * 4;
+          for (let px = 0; px < pad; px++) {
+            const lPadOff = dstRowBase + px * 4;
+            cellSrcData[lPadOff] = cellSrcData[leftOff];
+            cellSrcData[lPadOff + 1] = cellSrcData[leftOff + 1];
+            cellSrcData[lPadOff + 2] = cellSrcData[leftOff + 2];
+            cellSrcData[lPadOff + 3] = cellSrcData[leftOff + 3];
+
+            const rPadOff = dstRowBase + (pad + srcGlyphW + px) * 4;
+            cellSrcData[rPadOff] = cellSrcData[rightOff];
+            cellSrcData[rPadOff + 1] = cellSrcData[rightOff + 1];
+            cellSrcData[rPadOff + 2] = cellSrcData[rightOff + 2];
+            cellSrcData[rPadOff + 3] = cellSrcData[rightOff + 3];
           }
         }
       }
       if (!hasInk) continue;
 
+      // Clamp top & bottom rows into the 2px vertical pad
+      const topSrcRowBase = pad * paddedRowBytes;
+      const botSrcRowBase = (pad + srcGlyphH - 1) * paddedRowBytes;
+      for (let py = 0; py < pad; py++) {
+        const topDstRowBase = py * paddedRowBytes;
+        const botDstRowBase = (pad + srcGlyphH + py) * paddedRowBytes;
+        for (let b = 0; b < paddedRowBytes; b++) {
+          cellSrcData[topDstRowBase + b] = cellSrcData[topSrcRowBase + b];
+          cellSrcData[botDstRowBase + b] = cellSrcData[botSrcRowBase + b];
+        }
+      }
+
       cellSrcCtx.putImageData(cellSrcImg, 0, 0);
       cellDstCtx.clearRect(0, 0, targetGlyphW, targetGlyphH);
       cellDstCtx.drawImage(
         cellSrcCanvas,
-        0,
-        0,
+        pad,
+        pad,
         srcGlyphW,
         srcGlyphH,
         0,

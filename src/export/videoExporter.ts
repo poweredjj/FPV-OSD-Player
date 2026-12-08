@@ -16,6 +16,7 @@ import type {
   LoadedFontAsset,
   OsdOptions,
   OsdTimeline,
+  PlayerAspectRatio,
   RenderEncoderOption,
   RenderOptions,
   RenderProgress,
@@ -130,6 +131,7 @@ export interface ExportVideoJobParams {
   srtTimeline: SrtTimeline | null;
   font: LoadedFontAsset | null;
   firmware: FirmwareType;
+  aspectRatio?: PlayerAspectRatio;
   osdOptions: OsdOptions;
   renderOptions: RenderOptions;
   targetHeight: number;
@@ -140,19 +142,26 @@ export interface ExportVideoJobParams {
 export const QUEUE_BITRATE_CHOICES = [8, 12, 16, 20, 25, 35, 40, 50, 60, 80, 100] as const;
 
 /**
- * Scales source dimensions proportionally to `targetHeight` while keeping both width and height
- * aligned to multiples of 4 for hardware/software codec compatibility.
+ * Scales source dimensions proportionally to `targetHeight` and requested `aspectRatio`
+ * while keeping both width and height aligned to multiples of 4 for codec compatibility.
  */
 export function computeTargetDimensions(
   srcW: number,
   srcH: number,
-  targetHeight?: number
+  targetHeight?: number,
+  aspectRatio: PlayerAspectRatio = 'native'
 ): { width: number; height: number } {
   const safeW = Math.max(4, srcW || 1920);
   const safeH = Math.max(4, srcH || 1080);
   const desiredH = targetHeight && targetHeight > 0 ? targetHeight : safeH;
   const outH = Math.max(4, Math.round(desiredH / 4) * 4);
-  const rawW = (safeW / safeH) * outH;
+  const effectiveRatio =
+    aspectRatio === '4:3'
+      ? 4 / 3
+      : aspectRatio === '16:9'
+        ? 16 / 9
+        : safeW / safeH;
+  const rawW = effectiveRatio * outH;
   const outW = Math.max(4, Math.round(rawW / 4) * 4);
   return { width: outW, height: outH };
 }
@@ -165,9 +174,10 @@ export function computeRecommendedBitrateMbps(
   srcWidth: number,
   srcHeight: number,
   targetHeight: number,
-  fps: number
+  fps: number,
+  aspectRatio: PlayerAspectRatio = 'native'
 ): number {
-  const { width, height } = computeTargetDimensions(srcWidth, srcHeight, targetHeight);
+  const { width, height } = computeTargetDimensions(srcWidth, srcHeight, targetHeight, aspectRatio);
   const pxRatio = Math.max(0.1, (width * height) / (1920 * 1080));
   const safeFps = fps > 0 && Number.isFinite(fps) ? Math.max(24, Math.min(240, fps)) : 60;
   const fpsRatio = safeFps / 60;
@@ -1032,7 +1042,8 @@ async function exportViaWebCodecs(
   const { width: outWidth, height: outHeight } = computeTargetDimensions(
     srcWidth,
     srcHeight,
-    targetHeight
+    targetHeight,
+    params.aspectRatio ?? 'native'
   );
   const fps = Math.max(1, Math.round(params.videoInfo.fps || 60));
   const totalFrames =

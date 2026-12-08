@@ -4,7 +4,6 @@ import { InfoModal } from './components/InfoModal';
 import { OsdOptionsModal } from './components/OsdOptionsModal';
 import { PlayerViewport, type PlayerViewportHandle } from './components/PlayerViewport';
 import { PlaylistModal } from './components/PlaylistModal';
-import { QueueModal } from './components/QueueModal';
 import { TopBar } from './components/TopBar';
 import { computeRecommendedBitrateMbps, exportVideoWithOsd } from './export/videoExporter';
 import {
@@ -30,7 +29,6 @@ import {
   loadFirmwareChoice,
   loadOsdOptions,
   loadPlaybackSpeed,
-  loadPlayerMode,
   loadPlaylistSortMode,
   loadRenderOptions,
   loadThemeMode,
@@ -40,13 +38,11 @@ import {
   saveFirmwareChoice,
   saveOsdOptions,
   savePlaybackSpeed,
-  savePlayerMode,
   savePlaylistSortMode,
   saveRenderOptions,
   saveThemeMode,
 } from './storage/persistence';
 import type {
-  BatchQueueItem,
   FirmwareType,
   LoadedFontAsset,
   OsdOptions,
@@ -138,18 +134,17 @@ function setBoundedCompanion<T>(map: Map<string, T>, key: string, value: T): voi
   map.set(key, value);
 }
 
-function stripBuiltInFontBitmaps(font: LoadedFontAsset | null): LoadedFontAsset | null {
-  if (!font || font.isCustom) return font;
-  return {
-    ...font,
-    imageBitmap: null,
-    strips: undefined,
-  };
+function releaseItemResources(item: PlaylistItem): void {
+  if (item.progress.outputUrl) {
+    URL.revokeObjectURL(item.progress.outputUrl);
+  }
+  if (item.customFont?.isCustom) {
+    releaseFontAsset(item.customFont);
+  }
 }
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
-  const [playerMode, setPlayerMode] = useState<boolean>(() => loadPlayerMode());
   const [aspectRatio, setAspectRatio] = useState<PlayerAspectRatio>(() => loadAspectRatio());
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
   const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => ({
@@ -175,11 +170,7 @@ export default function App() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
-  const [queueOpen, setQueueOpen] = useState(false);
   const [toastError, setToastError] = useState<string | null>(null);
-
-  const [queueItems, setQueueItems] = useState<BatchQueueItem[]>([]);
-  const [isBatchRendering, setIsBatchRendering] = useState(false);
 
   const [playlistItems, setPlaylistItems] = useState<PlaylistItem[]>([]);
   const [playlistSortMode, setPlaylistSortMode] = useState<PlaylistSortMode>(() =>
@@ -187,20 +178,36 @@ export default function App() {
   );
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [isBatchRendering, setIsBatchRendering] = useState(false);
   const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
 
   const [resetVersion, setResetVersion] = useState(0);
   const [autoPlayOnLoad, setAutoPlayOnLoad] = useState(true);
   const batchAbortRef = useRef<AbortController | null>(null);
   const playerViewportRef = useRef<PlayerViewportHandle | null>(null);
-  const queueItemsRef = useRef<BatchQueueItem[]>([]);
-  queueItemsRef.current = queueItems;
+
   const playlistItemsRef = useRef<PlaylistItem[]>([]);
   playlistItemsRef.current = playlistItems;
   const playlistSortModeRef = useRef<PlaylistSortMode>(playlistSortMode);
   playlistSortModeRef.current = playlistSortMode;
   const activePlaylistIdRef = useRef<string | null>(null);
   activePlaylistIdRef.current = activePlaylistId;
+
+  // Synchronous live-settings refs so rapid edits, switches, and new-item cloning stay atomic
+  const osdOptionsRef = useRef<OsdOptions>(osdOptions);
+  osdOptionsRef.current = osdOptions;
+  const firmwareRef = useRef<FirmwareType>(firmware);
+  firmwareRef.current = firmware;
+  const aspectRatioRef = useRef<PlayerAspectRatio>(aspectRatio);
+  aspectRatioRef.current = aspectRatio;
+  const renderOptionsRef = useRef<RenderOptions>(renderOptions);
+  renderOptionsRef.current = renderOptions;
+  const customFontRef = useRef<LoadedFontAsset | null>(null);
+  const osdTimelineRef = useRef<OsdTimeline | null>(osdTimeline);
+  osdTimelineRef.current = osdTimeline;
+  const srtTimelineRef = useRef<SrtTimeline | null>(srtTimeline);
+  srtTimelineRef.current = srtTimeline;
+
   const isPlayerPlayingRef = useRef(false);
   const playerSessionRef = useRef(0);
   const inspectionChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -218,14 +225,10 @@ export default function App() {
   const srtInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Apply theme class to <html>
+  // Persist theme, sort mode, playback speed, and last-used default settings
   useEffect(() => {
     saveThemeMode(theme);
   }, [theme]);
-
-  useEffect(() => {
-    savePlayerMode(playerMode);
-  }, [playerMode]);
 
   useEffect(() => {
     saveAspectRatio(aspectRatio);
@@ -235,16 +238,6 @@ export default function App() {
     savePlaylistSortMode(playlistSortMode);
   }, [playlistSortMode]);
 
-  // Pin activeFont ImageBitmap while in use so evicted/replaced fonts dispose only once unpinned
-  useEffect(() => {
-    if (!activeFont) return;
-    retainFontAsset(activeFont);
-    return () => {
-      releaseFontAsset(activeFont);
-    };
-  }, [activeFont]);
-
-  // Persist firmware, OSD options, render options, and playback speed
   useEffect(() => {
     saveFirmwareChoice(firmware);
   }, [firmware]);
@@ -261,6 +254,15 @@ export default function App() {
     savePlaybackSpeed(playbackSpeed);
   }, [playbackSpeed]);
 
+  // Pin activeFont ImageBitmap while in use so evicted/replaced fonts dispose only once unpinned
+  useEffect(() => {
+    if (!activeFont) return;
+    retainFontAsset(activeFont);
+    return () => {
+      releaseFontAsset(activeFont);
+    };
+  }, [activeFont]);
+
   // Bootstrap cached custom font from IndexedDB before built-in font generation runs
   useEffect(() => {
     let cancelled = false;
@@ -272,6 +274,7 @@ export default function App() {
         try {
           const customAsset = await loadCustomPngFont(cached.blob, cached.name);
           if (!cancelled && seq === fontRequestSeqRef.current) {
+            customFontRef.current = customAsset;
             setActiveFont(customAsset);
             setHasCustomFont(true);
             setFontBootstrapped(true);
@@ -283,6 +286,7 @@ export default function App() {
       }
 
       if (!cancelled) {
+        customFontRef.current = null;
         setHasCustomFont(false);
         setFontBootstrapped(true);
       }
@@ -318,11 +322,17 @@ export default function App() {
       firmware,
       osdOptions.fontResolution,
       osdOptions.fontVariant
-    ).then((asset) => {
-      if (!cancelled && seq === fontRequestSeqRef.current) {
-        setActiveFont(asset);
-      }
-    });
+    )
+      .then((asset) => {
+        if (!cancelled && seq === fontRequestSeqRef.current) {
+          setActiveFont(asset);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && seq === fontRequestSeqRef.current) {
+          setToastError(err instanceof Error ? err.message : 'Failed to load built-in OSD font.');
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -383,13 +393,8 @@ export default function App() {
         window.clearTimeout(tid);
       }
       downloadTimers.clear();
-      for (const item of queueItemsRef.current) {
-        if (item.progress.outputUrl) {
-          URL.revokeObjectURL(item.progress.outputUrl);
-        }
-        if (item.font?.isCustom) {
-          releaseFontAsset(item.font);
-        }
+      for (const item of playlistItemsRef.current) {
+        releaseItemResources(item);
       }
       clearOsdGlyphMipCache();
       clearBuiltInFontCache();
@@ -408,30 +413,185 @@ export default function App() {
     }, 1000);
   }, []);
 
+  // Unified live <-> active playlist item updaters
+  const updateOsdOptions = useCallback(
+    (updater: OsdOptions | ((prev: OsdOptions) => OsdOptions)) => {
+      const prev = osdOptionsRef.current;
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      osdOptionsRef.current = next;
+      setOsdOptions(next);
+
+      const activeId = activePlaylistIdRef.current;
+      if (activeId) {
+        setPlaylistItems((items) =>
+          items.map((it) => {
+            if (it.id !== activeId) return it;
+            const isActivelyRendering =
+              it.progress.status === 'preparing' ||
+              it.progress.status === 'rendering' ||
+              it.progress.status === 'muxing';
+            let nextProgress = it.progress;
+            if (!isActivelyRendering && it.progress.status === 'done') {
+              if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+              nextProgress = { ...INITIAL_RENDER_PROGRESS };
+            }
+            return {
+              ...it,
+              osdOptions: cloneOsdOptions(next),
+              progress: nextProgress,
+            };
+          })
+        );
+      }
+    },
+    []
+  );
+
+  const updateFirmware = useCallback((nextFirmware: FirmwareType) => {
+    firmwareRef.current = nextFirmware;
+    setFirmware(nextFirmware);
+    const activeId = activePlaylistIdRef.current;
+    if (activeId) {
+      setPlaylistItems((items) =>
+        items.map((it) => {
+          if (it.id !== activeId) return it;
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status === 'done') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          return {
+            ...it,
+            firmware: nextFirmware,
+            progress: nextProgress,
+          };
+        })
+      );
+    }
+  }, []);
+
+  const updateAspectRatio = useCallback((nextRatio: PlayerAspectRatio) => {
+    aspectRatioRef.current = nextRatio;
+    setAspectRatio(nextRatio);
+    const activeId = activePlaylistIdRef.current;
+    if (activeId) {
+      setPlaylistItems((items) =>
+        items.map((it) => {
+          if (it.id !== activeId) return it;
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status === 'done') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          const nextBitrate =
+            !it.bitrateLocked && it.videoInfo
+              ? computeRecommendedBitrateMbps(
+                  it.videoInfo.width,
+                  it.videoInfo.height,
+                  it.targetHeight > 0 ? it.targetHeight : Math.round(it.videoInfo.height) || 1080,
+                  it.videoInfo.fps || 60,
+                  nextRatio
+                )
+              : it.renderOptions.bitrateMbps;
+          return {
+            ...it,
+            aspectRatio: nextRatio,
+            renderOptions: {
+              ...it.renderOptions,
+              bitrateMbps: nextBitrate,
+            },
+            progress: nextProgress,
+          };
+        })
+      );
+    }
+  }, []);
+
   const activatePlaylistItem = useCallback(
-    (item: PlaylistItem, opts: { autoPlay: boolean; showBanner: boolean }) => {
+    (itemOrId: PlaylistItem | string, opts: { autoPlay: boolean; showBanner: boolean }) => {
+      const targetId = typeof itemOrId === 'string' ? itemOrId : itemOrId.id;
+      const freshFromList = playlistItemsRef.current.find((it) => it.id === targetId);
+      const item = freshFromList ?? (typeof itemOrId === 'string' ? null : itemOrId);
+      if (!item) return;
+
+      const prevActiveId = activePlaylistIdRef.current;
+      if (prevActiveId && prevActiveId !== item.id) {
+        const snapshotOpts = cloneOsdOptions(osdOptionsRef.current);
+        const snapshotFw = firmwareRef.current;
+        const snapshotAr = aspectRatioRef.current;
+        setPlaylistItems((prev) =>
+          prev.map((it) =>
+            it.id === prevActiveId
+              ? {
+                  ...it,
+                  firmware: snapshotFw,
+                  aspectRatio: snapshotAr,
+                  osdOptions: snapshotOpts,
+                }
+              : it
+          )
+        );
+      }
+
       activePlaylistIdRef.current = item.id;
       setActivePlaylistId(item.id);
       setAutoPlayOnLoad(opts.autoPlay);
       prevVideoNameRef.current = item.file.name;
+
+      const nextOsdOpts = cloneOsdOptions({
+        ...item.osdOptions,
+        osdEnabled: Boolean(item.osdTimeline) && item.osdOptions.osdEnabled,
+        srtEnabled: Boolean(item.srtTimeline) && item.osdOptions.srtEnabled,
+      });
+
+      osdOptionsRef.current = nextOsdOpts;
+      firmwareRef.current = item.firmware;
+      aspectRatioRef.current = item.aspectRatio;
+      osdTimelineRef.current = item.osdTimeline;
+      srtTimelineRef.current = item.srtTimeline;
+
+      setOsdOptions(nextOsdOpts);
+      setFirmware(item.firmware);
+      setAspectRatio(item.aspectRatio);
+      setOsdTimeline(item.osdTimeline);
+      setSrtTimeline(item.srtTimeline);
+      setVideoFile(item.file);
+      setVideoInfo(item.videoInfo);
 
       const nextUrl = URL.createObjectURL(item.file);
       setVideoUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return nextUrl;
       });
-      setVideoFile(item.file);
-      setVideoInfo(item.videoInfo);
-      setOsdTimeline(item.osdTimeline);
-      setSrtTimeline(item.srtTimeline);
-      setOsdOptions((prev) => ({
-        ...prev,
-        osdEnabled: Boolean(item.osdTimeline),
-        srtEnabled: Boolean(item.srtTimeline),
-      }));
-      if (item.osdTimeline?.detectedFirmware) {
-        setFirmware(item.osdTimeline.detectedFirmware);
+
+      if (item.customFont) {
+        ++fontRequestSeqRef.current;
+        customFontRef.current = item.customFont;
+        setHasCustomFont(true);
+        setActiveFont(item.customFont);
+      } else {
+        customFontRef.current = null;
+        setHasCustomFont(false);
+        const cached = getCachedBuiltInFontAsset(
+          nextOsdOpts.fontPreset,
+          item.firmware,
+          nextOsdOpts.fontResolution,
+          nextOsdOpts.fontVariant
+        );
+        if (cached) {
+          ++fontRequestSeqRef.current;
+          setActiveFont(cached);
+        }
       }
+
       if (opts.showBanner) {
         showTrackBanner(item.file.name);
       }
@@ -440,60 +600,107 @@ export default function App() {
   );
 
   const enqueuePlaylistInspection = useCallback(
-    (itemId: string, file: File, sessionToken: number) => {
+    (itemId: string, file: File, sessionToken: number, hadActiveTemplateOnCreation: boolean) => {
       inspectionChainRef.current = inspectionChainRef.current.then(async () => {
         if (playerSessionRef.current !== sessionToken) return;
         try {
           const inspected = await inspectMp4File(file);
           if (playerSessionRef.current !== sessionToken) return;
 
-          const stem =
-            playlistItemsRef.current.find((it) => it.id === itemId)?.titleStem ??
-            getFileTitleStem(file.name);
+          const existingItem = playlistItemsRef.current.find((it) => it.id === itemId);
+          const stem = existingItem?.titleStem ?? getFileTitleStem(file.name);
           const pendingOsd = findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
           const pendingSrt = findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
+
+          let newlyResolvedOsd: OsdTimeline | null = null;
+          let newlyResolvedSrt: SrtTimeline | null = null;
+          let resolvedFirmware: FirmwareType | null = null;
 
           setPlaylistItems((prev) =>
             prev.map((it) => {
               if (it.id !== itemId) return it;
-              const externalOsd =
-                it.osdTimeline?.source === 'external-osd' ? it.osdTimeline : null;
-              const nextOsd = externalOsd ?? pendingOsd ?? inspected.embeddedOsd ?? null;
+              const keepExistingOsd =
+                it.osdTimeline?.source === 'external-osd' || Boolean(it.osdTimeline);
+              const nextOsd = keepExistingOsd
+                ? it.osdTimeline
+                : (pendingOsd ?? inspected.embeddedOsd ?? null);
+              if (!it.osdTimeline && nextOsd) {
+                newlyResolvedOsd = nextOsd;
+              }
 
-              const externalSrt =
-                it.srtTimeline?.source === 'external-srt' ? it.srtTimeline : null;
-              const nextSrt = externalSrt ?? pendingSrt ?? inspected.embeddedSrt ?? null;
+              const keepExistingSrt =
+                it.srtTimeline?.source === 'external-srt' || Boolean(it.srtTimeline);
+              const nextSrt = keepExistingSrt
+                ? it.srtTimeline
+                : (pendingSrt ?? inspected.embeddedSrt ?? null);
+              if (!it.srtTimeline && nextSrt) {
+                newlyResolvedSrt = nextSrt;
+              }
+
+              const srcW = Math.round(inspected.videoInfo.width) || 1920;
+              const nativeH = Math.round(inspected.videoInfo.height) || 1080;
+              const targetH = it.targetHeight > 0 ? it.targetHeight : nativeH;
+              const nextBitrate = it.bitrateLocked
+                ? it.renderOptions.bitrateMbps
+                : computeRecommendedBitrateMbps(
+                    srcW,
+                    nativeH,
+                    targetH,
+                    inspected.videoInfo.fps || 60,
+                    it.aspectRatio
+                  );
+
+              const nextFirmware =
+                !hadActiveTemplateOnCreation &&
+                newlyResolvedOsd?.detectedFirmware &&
+                !it.osdTimeline
+                  ? newlyResolvedOsd.detectedFirmware
+                  : it.firmware;
+              resolvedFirmware = nextFirmware;
 
               return {
                 ...it,
                 videoInfo: inspected.videoInfo,
                 osdTimeline: nextOsd,
                 srtTimeline: nextSrt,
+                firmware: nextFirmware,
+                osdOptions: {
+                  ...it.osdOptions,
+                  osdEnabled: nextOsd ? it.osdOptions.osdEnabled || !hadActiveTemplateOnCreation : false,
+                  srtEnabled: nextSrt ? it.osdOptions.srtEnabled || !hadActiveTemplateOnCreation : false,
+                },
+                targetHeight: targetH,
+                renderOptions: {
+                  ...it.renderOptions,
+                  bitrateMbps: nextBitrate,
+                },
               };
             })
           );
 
           if (activePlaylistIdRef.current === itemId) {
             setVideoInfo((prev) => prev ?? inspected.videoInfo);
-            const matchedItem = playlistItemsRef.current.find((it) => it.id === itemId);
-            const hasExternalOsd = matchedItem?.osdTimeline?.source === 'external-osd';
-            const resolvedOsd = hasExternalOsd
-              ? null
-              : (pendingOsd ?? (!matchedItem?.osdTimeline ? inspected.embeddedOsd : null));
-            if (resolvedOsd) {
-              setOsdTimeline(resolvedOsd);
-              setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-              if (resolvedOsd.detectedFirmware) {
-                setFirmware(resolvedOsd.detectedFirmware);
+            if (newlyResolvedOsd) {
+              osdTimelineRef.current = newlyResolvedOsd;
+              setOsdTimeline(newlyResolvedOsd);
+              const nextOsdEnabled =
+                osdOptionsRef.current.osdEnabled || !hadActiveTemplateOnCreation;
+              const updatedOpts = { ...osdOptionsRef.current, osdEnabled: nextOsdEnabled };
+              osdOptionsRef.current = updatedOpts;
+              setOsdOptions(updatedOpts);
+              if (resolvedFirmware && resolvedFirmware !== firmwareRef.current) {
+                firmwareRef.current = resolvedFirmware;
+                setFirmware(resolvedFirmware);
               }
             }
-            const hasExternalSrt = matchedItem?.srtTimeline?.source === 'external-srt';
-            const resolvedSrt = hasExternalSrt
-              ? null
-              : (pendingSrt ?? (!matchedItem?.srtTimeline ? inspected.embeddedSrt : null));
-            if (resolvedSrt) {
-              setSrtTimeline(resolvedSrt);
-              setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+            if (newlyResolvedSrt) {
+              srtTimelineRef.current = newlyResolvedSrt;
+              setSrtTimeline(newlyResolvedSrt);
+              const nextSrtEnabled =
+                osdOptionsRef.current.srtEnabled || !hadActiveTemplateOnCreation;
+              const updatedOpts = { ...osdOptionsRef.current, srtEnabled: nextSrtEnabled };
+              osdOptionsRef.current = updatedOpts;
+              setOsdOptions(updatedOpts);
             }
           }
         } catch {
@@ -521,195 +728,288 @@ export default function App() {
     []
   );
 
+  // Creates a brand-new PlaylistItem initialized from current active video settings (or last-used defaults when empty)
+  const buildNewPlaylistItem = useCallback(
+    (
+      file: File,
+      companionOsd: OsdTimeline | null,
+      companionSrt: SrtTimeline | null
+    ): { item: PlaylistItem; hadActiveTemplate: boolean } => {
+      const hadActiveVideo =
+        Boolean(activePlaylistIdRef.current) && playlistItemsRef.current.length > 0;
+      const hadActiveWithOsd = hadActiveVideo && Boolean(osdTimelineRef.current);
+      const hadActiveWithSrt = hadActiveVideo && Boolean(srtTimelineRef.current);
+
+      const templateOptions = cloneOsdOptions(osdOptionsRef.current);
+      const templateFirmware =
+        !hadActiveVideo && companionOsd?.detectedFirmware
+          ? companionOsd.detectedFirmware
+          : firmwareRef.current;
+      const templateAspectRatio = aspectRatioRef.current;
+      const templateCustomFont = customFontRef.current;
+      const templateRender = { ...renderOptionsRef.current };
+
+      if (templateCustomFont?.isCustom) {
+        retainFontAsset(templateCustomFont);
+      }
+
+      const nextOsdEnabled = companionOsd
+        ? hadActiveWithOsd
+          ? templateOptions.osdEnabled
+          : true
+        : hadActiveVideo
+          ? templateOptions.osdEnabled
+          : false;
+      const nextSrtEnabled = companionSrt
+        ? hadActiveWithSrt
+          ? templateOptions.srtEnabled
+          : true
+        : hadActiveVideo
+          ? templateOptions.srtEnabled
+          : false;
+
+      const item: PlaylistItem = {
+        id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        addedAt: Date.now(),
+        file,
+        titleStem: getFileTitleStem(file.name),
+        videoInfo: null,
+        osdTimeline: companionOsd,
+        srtTimeline: companionSrt,
+        firmware: templateFirmware,
+        aspectRatio: templateAspectRatio,
+        osdOptions: {
+          ...templateOptions,
+          osdEnabled: nextOsdEnabled,
+          srtEnabled: nextSrtEnabled,
+        },
+        customFont: templateCustomFont,
+        renderOptions: {
+          ...templateRender,
+        },
+        targetHeight: 0,
+        bitrateLocked: false,
+        thumbnailUrl: null,
+        inspecting: true,
+        progress: { ...INITIAL_RENDER_PROGRESS },
+      };
+
+      return { item, hadActiveTemplate: hadActiveVideo };
+    },
+    []
+  );
+
   const loadMp4File = useCallback(
     async (file: File, autoPlay = true) => {
       try {
-        if (playerMode) {
-          const existing = playlistItemsRef.current.find(
-            (it) =>
-              it.file.name === file.name &&
-              it.file.size === file.size &&
-              it.file.lastModified === file.lastModified
-          );
-          if (existing) {
-            activatePlaylistItem(existing, { autoPlay, showBanner: false });
-            return;
-          }
-
-          const stem = getFileTitleStem(file.name);
-          const pendingOsd = findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
-          const pendingSrt = findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
-
-          const newItem: PlaylistItem = {
-            id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            file,
-            titleStem: stem,
-            videoInfo: null,
-            osdTimeline: pendingOsd,
-            srtTimeline: pendingSrt,
-            thumbnailUrl: null,
-            inspecting: true,
-          };
-
-          setPlaylistItems((prev) =>
-            playlistSortModeRef.current === 'automatic'
-              ? sortPlaylistAlphabetically([...prev, newItem])
-              : [...prev, newItem]
-          );
-          activatePlaylistItem(newItem, { autoPlay, showBanner: false });
-          enqueuePlaylistInspection(newItem.id, file, playerSessionRef.current);
+        const existing = playlistItemsRef.current.find(
+          (it) =>
+            it.file.name === file.name &&
+            it.file.size === file.size &&
+            it.file.lastModified === file.lastModified
+        );
+        if (existing) {
+          activatePlaylistItem(existing, { autoPlay, showBanner: false });
           return;
         }
 
-        setAutoPlayOnLoad(autoPlay);
-        const isDifferentMp4 =
-          prevVideoNameRef.current !== null && prevVideoNameRef.current !== file.name;
-        prevVideoNameRef.current = file.name;
+        const stem = getFileTitleStem(file.name);
+        const pendingOsd = findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
+        const pendingSrt = findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
 
-        if (isDifferentMp4) {
-          setOsdTimeline(null);
-          setSrtTimeline(null);
-          setOsdOptions((prev) => ({ ...prev, osdEnabled: false, srtEnabled: false }));
-        }
+        const { item: newItem, hadActiveTemplate } = buildNewPlaylistItem(
+          file,
+          pendingOsd,
+          pendingSrt
+        );
 
-        const nextUrl = URL.createObjectURL(file);
-        setVideoUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return nextUrl;
-        });
-        setVideoFile(file);
-
-        const inspected = await inspectMp4File(file);
-        setVideoInfo(inspected.videoInfo);
-
-        if (inspected.embeddedOsd) {
-          setOsdTimeline(inspected.embeddedOsd);
-          setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-          if (inspected.embeddedOsd.detectedFirmware) {
-            setFirmware(inspected.embeddedOsd.detectedFirmware);
-          }
-        }
-        if (inspected.embeddedSrt) {
-          setSrtTimeline(inspected.embeddedSrt);
-          setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
-        }
+        setPlaylistItems((prev) =>
+          playlistSortModeRef.current === 'automatic'
+            ? sortPlaylistAlphabetically([...prev, newItem])
+            : [...prev, newItem]
+        );
+        activatePlaylistItem(newItem, { autoPlay, showBanner: false });
+        enqueuePlaylistInspection(newItem.id, file, playerSessionRef.current, hadActiveTemplate);
       } catch (err) {
-        setToastError(err instanceof Error ? err.message : 'Failed to parse MP4 container.');
+        setToastError(err instanceof Error ? err.message : 'Failed to load MP4 file.');
       }
     },
-    [activatePlaylistItem, enqueuePlaylistInspection, playerMode]
+    [activatePlaylistItem, buildNewPlaylistItem, enqueuePlaylistInspection]
+  );
+
+  const attachOsdToItemId = useCallback(
+    async (itemId: string | null, file: File) => {
+      const ab = await file.arrayBuffer();
+      const parsed = parseOsdBuffer(ab, file.name, 'external-osd');
+
+      if (!itemId) {
+        const stem = getFileTitleStem(file.name);
+        setBoundedCompanion(pendingCompanionsRef.current.osd, stem, parsed);
+        osdTimelineRef.current = parsed;
+        setOsdTimeline(parsed);
+        updateOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+        if (parsed.detectedFirmware) {
+          updateFirmware(parsed.detectedFirmware);
+        }
+        return;
+      }
+
+      let updatedFirmwareForItem: FirmwareType | null = null;
+      setPlaylistItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== itemId) return it;
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status !== 'idle') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          const nextFw = parsed.detectedFirmware ?? it.firmware;
+          updatedFirmwareForItem = nextFw;
+          return {
+            ...it,
+            osdTimeline: parsed,
+            firmware: nextFw,
+            osdOptions: {
+              ...it.osdOptions,
+              osdEnabled: true,
+            },
+            progress: nextProgress,
+          };
+        })
+      );
+
+      if (activePlaylistIdRef.current === itemId) {
+        osdTimelineRef.current = parsed;
+        setOsdTimeline(parsed);
+        const nextOpts = { ...osdOptionsRef.current, osdEnabled: true };
+        osdOptionsRef.current = nextOpts;
+        setOsdOptions(nextOpts);
+        if (updatedFirmwareForItem && updatedFirmwareForItem !== firmwareRef.current) {
+          firmwareRef.current = updatedFirmwareForItem;
+          setFirmware(updatedFirmwareForItem);
+        }
+      }
+    },
+    [updateFirmware, updateOsdOptions]
+  );
+
+  const attachSrtToItemId = useCallback(
+    async (itemId: string | null, file: File) => {
+      const text = await file.text();
+      const parsed = parseSrtText(text, file.name, 'external-srt');
+      if (parsed.cues.length === 0) {
+        throw new Error('SRT file contained no valid subtitle telemetry cues.');
+      }
+
+      if (!itemId) {
+        const stem = getFileTitleStem(file.name);
+        setBoundedCompanion(pendingCompanionsRef.current.srt, stem, parsed);
+        srtTimelineRef.current = parsed;
+        setSrtTimeline(parsed);
+        updateOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+        return;
+      }
+
+      setPlaylistItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== itemId) return it;
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status !== 'idle') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          return {
+            ...it,
+            srtTimeline: parsed,
+            osdOptions: {
+              ...it.osdOptions,
+              srtEnabled: true,
+            },
+            progress: nextProgress,
+          };
+        })
+      );
+
+      if (activePlaylistIdRef.current === itemId) {
+        srtTimelineRef.current = parsed;
+        setSrtTimeline(parsed);
+        const nextOpts = { ...osdOptionsRef.current, srtEnabled: true };
+        osdOptionsRef.current = nextOpts;
+        setOsdOptions(nextOpts);
+      }
+    },
+    [updateOsdOptions]
   );
 
   const loadOsdFile = useCallback(
     async (file: File) => {
       try {
-        const ab = await file.arrayBuffer();
-        const parsed = parseOsdBuffer(ab, file.name, 'external-osd');
-
-        if (playerMode) {
-          const stem = getFileTitleStem(file.name);
-          setBoundedCompanion(pendingCompanionsRef.current.osd, stem, parsed);
-          const curItems = playlistItemsRef.current;
-          const matchingByTitle = findMatchingPlaylistItemsByTitle(
-            curItems,
-            stem,
-            (it) =>
-              it.osdTimeline?.source === 'external-osd' &&
-              getFileTitleStem(it.osdTimeline.fileName) === it.titleStem
-          );
-          const targets =
-            matchingByTitle.length > 0
-              ? matchingByTitle
-              : activePlaylistIdRef.current
-                ? curItems.filter((it) => it.id === activePlaylistIdRef.current)
-                : [];
-
-          if (targets.length > 0) {
-            const targetIds = new Set(targets.map((t) => t.id));
-            setPlaylistItems((prev) =>
-              prev.map((it) => (targetIds.has(it.id) ? { ...it, osdTimeline: parsed } : it))
-            );
-            if (activePlaylistIdRef.current && targetIds.has(activePlaylistIdRef.current)) {
-              setOsdTimeline(parsed);
-              setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-              if (parsed.detectedFirmware) {
-                setFirmware(parsed.detectedFirmware);
-              }
-            }
-          }
-          return;
-        }
-
-        setOsdTimeline(parsed);
-        // Automatically turn ON OSD toggle when OSD content is loaded
-        setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-        if (parsed.detectedFirmware) {
-          setFirmware(parsed.detectedFirmware);
-        }
+        await attachOsdToItemId(activePlaylistIdRef.current, file);
       } catch (err) {
         setToastError(err instanceof Error ? err.message : 'Failed to parse OSD file.');
       }
     },
-    [playerMode]
+    [attachOsdToItemId]
   );
 
   const loadSrtFile = useCallback(
     async (file: File) => {
       try {
-        const text = await file.text();
-        const parsed = parseSrtText(text, file.name, 'external-srt');
-        if (parsed.cues.length === 0) {
-          throw new Error('SRT file contained no valid subtitle telemetry cues.');
-        }
-
-        if (playerMode) {
-          const stem = getFileTitleStem(file.name);
-          setBoundedCompanion(pendingCompanionsRef.current.srt, stem, parsed);
-          const curItems = playlistItemsRef.current;
-          const matchingByTitle = findMatchingPlaylistItemsByTitle(
-            curItems,
-            stem,
-            (it) =>
-              it.srtTimeline?.source === 'external-srt' &&
-              getFileTitleStem(it.srtTimeline.fileName) === it.titleStem
-          );
-          const targets =
-            matchingByTitle.length > 0
-              ? matchingByTitle
-              : activePlaylistIdRef.current
-                ? curItems.filter((it) => it.id === activePlaylistIdRef.current)
-                : [];
-
-          if (targets.length > 0) {
-            const targetIds = new Set(targets.map((t) => t.id));
-            setPlaylistItems((prev) =>
-              prev.map((it) => (targetIds.has(it.id) ? { ...it, srtTimeline: parsed } : it))
-            );
-            if (activePlaylistIdRef.current && targetIds.has(activePlaylistIdRef.current)) {
-              setSrtTimeline(parsed);
-              setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
-            }
-          }
-          return;
-        }
-
-        setSrtTimeline(parsed);
-        // Automatically turn ON SRT toggle when SRT content is loaded
-        setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+        await attachSrtToItemId(activePlaylistIdRef.current, file);
       } catch (err) {
         setToastError(err instanceof Error ? err.message : 'Failed to parse SRT file.');
       }
     },
-    [playerMode]
+    [attachSrtToItemId]
   );
 
-  const loadPngFontFile = useCallback(async (file: File) => {
+  const loadPngFontFile = useCallback(async (file: File, targetItemId?: string | null) => {
     try {
       const seq = ++fontRequestSeqRef.current;
       const asset = await loadCustomPngFont(file, file.name);
       await saveCachedCustomFont(file, file.name);
-      if (seq === fontRequestSeqRef.current) {
-        clearOsdGlyphMipCache();
+      clearOsdGlyphMipCache();
+
+      const itemToUpdate = targetItemId !== undefined ? targetItemId : activePlaylistIdRef.current;
+      if (itemToUpdate) {
+        setPlaylistItems((prev) =>
+          prev.map((it) => {
+            if (it.id !== itemToUpdate) return it;
+            if (it.customFont?.isCustom && it.customFont !== asset) {
+              releaseFontAsset(it.customFont);
+            }
+            retainFontAsset(asset);
+            const isActivelyRendering =
+              it.progress.status === 'preparing' ||
+              it.progress.status === 'rendering' ||
+              it.progress.status === 'muxing';
+            let nextProgress = it.progress;
+            if (!isActivelyRendering && it.progress.status === 'done') {
+              if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+              nextProgress = { ...INITIAL_RENDER_PROGRESS };
+            }
+            return {
+              ...it,
+              customFont: asset,
+              progress: nextProgress,
+            };
+          })
+        );
+      }
+
+      if (
+        (targetItemId === undefined || targetItemId === activePlaylistIdRef.current) &&
+        seq === fontRequestSeqRef.current
+      ) {
+        customFontRef.current = asset;
         setActiveFont(asset);
         setHasCustomFont(true);
       }
@@ -767,43 +1067,96 @@ export default function App() {
     const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
     clearOsdGlyphMipCache();
+    customFontRef.current = null;
     setHasCustomFont(false);
+
+    const activeId = activePlaylistIdRef.current;
+    if (activeId) {
+      setPlaylistItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== activeId) return it;
+          if (it.customFont?.isCustom) {
+            releaseFontAsset(it.customFont);
+          }
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status === 'done') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          return {
+            ...it,
+            customFont: null,
+            progress: nextProgress,
+          };
+        })
+      );
+    }
+
+    const opts = osdOptionsRef.current;
+    const fw = firmwareRef.current;
     const builtIn =
-      getCachedBuiltInFontAsset(
-        osdOptions.fontPreset,
-        firmware,
-        osdOptions.fontResolution,
-        osdOptions.fontVariant
-      ) ??
-      (await generateBuiltInFontAsset(
-        osdOptions.fontPreset,
-        firmware,
-        osdOptions.fontResolution,
-        osdOptions.fontVariant
-      ));
+      getCachedBuiltInFontAsset(opts.fontPreset, fw, opts.fontResolution, opts.fontVariant) ??
+      (await generateBuiltInFontAsset(opts.fontPreset, fw, opts.fontResolution, opts.fontVariant));
     if (seq === fontRequestSeqRef.current) {
       setActiveFont(builtIn);
     }
-  }, [firmware, osdOptions.fontPreset, osdOptions.fontResolution, osdOptions.fontVariant]);
+  }, []);
 
   const handleResetToDefaultFont = useCallback(async () => {
     const seq = ++fontRequestSeqRef.current;
     await clearCachedCustomFont();
     clearOsdGlyphMipCache();
+    customFontRef.current = null;
     setHasCustomFont(false);
-    setOsdOptions((prev) => ({
-      ...prev,
+
+    const nextOpts: OsdOptions = {
+      ...osdOptionsRef.current,
       fontPreset: 'europa',
       fontVariant: 'regular',
       fontResolution: '1080p',
-    }));
+    };
+    osdOptionsRef.current = nextOpts;
+    setOsdOptions(nextOpts);
+
+    const activeId = activePlaylistIdRef.current;
+    if (activeId) {
+      setPlaylistItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== activeId) return it;
+          if (it.customFont?.isCustom) {
+            releaseFontAsset(it.customFont);
+          }
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status === 'done') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          return {
+            ...it,
+            customFont: null,
+            osdOptions: cloneOsdOptions(nextOpts),
+            progress: nextProgress,
+          };
+        })
+      );
+    }
+
+    const fw = firmwareRef.current;
     const builtIn =
-      getCachedBuiltInFontAsset('europa', firmware, '1080p', 'regular') ??
-      (await generateBuiltInFontAsset('europa', firmware, '1080p', 'regular'));
+      getCachedBuiltInFontAsset('europa', fw, '1080p', 'regular') ??
+      (await generateBuiltInFontAsset('europa', fw, '1080p', 'regular'));
     if (seq === fontRequestSeqRef.current) {
       setActiveFont(builtIn);
     }
-  }, [firmware]);
+  }, []);
 
   const handleResetAll = useCallback(async () => {
     if (batchAbortRef.current) {
@@ -825,16 +1178,14 @@ export default function App() {
     }
     downloadTimersRef.current.clear();
     setTrackBannerName(null);
+
+    for (const item of playlistItemsRef.current) {
+      releaseItemResources(item);
+    }
     setPlaylistItems([]);
     setActivePlaylistId(null);
     activePlaylistIdRef.current = null;
     isPlayerPlayingRef.current = false;
-
-    for (const item of queueItemsRef.current) {
-      if (item.progress.outputUrl) URL.revokeObjectURL(item.progress.outputUrl);
-      if (item.font?.isCustom) releaseFontAsset(item.font);
-    }
-    setQueueItems([]);
 
     clearOsdGlyphMipCache();
     clearBuiltInFontCache();
@@ -846,6 +1197,8 @@ export default function App() {
     prevVideoNameRef.current = null;
     setVideoFile(null);
     setVideoInfo(null);
+    osdTimelineRef.current = null;
+    srtTimelineRef.current = null;
     setOsdTimeline(null);
     setSrtTimeline(null);
     setAddingMask(false);
@@ -853,7 +1206,6 @@ export default function App() {
     setInfoOpen(false);
     setOptionsOpen(false);
     setCreditsOpen(false);
-    setQueueOpen(false);
     setPlaylistOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
@@ -862,6 +1214,12 @@ export default function App() {
     if (fontInputRef.current) fontInputRef.current.value = '';
 
     await resetAllPersistedSettings();
+    customFontRef.current = null;
+    aspectRatioRef.current = 'native';
+    firmwareRef.current = 'betaflight';
+    osdOptionsRef.current = DEFAULT_OSD_OPTIONS;
+    renderOptionsRef.current = DEFAULT_RENDER_OPTIONS;
+
     setTheme('dark');
     setAspectRatio('native');
     setPlaylistSortMode('automatic');
@@ -880,41 +1238,6 @@ export default function App() {
     }
   }, []);
 
-  const handleTogglePlayerMode = useCallback(() => {
-    setPlayerMode((prev) => {
-      const next = !prev;
-      if (next) {
-        setQueueOpen(false);
-        setAddingMask(false);
-        setShowMasks(false);
-        if (videoFile && playlistItemsRef.current.length === 0) {
-          const thumb = playerViewportRef.current?.captureThumbnailDataUrl() ?? null;
-          const seeded: PlaylistItem = {
-            id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            file: videoFile,
-            titleStem: getFileTitleStem(videoFile.name),
-            videoInfo,
-            osdTimeline,
-            srtTimeline,
-            thumbnailUrl: thumb,
-            inspecting: !thumb || !videoInfo,
-          };
-          setPlaylistItems([seeded]);
-          setActivePlaylistId(seeded.id);
-          activePlaylistIdRef.current = seeded.id;
-          if (!thumb || !videoInfo) {
-            enqueuePlaylistInspection(seeded.id, videoFile, playerSessionRef.current);
-          }
-        }
-      } else {
-        pendingCompanionsRef.current.osd.clear();
-        pendingCompanionsRef.current.srt.clear();
-        setPlaylistOpen(false);
-      }
-      return next;
-    });
-  }, [enqueuePlaylistInspection, osdTimeline, srtTimeline, videoFile, videoInfo]);
-
   const handleSelectPlaylistItem = useCallback(
     (id: string) => {
       const target = playlistItemsRef.current.find((it) => it.id === id);
@@ -929,6 +1252,14 @@ export default function App() {
       const prevItems = playlistItemsRef.current;
       const idx = prevItems.findIndex((it) => it.id === id);
       if (idx < 0) return;
+      const target = prevItems[idx];
+      const activeRender =
+        target.progress.status === 'preparing' ||
+        target.progress.status === 'rendering' ||
+        target.progress.status === 'muxing';
+      if (activeRender) return;
+
+      releaseItemResources(target);
       const nextItems = prevItems.filter((it) => it.id !== id);
       setPlaylistItems(nextItems);
 
@@ -950,6 +1281,8 @@ export default function App() {
           prevVideoNameRef.current = null;
           setVideoFile(null);
           setVideoInfo(null);
+          osdTimelineRef.current = null;
+          srtTimelineRef.current = null;
           setOsdTimeline(null);
           setSrtTimeline(null);
         }
@@ -959,9 +1292,17 @@ export default function App() {
   );
 
   const handleClearPlaylist = useCallback(() => {
+    if (isBatchRendering) return;
     playerSessionRef.current += 1;
     pendingCompanionsRef.current.osd.clear();
     pendingCompanionsRef.current.srt.clear();
+    for (const tid of downloadTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    downloadTimersRef.current.clear();
+    for (const it of playlistItemsRef.current) {
+      releaseItemResources(it);
+    }
     clearOsdGlyphMipCache();
     setPlaylistItems([]);
     setActivePlaylistId(null);
@@ -974,9 +1315,11 @@ export default function App() {
     prevVideoNameRef.current = null;
     setVideoFile(null);
     setVideoInfo(null);
+    osdTimelineRef.current = null;
+    srtTimelineRef.current = null;
     setOsdTimeline(null);
     setSrtTimeline(null);
-  }, []);
+  }, [isBatchRendering]);
 
   const handleReorderPlaylistItems = useCallback((fromIndex: number, toIndex: number) => {
     setPlaylistSortMode('custom');
@@ -1029,7 +1372,6 @@ export default function App() {
   }, [activatePlaylistItem]);
 
   const handleVideoEnded = useCallback(() => {
-    if (!playerMode) return;
     const items = playlistItemsRef.current;
     if (items.length === 0) return;
     const curIdx = items.findIndex((it) => it.id === activePlaylistIdRef.current);
@@ -1041,8 +1383,9 @@ export default function App() {
     } else {
       isPlayerPlayingRef.current = false;
     }
-  }, [activatePlaylistItem, playerMode]);
+  }, [activatePlaylistItem]);
 
+  // Unified drop handler: adds new MP4s (inheriting active/last settings), matches companions by name or falls back to active item
   const handleIncomingFiles = useCallback(
     async (
       files: FileList | File[],
@@ -1081,147 +1424,223 @@ export default function App() {
         await loadPngFontFile(pngFiles[0]);
       }
 
-      if (playerMode) {
-        const parsedOsdByStem = new Map<string, OsdTimeline>();
-        for (const f of osdFiles) {
-          try {
-            const ab = await f.arrayBuffer();
-            const parsed = parseOsdBuffer(ab, f.name, 'external-osd');
-            parsedOsdByStem.set(getFileTitleStem(f.name), parsed);
-          } catch (err) {
-            setToastError(err instanceof Error ? err.message : `Failed to parse ${f.name}`);
-          }
+      const parsedOsdByStem = new Map<string, OsdTimeline>();
+      for (const f of osdFiles) {
+        try {
+          const ab = await f.arrayBuffer();
+          const parsed = parseOsdBuffer(ab, f.name, 'external-osd');
+          parsedOsdByStem.set(getFileTitleStem(f.name), parsed);
+        } catch (err) {
+          setToastError(err instanceof Error ? err.message : `Failed to parse ${f.name}`);
         }
-
-        const parsedSrtByStem = new Map<string, SrtTimeline>();
-        for (const f of srtFiles) {
-          try {
-            const text = await f.text();
-            const parsed = parseSrtText(text, f.name, 'external-srt');
-            if (parsed.cues.length > 0) {
-              parsedSrtByStem.set(getFileTitleStem(f.name), parsed);
-            }
-          } catch (err) {
-            setToastError(err instanceof Error ? err.message : `Failed to parse ${f.name}`);
-          }
-        }
-
-        const sessionToken = playerSessionRef.current;
-        const addedItems: PlaylistItem[] = [];
-        const existing = playlistItemsRef.current;
-
-        for (const [stem, parsed] of parsedOsdByStem) {
-          setBoundedCompanion(pendingCompanionsRef.current.osd, stem, parsed);
-        }
-        for (const [stem, parsed] of parsedSrtByStem) {
-          setBoundedCompanion(pendingCompanionsRef.current.srt, stem, parsed);
-        }
-
-        // First attach any companions to existing playlist items matching title (ignoring -NNN segment suffixes unless item has an exact match)
-        let updatedExisting = existing.map((it) => {
-          const exactOsd = parsedOsdByStem.get(it.titleStem);
-          const hasExactExistingOsd =
-            it.osdTimeline?.source === 'external-osd' &&
-            getFileTitleStem(it.osdTimeline.fileName) === it.titleStem;
-          const matchedOsd =
-            exactOsd ??
-            (hasExactExistingOsd ? null : findBestCompanionInMap(parsedOsdByStem, it.titleStem));
-
-          const exactSrt = parsedSrtByStem.get(it.titleStem);
-          const hasExactExistingSrt =
-            it.srtTimeline?.source === 'external-srt' &&
-            getFileTitleStem(it.srtTimeline.fileName) === it.titleStem;
-          const matchedSrt =
-            exactSrt ??
-            (hasExactExistingSrt ? null : findBestCompanionInMap(parsedSrtByStem, it.titleStem));
-
-          if (!matchedOsd && !matchedSrt) return it;
-          return {
-            ...it,
-            osdTimeline: matchedOsd ?? it.osdTimeline,
-            srtTimeline: matchedSrt ?? it.srtTimeline,
-          };
-        });
-
-        // Create new playlist entries for newly dropped videos
-        for (const f of mp4Files) {
-          const dup = updatedExisting.find(
-            (it) =>
-              it.file.name === f.name &&
-              it.file.size === f.size &&
-              it.file.lastModified === f.lastModified
-          );
-          if (dup) continue;
-
-          const stem = getFileTitleStem(f.name);
-          const osdFromBatch =
-            findBestCompanionInMap(parsedOsdByStem, stem) ??
-            findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
-          const srtFromBatch =
-            findBestCompanionInMap(parsedSrtByStem, stem) ??
-            findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
-
-          const item: PlaylistItem = {
-            id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            file: f,
-            titleStem: stem,
-            videoInfo: null,
-            osdTimeline: osdFromBatch,
-            srtTimeline: srtFromBatch,
-            thumbnailUrl: null,
-            inspecting: true,
-          };
-          addedItems.push(item);
-          updatedExisting = [...updatedExisting, item];
-        }
-
-        const nextSorted =
-          playlistSortModeRef.current === 'automatic'
-            ? sortPlaylistAlphabetically(updatedExisting)
-            : updatedExisting;
-        setPlaylistItems(nextSorted);
-
-        // If the currently playing item received a companion OSD or SRT, apply it immediately
-        if (activePlaylistIdRef.current) {
-          const activeUpdated = nextSorted.find((it) => it.id === activePlaylistIdRef.current);
-          if (activeUpdated) {
-            const stem = activeUpdated.titleStem;
-            if (findBestCompanionInMap(parsedOsdByStem, stem) && activeUpdated.osdTimeline) {
-              setOsdTimeline(activeUpdated.osdTimeline);
-              setOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
-              if (activeUpdated.osdTimeline.detectedFirmware) {
-                setFirmware(activeUpdated.osdTimeline.detectedFirmware);
-              }
-            }
-            if (findBestCompanionInMap(parsedSrtByStem, stem) && activeUpdated.srtTimeline) {
-              setSrtTimeline(activeUpdated.srtTimeline);
-              setOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
-            }
-          }
-        } else if (nextSorted.length > 0) {
-          // Nothing loaded yet — load the first alphabetical track into the player
-          activatePlaylistItem(nextSorted[0], { autoPlay: false, showBanner: false });
-        }
-
-        for (const item of addedItems) {
-          enqueuePlaylistInspection(item.id, item.file, sessionToken);
-        }
-        return;
       }
 
-      if (mp4Files[0]) await loadMp4File(mp4Files[0], false);
-      if (osdFiles[0]) await loadOsdFile(osdFiles[0]);
-      if (srtFiles[0]) await loadSrtFile(srtFiles[0]);
+      const parsedSrtByStem = new Map<string, SrtTimeline>();
+      for (const f of srtFiles) {
+        try {
+          const text = await f.text();
+          const parsed = parseSrtText(text, f.name, 'external-srt');
+          if (parsed.cues.length > 0) {
+            parsedSrtByStem.set(getFileTitleStem(f.name), parsed);
+          }
+        } catch (err) {
+          setToastError(err instanceof Error ? err.message : `Failed to parse ${f.name}`);
+        }
+      }
+
+      const sessionToken = playerSessionRef.current;
+      const addedEntries: Array<{ item: PlaylistItem; hadActiveTemplate: boolean }> = [];
+      const existing = playlistItemsRef.current;
+
+      for (const [stem, parsed] of parsedOsdByStem) {
+        setBoundedCompanion(pendingCompanionsRef.current.osd, stem, parsed);
+      }
+      for (const [stem, parsed] of parsedSrtByStem) {
+        setBoundedCompanion(pendingCompanionsRef.current.srt, stem, parsed);
+      }
+
+      // Attach any companions to existing playlist items matching title
+      let updatedExisting = existing.map((it) => {
+        const exactOsd = parsedOsdByStem.get(it.titleStem);
+        const hasExactExistingOsd =
+          it.osdTimeline?.source === 'external-osd' &&
+          getFileTitleStem(it.osdTimeline.fileName) === it.titleStem;
+        const matchedOsd =
+          exactOsd ??
+          (hasExactExistingOsd ? null : findBestCompanionInMap(parsedOsdByStem, it.titleStem));
+
+        const exactSrt = parsedSrtByStem.get(it.titleStem);
+        const hasExactExistingSrt =
+          it.srtTimeline?.source === 'external-srt' &&
+          getFileTitleStem(it.srtTimeline.fileName) === it.titleStem;
+        const matchedSrt =
+          exactSrt ??
+          (hasExactExistingSrt ? null : findBestCompanionInMap(parsedSrtByStem, it.titleStem));
+
+        if (!matchedOsd && !matchedSrt) return it;
+
+        const isActivelyRendering =
+          it.progress.status === 'preparing' ||
+          it.progress.status === 'rendering' ||
+          it.progress.status === 'muxing';
+        let nextProgress = it.progress;
+        if (!isActivelyRendering && it.progress.status !== 'idle') {
+          if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+          nextProgress = { ...INITIAL_RENDER_PROGRESS };
+        }
+
+        return {
+          ...it,
+          osdTimeline: matchedOsd ?? it.osdTimeline,
+          srtTimeline: matchedSrt ?? it.srtTimeline,
+          osdOptions: {
+            ...it.osdOptions,
+            osdEnabled: matchedOsd ? true : it.osdOptions.osdEnabled,
+            srtEnabled: matchedSrt ? true : it.osdOptions.srtEnabled,
+          },
+          progress: nextProgress,
+        };
+      });
+
+      // Fallback when only OSD/SRT files were dropped with no matching existing playlist video
+      if (mp4Files.length === 0 && activePlaylistIdRef.current) {
+        const activeId = activePlaylistIdRef.current;
+        const matchedAnyOsd =
+          parsedOsdByStem.size > 0 &&
+          existing.some(
+            (it) =>
+              findMatchingPlaylistItemsByTitle(
+                [it],
+                getFileTitleStem(it.file.name),
+                () => false
+              ).length > 0 && findBestCompanionInMap(parsedOsdByStem, it.titleStem) !== null
+          );
+        const matchedAnySrt =
+          parsedSrtByStem.size > 0 &&
+          existing.some((it) => findBestCompanionInMap(parsedSrtByStem, it.titleStem) !== null);
+
+        if (!matchedAnyOsd && osdFiles[0]) {
+          await attachOsdToItemId(activeId, osdFiles[0]);
+        }
+        if (!matchedAnySrt && srtFiles[0]) {
+          await attachSrtToItemId(activeId, srtFiles[0]);
+        }
+      }
+
+      // Create new playlist entries for newly dropped videos
+      for (const f of mp4Files) {
+        const dup = updatedExisting.find(
+          (it) =>
+            it.file.name === f.name &&
+            it.file.size === f.size &&
+            it.file.lastModified === f.lastModified
+        );
+        if (dup) continue;
+
+        const stem = getFileTitleStem(f.name);
+        const osdFromBatch =
+          findBestCompanionInMap(parsedOsdByStem, stem) ??
+          findBestCompanionInMap(pendingCompanionsRef.current.osd, stem);
+        const srtFromBatch =
+          findBestCompanionInMap(parsedSrtByStem, stem) ??
+          findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
+
+        const created = buildNewPlaylistItem(f, osdFromBatch, srtFromBatch);
+        addedEntries.push(created);
+        updatedExisting = [...updatedExisting, created.item];
+      }
+
+      const nextSorted =
+        playlistSortModeRef.current === 'automatic'
+          ? sortPlaylistAlphabetically(updatedExisting)
+          : updatedExisting;
+      setPlaylistItems(nextSorted);
+
+      // Sync active video if it received matching companions from this batch
+      if (activePlaylistIdRef.current) {
+        const activeUpdated = nextSorted.find((it) => it.id === activePlaylistIdRef.current);
+        if (activeUpdated) {
+          const stem = activeUpdated.titleStem;
+          if (findBestCompanionInMap(parsedOsdByStem, stem) && activeUpdated.osdTimeline) {
+            osdTimelineRef.current = activeUpdated.osdTimeline;
+            setOsdTimeline(activeUpdated.osdTimeline);
+            updateOsdOptions((prev) => ({ ...prev, osdEnabled: true }));
+            if (activeUpdated.osdTimeline.detectedFirmware) {
+              updateFirmware(activeUpdated.osdTimeline.detectedFirmware);
+            }
+          }
+          if (findBestCompanionInMap(parsedSrtByStem, stem) && activeUpdated.srtTimeline) {
+            srtTimelineRef.current = activeUpdated.srtTimeline;
+            setSrtTimeline(activeUpdated.srtTimeline);
+            updateOsdOptions((prev) => ({ ...prev, srtEnabled: true }));
+          }
+        }
+      } else if (nextSorted.length > 0) {
+        activatePlaylistItem(nextSorted[0], { autoPlay: false, showBanner: false });
+      }
+
+      for (const entry of addedEntries) {
+        enqueuePlaylistInspection(
+          entry.item.id,
+          entry.item.file,
+          sessionToken,
+          entry.hadActiveTemplate
+        );
+      }
     },
     [
       activatePlaylistItem,
+      attachOsdToItemId,
+      attachSrtToItemId,
+      buildNewPlaylistItem,
       enqueuePlaylistInspection,
-      loadMp4File,
-      loadOsdFile,
       loadPngFontFile,
-      loadSrtFile,
-      playerMode,
+      updateFirmware,
+      updateOsdOptions,
     ]
+  );
+
+  // Direct .osd / .srt attachment onto a specific Playlist row (no filename matching required)
+  const handleDropFilesOnPlaylistItem = useCallback(
+    async (
+      itemId: string,
+      files: FileList | File[],
+      meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+    ) => {
+      const list = Array.from(files).filter((f) => !f.name.startsWith('.'));
+      const osdFiles = list.filter((f) => /\.osd$/i.test(f.name));
+      const srtFiles = list.filter((f) => /\.srt$/i.test(f.name));
+      const pngFiles = list.filter((f) => /\.png$/i.test(f.name));
+      const mp4Files = list.filter((f) => /\.(mp4|mov|m4v)$/i.test(f.name));
+
+      if (osdFiles.length === 0 && srtFiles.length === 0 && pngFiles.length === 0) {
+        if (mp4Files.length > 0 || meta?.hadDirectory || meta?.directoryBlocked) {
+          await handleIncomingFiles(files, meta);
+          return;
+        }
+        setToastError('Drop .osd or .srt files onto a playlist item to attach them to that video.');
+        return;
+      }
+
+      try {
+        if (osdFiles[0]) {
+          await attachOsdToItemId(itemId, osdFiles[0]);
+        }
+        if (srtFiles[0]) {
+          await attachSrtToItemId(itemId, srtFiles[0]);
+        }
+        if (pngFiles[0]) {
+          await loadPngFontFile(pngFiles[0], itemId);
+        }
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to attach file to video.');
+      }
+
+      if (mp4Files.length > 0) {
+        await handleIncomingFiles(mp4Files);
+      }
+    },
+    [attachOsdToItemId, attachSrtToItemId, handleIncomingFiles, loadPngFontFile]
   );
 
   const handleInputChange =
@@ -1229,109 +1648,24 @@ export default function App() {
       const files = e.target.files ? Array.from(e.target.files) : [];
       e.target.value = '';
       if (files.length === 0) return;
-      if (playerMode && files.length > 1) {
+      if (files.length > 1) {
         await handleIncomingFiles(files);
         return;
       }
       await handler(files[0]);
     };
 
-  // Batch Queue Operations (each entry snapshots its own independent settings)
-  const handleAddToQueue = useCallback(() => {
-    if (!videoFile || !videoInfo) return;
-    const itemId = `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const snapshotOptions = cloneOsdOptions({
-      ...osdOptions,
-      osdEnabled: Boolean(osdTimeline) && osdOptions.osdEnabled,
-      srtEnabled: Boolean(srtTimeline) && osdOptions.srtEnabled,
-    });
-    const srcW = Math.round(videoInfo.width) || 1920;
-    const nativeH = Math.round(videoInfo.height) || 1080;
-    const recommendedBitrate = computeRecommendedBitrateMbps(
-      srcW,
-      nativeH,
-      nativeH,
-      videoInfo.fps || 60
-    );
-    const thumbnailUrl = playerViewportRef.current?.captureThumbnailDataUrl() ?? null;
-    const queuedFont = activeFont?.isCustom
-      ? activeFont
-      : stripBuiltInFontBitmaps(activeFont);
-    if (queuedFont?.isCustom) {
-      retainFontAsset(queuedFont);
-    }
-    const item: BatchQueueItem = {
-      id: itemId,
-      addedAt: Date.now(),
-      file: videoFile,
-      videoInfo: { ...videoInfo },
-      osdTimeline,
-      srtTimeline,
-      font: queuedFont,
-      firmware,
-      osdOptions: snapshotOptions,
-      renderOptions: {
-        ...renderOptions,
-        bitrateMbps: recommendedBitrate,
-      },
-      targetHeight: nativeH,
-      bitrateLocked: false,
-      thumbnailUrl,
-      progress: { ...INITIAL_RENDER_PROGRESS },
-    };
-    setQueueItems((prev) => [...prev, item]);
-    setQueueOpen(true);
-  }, [
-    activeFont,
-    firmware,
-    osdOptions,
-    osdTimeline,
-    renderOptions,
-    srtTimeline,
-    videoFile,
-    videoInfo,
-  ]);
-
-  const handleRemoveQueueItem = useCallback((id: string) => {
-    const target = queueItemsRef.current.find((it) => it.id === id);
-    if (target?.progress.outputUrl) {
-      URL.revokeObjectURL(target.progress.outputUrl);
-    }
-    if (target?.font?.isCustom) {
-      releaseFontAsset(target.font);
-    }
-    setQueueItems((prev) => prev.filter((it) => it.id !== id));
-  }, []);
-
-  const handleClearQueue = useCallback(() => {
-    if (isBatchRendering) return;
-    for (const tid of downloadTimersRef.current) {
-      window.clearTimeout(tid);
-    }
-    downloadTimersRef.current.clear();
-    for (const it of queueItemsRef.current) {
-      if (it.progress.outputUrl) {
-        URL.revokeObjectURL(it.progress.outputUrl);
-      }
-      if (it.font?.isCustom) {
-        releaseFontAsset(it.font);
-      }
-    }
-    setQueueItems([]);
-  }, [isBatchRendering]);
-
-  const handleChangeQueueItemTargetHeight = useCallback((id: string, targetHeight: number) => {
-    setQueueItems((prev) =>
+  // Playlist per-item resolution / bitrate / batch rendering controls
+  const handleChangeItemTargetHeight = useCallback((id: string, targetHeight: number) => {
+    setPlaylistItems((prev) =>
       prev.map((it) => {
         if (it.id !== id) return it;
+        const srcW = it.videoInfo?.width || 1920;
+        const srcH = it.videoInfo?.height || 1080;
+        const fps = it.videoInfo?.fps || 60;
         const nextBitrate = it.bitrateLocked
           ? it.renderOptions.bitrateMbps
-          : computeRecommendedBitrateMbps(
-              it.videoInfo.width,
-              it.videoInfo.height,
-              targetHeight,
-              it.videoInfo.fps
-            );
+          : computeRecommendedBitrateMbps(srcW, srcH, targetHeight, fps, it.aspectRatio);
         return {
           ...it,
           targetHeight,
@@ -1344,8 +1678,8 @@ export default function App() {
     );
   }, []);
 
-  const handleChangeQueueItemBitrate = useCallback((id: string, bitrateMbps: number) => {
-    setQueueItems((prev) =>
+  const handleChangeItemBitrate = useCallback((id: string, bitrateMbps: number) => {
+    setPlaylistItems((prev) =>
       prev.map((it) =>
         it.id === id
           ? {
@@ -1358,15 +1692,20 @@ export default function App() {
     );
   }, []);
 
-  const handleUnlockQueueItemBitrate = useCallback((id: string) => {
-    setQueueItems((prev) =>
+  const handleUnlockItemBitrate = useCallback((id: string) => {
+    setPlaylistItems((prev) =>
       prev.map((it) => {
         if (it.id !== id) return it;
+        const srcW = it.videoInfo?.width || 1920;
+        const srcH = it.videoInfo?.height || 1080;
+        const targetH = it.targetHeight > 0 ? it.targetHeight : Math.round(srcH) || 1080;
+        const fps = it.videoInfo?.fps || 60;
         const recomputed = computeRecommendedBitrateMbps(
-          it.videoInfo.width,
-          it.videoInfo.height,
-          it.targetHeight,
-          it.videoInfo.fps
+          srcW,
+          srcH,
+          targetH,
+          fps,
+          it.aspectRatio
         );
         return {
           ...it,
@@ -1377,7 +1716,86 @@ export default function App() {
     );
   }, []);
 
-  const runQueueItems = useCallback(
+  const handleChangePlaylistRenderOptions = useCallback((next: RenderOptions) => {
+    renderOptionsRef.current = next;
+    setRenderOptions(next);
+    setPlaylistItems((prev) =>
+      prev.map((it) =>
+        it.progress.status === 'idle' || it.progress.status === 'error'
+          ? {
+              ...it,
+              renderOptions: {
+                ...next,
+                bitrateMbps: it.renderOptions.bitrateMbps,
+              },
+            }
+          : it
+      )
+    );
+  }, []);
+
+  const handleApplyCurrentSettingsToAll = useCallback(() => {
+    if (isBatchRendering) return;
+    const templateOpts = cloneOsdOptions(osdOptionsRef.current);
+    const templateFw = firmwareRef.current;
+    const templateAr = aspectRatioRef.current;
+    const templateCustomFont = customFontRef.current;
+    const templateRender = { ...renderOptionsRef.current };
+
+    setPlaylistItems((prev) =>
+      prev.map((it) => {
+        const isActivelyRendering =
+          it.progress.status === 'preparing' ||
+          it.progress.status === 'rendering' ||
+          it.progress.status === 'muxing';
+        if (isActivelyRendering) return it;
+
+        if (it.customFont?.isCustom && it.customFont !== templateCustomFont) {
+          releaseFontAsset(it.customFont);
+        }
+        if (templateCustomFont?.isCustom && it.customFont !== templateCustomFont) {
+          retainFontAsset(templateCustomFont);
+        }
+
+        if (it.progress.outputUrl) {
+          URL.revokeObjectURL(it.progress.outputUrl);
+        }
+
+        const nativeH = Math.round(it.videoInfo?.height || 0) || 1080;
+        const targetH = it.targetHeight > 0 ? it.targetHeight : nativeH;
+        const nextBitrate = it.bitrateLocked
+          ? it.renderOptions.bitrateMbps
+          : it.videoInfo
+            ? computeRecommendedBitrateMbps(
+                it.videoInfo.width,
+                it.videoInfo.height,
+                targetH,
+                it.videoInfo.fps || 60,
+                templateAr
+              )
+            : templateRender.bitrateMbps;
+
+        return {
+          ...it,
+          firmware: templateFw,
+          aspectRatio: templateAr,
+          osdOptions: cloneOsdOptions({
+            ...templateOpts,
+            osdEnabled: Boolean(it.osdTimeline) && templateOpts.osdEnabled,
+            srtEnabled: Boolean(it.srtTimeline) && templateOpts.srtEnabled,
+          }),
+          customFont: templateCustomFont,
+          renderOptions: {
+            ...templateRender,
+            bitrateMbps: nextBitrate,
+          },
+          progress: { ...INITIAL_RENDER_PROGRESS },
+        };
+      })
+    );
+  }, [isBatchRendering]);
+
+  const runPlaylistRenderItems = useCallback(
     async (itemIds: string[]) => {
       if (isBatchRendering || itemIds.length === 0) return;
       const controller = new AbortController();
@@ -1387,16 +1805,73 @@ export default function App() {
       try {
         for (const itemId of itemIds) {
           if (controller.signal.aborted) break;
-          const current = queueItemsRef.current.find((it) => it.id === itemId);
+          let current = playlistItemsRef.current.find((it) => it.id === itemId);
           if (!current) continue;
 
           if (current.progress.outputUrl) {
             URL.revokeObjectURL(current.progress.outputUrl);
           }
 
-          // Always resolve the exact built-in font asset matching the item's own saved
-          // osdOptions + firmware snapshot (or preserve its custom PNG font).
-          let resolvedFont = current.font;
+          setPlaylistItems((prev) =>
+            prev.map((it) =>
+              it.id === itemId
+                ? {
+                    ...it,
+                    progress: { ...INITIAL_RENDER_PROGRESS, status: 'preparing' },
+                  }
+                : it
+            )
+          );
+
+          // Ensure video metadata is available if inspection hadn't finished yet
+          let resolvedInfo = current.videoInfo;
+          let resolvedOsd = current.osdTimeline;
+          let resolvedSrt = current.srtTimeline;
+          if (!resolvedInfo) {
+            const inspected = await inspectMp4File(current.file);
+            resolvedInfo = inspected.videoInfo;
+            resolvedOsd = current.osdTimeline ?? inspected.embeddedOsd;
+            resolvedSrt = current.srtTimeline ?? inspected.embeddedSrt;
+            const nativeH = Math.round(resolvedInfo.height) || 1080;
+            const targetH = current.targetHeight > 0 ? current.targetHeight : nativeH;
+            const nextBitrate = current.bitrateLocked
+              ? current.renderOptions.bitrateMbps
+              : computeRecommendedBitrateMbps(
+                  resolvedInfo.width,
+                  resolvedInfo.height,
+                  targetH,
+                  resolvedInfo.fps || 60,
+                  current.aspectRatio
+                );
+            current = {
+              ...current,
+              videoInfo: resolvedInfo,
+              osdTimeline: resolvedOsd,
+              srtTimeline: resolvedSrt,
+              targetHeight: targetH,
+              renderOptions: {
+                ...current.renderOptions,
+                bitrateMbps: nextBitrate,
+              },
+            };
+            setPlaylistItems((prev) =>
+              prev.map((it) =>
+                it.id === itemId
+                  ? {
+                      ...it,
+                      videoInfo: resolvedInfo,
+                      osdTimeline: resolvedOsd,
+                      srtTimeline: resolvedSrt,
+                      targetHeight: targetH,
+                      renderOptions: current!.renderOptions,
+                    }
+                  : it
+              )
+            );
+          }
+
+          // Resolve item's own font (custom PNG snapshot or built-in preset + firmware)
+          let resolvedFont = current.customFont;
           if (!resolvedFont || !resolvedFont.isCustom) {
             resolvedFont = await generateBuiltInFontAsset(
               current.osdOptions.fontPreset,
@@ -1406,39 +1881,32 @@ export default function App() {
             );
           }
 
-          setQueueItems((prev) =>
-            prev.map((it) =>
-              it.id === itemId
-                ? {
-                    ...it,
-                    progress: { ...INITIAL_RENDER_PROGRESS },
-                  }
-                : it
-            )
-          );
-
           retainFontAsset(resolvedFont);
           try {
+            const nativeH = Math.round(resolvedInfo.height) || 1080;
+            const targetH = current.targetHeight > 0 ? current.targetHeight : nativeH;
+
             await exportVideoWithOsd({
               file: current.file,
-              videoInfo: current.videoInfo,
-              osdTimeline: current.osdTimeline,
-              srtTimeline: current.srtTimeline,
+              videoInfo: resolvedInfo,
+              osdTimeline: resolvedOsd,
+              srtTimeline: resolvedSrt,
               font: resolvedFont,
               firmware: current.firmware,
               osdOptions: current.osdOptions,
               renderOptions: current.renderOptions,
-              targetHeight: current.targetHeight,
+              targetHeight: targetH,
+              aspectRatio: current.aspectRatio,
               signal: controller.signal,
               onProgress: (p) => {
-                setQueueItems((prev) =>
+                setPlaylistItems((prev) =>
                   prev.map((it) => (it.id === itemId ? { ...it, progress: p } : it))
                 );
               },
             });
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Render failed.';
-            setQueueItems((prev) =>
+            setPlaylistItems((prev) =>
               prev.map((it) =>
                 it.id === itemId
                   ? {
@@ -1466,17 +1934,17 @@ export default function App() {
   );
 
   const handleStartBatchRender = useCallback(() => {
-    const snapshotIds = queueItemsRef.current
+    const snapshotIds = playlistItemsRef.current
       .filter((it) => it.progress.status === 'idle' || it.progress.status === 'error')
       .map((it) => it.id);
-    void runQueueItems(snapshotIds);
-  }, [runQueueItems]);
+    void runPlaylistRenderItems(snapshotIds);
+  }, [runPlaylistRenderItems]);
 
-  const handleStartSingleQueueRender = useCallback(
+  const handleStartSingleItemRender = useCallback(
     (itemId: string) => {
-      void runQueueItems([itemId]);
+      void runPlaylistRenderItems([itemId]);
     },
-    [runQueueItems]
+    [runPlaylistRenderItems]
   );
 
   const handleCancelBatchRender = useCallback(() => {
@@ -1492,8 +1960,8 @@ export default function App() {
     link.remove();
   }, []);
 
-  const handleDownloadQueueItem = useCallback(
-    (item: BatchQueueItem) => {
+  const handleDownloadPlaylistItem = useCallback(
+    (item: PlaylistItem) => {
       if (item.progress.outputUrl && item.progress.outputFileName) {
         triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
       }
@@ -1507,7 +1975,7 @@ export default function App() {
     }
     downloadTimersRef.current.clear();
 
-    const doneItems = queueItemsRef.current.filter(
+    const doneItems = playlistItemsRef.current.filter(
       (it) => it.progress.status === 'done' && it.progress.outputUrl && it.progress.outputFileName
     );
     doneItems.forEach((item, index) => {
@@ -1521,42 +1989,22 @@ export default function App() {
     });
   }, [triggerDownload]);
 
-  const handleChangeQueueRenderOptions = useCallback((next: RenderOptions) => {
-    setRenderOptions(next);
-    setQueueItems((prev) =>
-      prev.map((it) =>
-        it.progress.status === 'idle' || it.progress.status === 'error'
-          ? {
-              ...it,
-              renderOptions: {
-                ...next,
-                bitrateMbps: it.renderOptions.bitrateMbps,
-              },
-            }
-          : it
-      )
-    );
-  }, []);
-
   const hasActiveModal = infoOpen || creditsOpen;
-  const activePlaylistIndex =
-    playerMode && activePlaylistId
-      ? playlistItems.findIndex((it) => it.id === activePlaylistId)
-      : -1;
-  const hasPrevVideo = playerMode && activePlaylistIndex > 0;
-  const hasNextVideo =
-    playerMode && activePlaylistIndex >= 0 && activePlaylistIndex + 1 < playlistItems.length;
+  const activePlaylistIndex = activePlaylistId
+    ? playlistItems.findIndex((it) => it.id === activePlaylistId)
+    : -1;
+  const hasPrevVideo = activePlaylistIndex > 0;
+  const hasNextVideo = activePlaylistIndex >= 0 && activePlaylistIndex + 1 < playlistItems.length;
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
       <TopBar
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        playerMode={playerMode}
-        onTogglePlayerMode={handleTogglePlayerMode}
         aspectRatio={aspectRatio}
-        onChangeAspectRatio={setAspectRatio}
+        onChangeAspectRatio={updateAspectRatio}
         playlistCount={playlistItems.length}
+        isBatchRendering={isBatchRendering}
         onOpenPlaylist={() => setPlaylistOpen((prev) => !prev)}
         hasVideo={Boolean(videoFile)}
         hasOsd={Boolean(osdTimeline)}
@@ -1564,12 +2012,12 @@ export default function App() {
         osdEnabled={Boolean(osdTimeline) && osdOptions.osdEnabled}
         onToggleOsd={() => {
           if (!osdTimeline) return;
-          setOsdOptions((prev) => ({ ...prev, osdEnabled: !prev.osdEnabled }));
+          updateOsdOptions((prev) => ({ ...prev, osdEnabled: !prev.osdEnabled }));
         }}
         srtEnabled={Boolean(srtTimeline) && osdOptions.srtEnabled}
         onToggleSrt={() => {
           if (!srtTimeline) return;
-          setOsdOptions((prev) => ({ ...prev, srtEnabled: !prev.srtEnabled }));
+          updateOsdOptions((prev) => ({ ...prev, srtEnabled: !prev.srtEnabled }));
         }}
         addingMask={addingMask}
         onToggleAddingMask={() => setAddingMask((prev) => !prev)}
@@ -1578,12 +2026,8 @@ export default function App() {
         maskCount={osdOptions.masks.length}
         onRemoveAllMasks={() => {
           setAddingMask(false);
-          setOsdOptions((prev) => ({ ...prev, masks: [] }));
+          updateOsdOptions((prev) => ({ ...prev, masks: [] }));
         }}
-        queueCount={queueItems.length}
-        isBatchRendering={isBatchRendering}
-        onAddToQueue={handleAddToQueue}
-        onOpenQueue={() => setQueueOpen((prev) => !prev)}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onOpenOsd={() => osdInputRef.current?.click()}
         onOpenSrt={() => srtInputRef.current?.click()}
@@ -1604,7 +2048,7 @@ export default function App() {
         activeFont={activeFont}
         firmware={firmware}
         osdOptions={osdOptions}
-        onChangeOsdOptions={setOsdOptions}
+        onChangeOsdOptions={updateOsdOptions}
         addingMask={addingMask}
         onFinishAddingMask={() => {
           setAddingMask(false);
@@ -1619,7 +2063,7 @@ export default function App() {
         resetVersion={resetVersion}
         onOpenMp4={() => mp4InputRef.current?.click()}
         onFilesDropped={handleIncomingFiles}
-        playerMode={playerMode}
+        showPlaylistNav={playlistItems.length > 1}
         aspectRatio={aspectRatio}
         hasPrevVideo={hasPrevVideo}
         hasNextVideo={hasNextVideo}
@@ -1632,42 +2076,32 @@ export default function App() {
         trackBannerName={trackBannerName}
       />
 
-      {!playerMode && (
-        <QueueModal
-          open={queueOpen}
-          onClose={() => setQueueOpen(false)}
-          items={queueItems}
-          renderOptions={renderOptions}
-          onChangeRenderOptions={handleChangeQueueRenderOptions}
-          onChangeItemTargetHeight={handleChangeQueueItemTargetHeight}
-          onChangeItemBitrate={handleChangeQueueItemBitrate}
-          onUnlockItemBitrate={handleUnlockQueueItemBitrate}
-          isBatchRendering={isBatchRendering}
-          onRemoveItem={handleRemoveQueueItem}
-          onClearQueue={handleClearQueue}
-          onRenderItem={handleStartSingleQueueRender}
-          onStartBatchRender={handleStartBatchRender}
-          onCancelBatchRender={handleCancelBatchRender}
-          onDownloadItem={handleDownloadQueueItem}
-          onDownloadAllDone={handleDownloadAllDone}
-        />
-      )}
-
-      {playerMode && (
-        <PlaylistModal
-          open={playlistOpen}
-          onClose={() => setPlaylistOpen(false)}
-          items={playlistItems}
-          activeItemId={activePlaylistId}
-          sortMode={playlistSortMode}
-          onChangeSortMode={handleChangePlaylistSortMode}
-          onReorderItems={handleReorderPlaylistItems}
-          onSelectItem={handleSelectPlaylistItem}
-          onRemoveItem={handleRemovePlaylistItem}
-          onClearPlaylist={handleClearPlaylist}
-          onFilesDropped={handleIncomingFiles}
-        />
-      )}
+      <PlaylistModal
+        open={playlistOpen}
+        onClose={() => setPlaylistOpen(false)}
+        items={playlistItems}
+        activeItemId={activePlaylistId}
+        sortMode={playlistSortMode}
+        onChangeSortMode={handleChangePlaylistSortMode}
+        onReorderItems={handleReorderPlaylistItems}
+        onSelectItem={handleSelectPlaylistItem}
+        onRemoveItem={handleRemovePlaylistItem}
+        onClearPlaylist={handleClearPlaylist}
+        onFilesDropped={handleIncomingFiles}
+        onFilesDroppedOnItem={handleDropFilesOnPlaylistItem}
+        renderOptions={renderOptions}
+        onChangeRenderOptions={handleChangePlaylistRenderOptions}
+        onChangeItemTargetHeight={handleChangeItemTargetHeight}
+        onChangeItemBitrate={handleChangeItemBitrate}
+        onUnlockItemBitrate={handleUnlockItemBitrate}
+        isBatchRendering={isBatchRendering}
+        onRenderItem={handleStartSingleItemRender}
+        onStartBatchRender={handleStartBatchRender}
+        onCancelBatchRender={handleCancelBatchRender}
+        onDownloadItem={handleDownloadPlaylistItem}
+        onDownloadAllDone={handleDownloadAllDone}
+        onApplyCurrentSettingsToAll={handleApplyCurrentSettingsToAll}
+      />
 
       {toastError && (
         <div
@@ -1682,7 +2116,7 @@ export default function App() {
       <input
         ref={mp4InputRef}
         type="file"
-        multiple={playerMode}
+        multiple
         accept="video/mp4,.mp4,.mov,.m4v"
         onChange={handleInputChange(loadMp4File)}
         className="hidden"
@@ -1690,7 +2124,7 @@ export default function App() {
       <input
         ref={osdInputRef}
         type="file"
-        multiple={playerMode}
+        multiple
         accept=".osd"
         onChange={handleInputChange(loadOsdFile)}
         className="hidden"
@@ -1698,7 +2132,7 @@ export default function App() {
       <input
         ref={srtInputRef}
         type="file"
-        multiple={playerMode}
+        multiple
         accept=".srt"
         onChange={handleInputChange(loadSrtFile)}
         className="hidden"
@@ -1725,9 +2159,9 @@ export default function App() {
         open={optionsOpen}
         onClose={() => setOptionsOpen(false)}
         options={osdOptions}
-        onChange={setOsdOptions}
+        onChange={updateOsdOptions}
         firmware={firmware}
-        onFirmwareChange={setFirmware}
+        onFirmwareChange={updateFirmware}
         activeFont={activeFont}
         hasCustomFont={hasCustomFont}
         onResetCustomFont={handleClearCustomFont}

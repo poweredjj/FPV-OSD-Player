@@ -32,8 +32,8 @@ type GlyphSurface = HTMLCanvasElement | OffscreenCanvas;
 
 const mipCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
 const outlineCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
-const MAX_MIP_BUCKETS = 6;
-const MAX_OUTLINE_BUCKETS = 4;
+const MAX_MIP_BUCKETS = 16;
+const MAX_OUTLINE_BUCKETS = 8;
 let outlineLayerSurface: GlyphSurface | null = null;
 
 function createScratchSurface(w: number, h: number): GlyphSurface {
@@ -355,6 +355,94 @@ function downsampleGlyphGammaAware(
   }
 }
 
+function drawSurfaceEdgeClamped(
+  srcSurface: GlyphSurface,
+  srcW: number,
+  srcH: number,
+  dstCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  dstW: number,
+  dstH: number
+): void {
+  const srcCtx = srcSurface.getContext('2d') as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null;
+  if (!srcCtx) {
+    dstCtx.imageSmoothingEnabled = true;
+    dstCtx.imageSmoothingQuality = 'high';
+    dstCtx.drawImage(srcSurface, 0, 0, srcW, srcH, 0, 0, dstW, dstH);
+    return;
+  }
+
+  const pad = 2;
+  const paddedW = srcW + pad * 2;
+  const paddedH = srcH + pad * 2;
+  const paddedSurface = createScratchSurface(paddedW, paddedH);
+  try {
+    const pCtx = paddedSurface.getContext('2d') as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (!pCtx) {
+      dstCtx.imageSmoothingEnabled = true;
+      dstCtx.imageSmoothingQuality = 'high';
+      dstCtx.drawImage(srcSurface, 0, 0, srcW, srcH, 0, 0, dstW, dstH);
+      return;
+    }
+
+    const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+    const pImg = pCtx.createImageData(paddedW, paddedH);
+    const pData = pImg.data;
+    const pRowBytes = paddedW * 4;
+
+    for (let sy = 0; sy < srcH; sy++) {
+      const sRowBase = sy * srcW * 4;
+      const dRowBase = (sy + pad) * pRowBytes;
+      for (let sx = 0; sx < srcW; sx++) {
+        const sOff = sRowBase + sx * 4;
+        const dOff = dRowBase + (sx + pad) * 4;
+        pData[dOff] = srcData[sOff];
+        pData[dOff + 1] = srcData[sOff + 1];
+        pData[dOff + 2] = srcData[sOff + 2];
+        pData[dOff + 3] = srcData[sOff + 3];
+      }
+      const leftOff = dRowBase + pad * 4;
+      const rightOff = dRowBase + (pad + srcW - 1) * 4;
+      for (let px = 0; px < pad; px++) {
+        const lPad = dRowBase + px * 4;
+        pData[lPad] = pData[leftOff];
+        pData[lPad + 1] = pData[leftOff + 1];
+        pData[lPad + 2] = pData[leftOff + 2];
+        pData[lPad + 3] = pData[leftOff + 3];
+
+        const rPad = dRowBase + (pad + srcW + px) * 4;
+        pData[rPad] = pData[rightOff];
+        pData[rPad + 1] = pData[rightOff + 1];
+        pData[rPad + 2] = pData[rightOff + 2];
+        pData[rPad + 3] = pData[rightOff + 3];
+      }
+    }
+
+    const topRowBase = pad * pRowBytes;
+    const botRowBase = (pad + srcH - 1) * pRowBytes;
+    for (let py = 0; py < pad; py++) {
+      const topDst = py * pRowBytes;
+      const botDst = (pad + srcH + py) * pRowBytes;
+      for (let b = 0; b < pRowBytes; b++) {
+        pData[topDst + b] = pData[topRowBase + b];
+        pData[botDst + b] = pData[botRowBase + b];
+      }
+    }
+
+    pCtx.putImageData(pImg, 0, 0);
+    dstCtx.imageSmoothingEnabled = true;
+    dstCtx.imageSmoothingQuality = 'high';
+    dstCtx.drawImage(paddedSurface, pad, pad, srcW, srcH, 0, 0, dstW, dstH);
+  } finally {
+    disposeGlyphSurface(paddedSurface);
+  }
+}
+
 function getSmoothCachedGlyph(
   font: LoadedFontAsset,
   sourceBitmap: ImageBitmap,
@@ -412,9 +500,7 @@ function getSmoothCachedGlyph(
       | OffscreenCanvasRenderingContext2D
       | null;
     if (cn) {
-      cn.imageSmoothingEnabled = true;
-      cn.imageSmoothingQuality = 'high';
-      cn.drawImage(current, 0, 0, curW, curH, 0, 0, nextW, nextH);
+      drawSurfaceEdgeClamped(current, curW, curH, cn, nextW, nextH);
     }
     disposeGlyphSurface(current);
     current = next;
@@ -429,9 +515,7 @@ function getSmoothCachedGlyph(
       | OffscreenCanvasRenderingContext2D
       | null;
     if (cf) {
-      cf.imageSmoothingEnabled = true;
-      cf.imageSmoothingQuality = 'high';
-      cf.drawImage(current, 0, 0, curW, curH, 0, 0, targetW, targetH);
+      drawSurfaceEdgeClamped(current, curW, curH, cf, targetW, targetH);
     }
     disposeGlyphSurface(current);
     current = finalSurface;
@@ -522,8 +606,6 @@ export function renderOsdAndSrtOverlay({
 
     const cellW = font.glyphWidth * uniformScale;
     const cellH = font.glyphHeight * uniformScale;
-    const targetCellW = Math.max(1, Math.round(cellW));
-    const targetCellH = Math.max(1, Math.round(cellH));
 
     const maskRects = buildMaskPixelRects(options.masks, canvasWidth, canvasHeight);
 
@@ -540,13 +622,25 @@ export function renderOsdAndSrtOverlay({
     const outlinePad = outlineActive ? Math.ceil(outlineRadiusPx) + 1 : 0;
     const outlineRgb = outlineActive ? parseHexRgb(options.osdOutlineColor) : ([0, 0, 0] as [number, number, number]);
 
+    // Snap grid lines to exact integer pixel coordinates so adjacent multi-tile glyphs
+    // (e.g. satellite/GPS icons, horizon bars) meet flush with zero subpixel alpha seams.
+    const snappedColX: number[] = new Array(cols + 1);
+    for (let c = 0; c <= cols; c++) {
+      snappedColX[c] = Math.round(originX + c * cellW);
+    }
+    const snappedRowY: number[] = new Array(rows + 1);
+    for (let r = 0; r <= rows; r++) {
+      snappedRowY[r] = Math.round(originY + r * cellH);
+    }
+
     ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingEnabled = false;
 
     const pendingGlyphs: Array<{
       dx: number;
       dy: number;
+      drawW: number;
+      drawH: number;
       slotKey: string;
       smoothGlyph: GlyphSurface;
     }> = [];
@@ -554,13 +648,15 @@ export function renderOsdAndSrtOverlay({
     const cells = osdFrame.cells;
     for (let r = 0; r < rows; r++) {
       const rowOffset = r * cols;
-      const dy = originY + r * cellH;
+      const dy = snappedRowY[r];
+      const drawH = Math.max(1, snappedRowY[r + 1] - dy);
       for (let c = 0; c < cols; c++) {
         const rawCode = cells[rowOffset + c];
         if (rawCode === 0 || (rawCode & 0xff) === 32) continue;
 
-        const dx = originX + c * cellW;
-        if (maskRects.length > 0 && cellTouchesMask(dx, dy, cellW, cellH, maskRects)) {
+        const dx = snappedColX[c];
+        const drawW = Math.max(1, snappedColX[c + 1] - dx);
+        if (maskRects.length > 0 && cellTouchesMask(dx, dy, drawW, drawH, maskRects)) {
           continue;
         }
 
@@ -601,30 +697,22 @@ export function renderOsdAndSrtOverlay({
           sx,
           sampleSy,
           slotKey,
-          targetCellW,
-          targetCellH
+          drawW,
+          drawH
         );
-        pendingGlyphs.push({ dx, dy, slotKey, smoothGlyph });
+        pendingGlyphs.push({ dx, dy, drawW, drawH, slotKey, smoothGlyph });
       }
     }
 
     // Pass 1: Draw outlines strictly BEHIND all glyphs (composite via scratch layer when opacity < 1 to avoid overlap seams)
     if (outlineActive && pendingGlyphs.length > 0) {
-      const padScaleX = cellW / targetCellW;
-      const padScaleY = cellH / targetCellH;
-      const offX = outlinePad * padScaleX;
-      const offY = outlinePad * padScaleY;
-      const drawOutlineW = cellW + offX * 2;
-      const drawOutlineH = cellH + offY * 2;
-
       const useCompositeLayer = outlineOpacity < 0.999;
       const layerCtx = useCompositeLayer ? getOutlineLayerContext(canvasWidth, canvasHeight) : null;
       const targetOutlineCtx = layerCtx ?? ctx;
 
       if (layerCtx) {
         layerCtx.save();
-        layerCtx.imageSmoothingEnabled = true;
-        layerCtx.imageSmoothingQuality = 'high';
+        layerCtx.imageSmoothingEnabled = false;
       } else if (outlineOpacity < 1) {
         ctx.globalAlpha = outlineOpacity;
       }
@@ -635,18 +723,18 @@ export function renderOsdAndSrtOverlay({
           font,
           item.smoothGlyph,
           item.slotKey,
-          targetCellW,
-          targetCellH,
+          item.drawW,
+          item.drawH,
           outlineRadiusPx,
           outlinePad,
           outlineRgb
         );
         targetOutlineCtx.drawImage(
           outlineGlyph,
-          item.dx - offX,
-          item.dy - offY,
-          drawOutlineW,
-          drawOutlineH
+          item.dx - outlinePad,
+          item.dy - outlinePad,
+          item.drawW + outlinePad * 2,
+          item.drawH + outlinePad * 2
         );
       }
 
@@ -658,10 +746,10 @@ export function renderOsdAndSrtOverlay({
       ctx.globalAlpha = 1;
     }
 
-    // Pass 2: Draw crisp OSD glyphs cleanly on top
+    // Pass 2: Draw crisp OSD glyphs cleanly on top at exact 1:1 integer pixel bounds
     for (let i = 0; i < pendingGlyphs.length; i++) {
       const item = pendingGlyphs[i];
-      ctx.drawImage(item.smoothGlyph, item.dx, item.dy, cellW, cellH);
+      ctx.drawImage(item.smoothGlyph, item.dx, item.dy, item.drawW, item.drawH);
     }
     ctx.restore();
   }

@@ -586,7 +586,11 @@ export function OsdOptionsModal({
             </div>
 
             {/* Add outlines (drawn behind glyphs) */}
-            <div className="rounded-md border border-slate-300/60 dark:border-white/10 bg-white/40 dark:bg-[#1A2029]/45 p-2.5 space-y-2.5">
+            <div
+              className={`rounded-md border border-slate-300/60 dark:border-white/10 bg-white/40 dark:bg-[#1A2029]/45 p-2.5 ${
+                options.osdOutlineEnabled ? 'space-y-2.5' : ''
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="osd-outline-toggle"
@@ -601,120 +605,117 @@ export function OsdOptionsModal({
                   />
                   <span>Add outlines</span>
                 </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    update({
-                      osdOutlineThickness: 3,
-                      osdOutlineColor: '#000000',
-                      osdOutlineOpacity: 1,
-                    })
-                  }
-                  className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
-                >
-                  Reset
-                </button>
+                {options.osdOutlineEnabled && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      update({
+                        osdOutlineThickness: 3,
+                        osdOutlineColor: '#000000',
+                        osdOutlineOpacity: 1,
+                      })
+                    }
+                    className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-[#1A2029]/80 hover:bg-white dark:hover:bg-[#232A36] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
 
-              <div
-                className={`space-y-2.5 transition-opacity ${
-                  options.osdOutlineEnabled ? 'opacity-100' : 'opacity-50 pointer-events-none'
-                }`}
-              >
-                {/* Thickness */}
-                <div className="space-y-1">
+              {options.osdOutlineEnabled && (
+                <div className="space-y-2.5">
+                  {/* Thickness */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <label
+                        htmlFor="osd-outline-thickness"
+                        className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                      >
+                        Thickness
+                      </label>
+                      <span className="font-mono tabular-nums text-[11px] text-slate-800 dark:text-slate-200">
+                        {typeof options.osdOutlineThickness === 'number'
+                          ? options.osdOutlineThickness
+                          : 3}{' '}
+                        px
+                      </span>
+                    </div>
+                    <input
+                      id="osd-outline-thickness"
+                      type="range"
+                      aria-label="Outline thickness in pixels"
+                      min={1}
+                      max={15}
+                      step={1}
+                      value={
+                        typeof options.osdOutlineThickness === 'number'
+                          ? Math.max(1, Math.min(15, options.osdOutlineThickness))
+                          : 3
+                      }
+                      onChange={(e) => update({ osdOutlineThickness: Number(e.target.value) })}
+                      className="w-full fpv-range rounded-full h-1"
+                    />
+                  </div>
+
+                  {/* Color */}
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <label
-                      htmlFor="osd-outline-thickness"
+                      htmlFor="osd-outline-color"
                       className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
                     >
-                      Thickness
+                      Color
                     </label>
-                    <span className="font-mono tabular-nums text-[11px] text-slate-800 dark:text-slate-200">
-                      {typeof options.osdOutlineThickness === 'number'
-                        ? options.osdOutlineThickness
-                        : 3}{' '}
-                      px
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] uppercase text-slate-700 dark:text-slate-300">
+                        {options.osdOutlineColor || '#000000'}
+                      </span>
+                      <input
+                        id="osd-outline-color"
+                        type="color"
+                        aria-label="Outline color"
+                        value={options.osdOutlineColor || '#000000'}
+                        onChange={(e) => update({ osdOutlineColor: e.target.value })}
+                        className="w-7 h-6 p-0.5 rounded border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 cursor-pointer"
+                      />
+                    </div>
                   </div>
-                  <input
-                    id="osd-outline-thickness"
-                    type="range"
-                    aria-label="Outline thickness in pixels"
-                    disabled={!options.osdOutlineEnabled}
-                    min={1}
-                    max={15}
-                    step={1}
-                    value={
-                      typeof options.osdOutlineThickness === 'number'
-                        ? Math.max(1, Math.min(15, options.osdOutlineThickness))
-                        : 3
-                    }
-                    onChange={(e) => update({ osdOutlineThickness: Number(e.target.value) })}
-                    className="w-full fpv-range rounded-full h-1"
-                  />
-                </div>
 
-                {/* Color */}
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <label
-                    htmlFor="osd-outline-color"
-                    className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                  >
-                    Color
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] uppercase text-slate-700 dark:text-slate-300">
-                      {options.osdOutlineColor || '#000000'}
-                    </span>
+                  {/* Opacity */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <label
+                        htmlFor="osd-outline-opacity"
+                        className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                      >
+                        Opacity
+                      </label>
+                      <span className="font-mono tabular-nums text-[11px] text-slate-800 dark:text-slate-200">
+                        {Math.round(
+                          (typeof options.osdOutlineOpacity === 'number'
+                            ? options.osdOutlineOpacity
+                            : 1) * 100
+                        )}
+                        %
+                      </span>
+                    </div>
                     <input
-                      id="osd-outline-color"
-                      type="color"
-                      aria-label="Outline color"
-                      disabled={!options.osdOutlineEnabled}
-                      value={options.osdOutlineColor || '#000000'}
-                      onChange={(e) => update({ osdOutlineColor: e.target.value })}
-                      className="w-7 h-6 p-0.5 rounded border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-[#1A2029]/80 cursor-pointer"
+                      id="osd-outline-opacity"
+                      type="range"
+                      aria-label="Outline opacity"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={
+                        typeof options.osdOutlineOpacity === 'number'
+                          ? Math.max(0, Math.min(1, options.osdOutlineOpacity))
+                          : 1
+                      }
+                      onChange={(e) => update({ osdOutlineOpacity: Number(e.target.value) })}
+                      className="w-full fpv-range rounded-full h-1"
                     />
                   </div>
                 </div>
-
-                {/* Opacity */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <label
-                      htmlFor="osd-outline-opacity"
-                      className="text-slate-800 dark:text-slate-200 font-medium dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                    >
-                      Opacity
-                    </label>
-                    <span className="font-mono tabular-nums text-[11px] text-slate-800 dark:text-slate-200">
-                      {Math.round(
-                        (typeof options.osdOutlineOpacity === 'number'
-                          ? options.osdOutlineOpacity
-                          : 1) * 100
-                      )}
-                      %
-                    </span>
-                  </div>
-                  <input
-                    id="osd-outline-opacity"
-                    type="range"
-                    aria-label="Outline opacity"
-                    disabled={!options.osdOutlineEnabled}
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={
-                      typeof options.osdOutlineOpacity === 'number'
-                        ? Math.max(0, Math.min(1, options.osdOutlineOpacity))
-                        : 1
-                    }
-                    onChange={(e) => update({ osdOutlineOpacity: Number(e.target.value) })}
-                    className="w-full fpv-range rounded-full h-1"
-                  />
-                </div>
-              </div>
+              )}
             </div>
           </section>
 

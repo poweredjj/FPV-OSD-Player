@@ -184,31 +184,24 @@ export interface RenderProgress {
   errorMessage: string | null;
 }
 
-export interface BatchQueueItem {
-  id: string;
-  addedAt: number;
-  file: File;
-  videoInfo: VideoInfo;
-  osdTimeline: OsdTimeline | null;
-  srtTimeline: SrtTimeline | null;
-  font: LoadedFontAsset | null;
-  firmware: FirmwareType;
-  osdOptions: OsdOptions;
-  renderOptions: RenderOptions;
-  targetHeight: number;
-  /** True when the user manually overrode this queue item's bitrate so resolution changes preserve it. */
-  bitrateLocked: boolean;
-  thumbnailUrl: string | null;
-  progress: RenderProgress;
-}
-
 export interface PlaylistItem {
   id: string;
+  addedAt: number;
   file: File;
   titleStem: string;
   videoInfo: VideoInfo | null;
   osdTimeline: OsdTimeline | null;
   srtTimeline: SrtTimeline | null;
+  firmware: FirmwareType;
+  aspectRatio: PlayerAspectRatio;
+  osdOptions: OsdOptions;
+  /** Custom PNG font snapshot if loaded for this video (null uses built-in font from osdOptions + firmware). */
+  customFont: LoadedFontAsset | null;
+  renderOptions: RenderOptions;
+  targetHeight: number;
+  /** True when the user manually overrode this item's bitrate so resolution/aspect changes preserve it. */
+  bitrateLocked: boolean;
   thumbnailUrl: string | null;
   inspecting: boolean;
+  progress: RenderProgress;
 }

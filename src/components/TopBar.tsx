@@ -280,6 +280,16 @@ export function TopBar({
               <span>masks</span>
             </span>
             <div className="inline-flex flex-nowrap items-center gap-1">
+              <label className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer select-none whitespace-nowrap shrink-0">
+                <input
+                  type="checkbox"
+                  checked={showMasks}
+                  onChange={onToggleShowMasks}
+                  className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+                />
+                <span>show</span>
+              </label>
+
               <button
                 type="button"
                 disabled={!hasVideo}
@@ -295,16 +305,6 @@ export function TopBar({
                 <SquarePlus className="w-3 h-3" />
                 <span>add</span>
               </button>
-
-              <label className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer select-none whitespace-nowrap shrink-0">
-                <input
-                  type="checkbox"
-                  checked={showMasks}
-                  onChange={onToggleShowMasks}
-                  className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
-                />
-                <span>show</span>
-              </label>
 
               <button
                 type="button"

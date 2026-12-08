@@ -1240,9 +1240,10 @@ export default function App() {
 
   const handleSelectPlaylistItem = useCallback(
     (id: string) => {
+      if (activePlaylistIdRef.current === id) return;
       const target = playlistItemsRef.current.find((it) => it.id === id);
       if (!target) return;
-      activatePlaylistItem(target, { autoPlay: true, showBanner: true });
+      activatePlaylistItem(target, { autoPlay: false, showBanner: true });
     },
     [activatePlaylistItem]
   );

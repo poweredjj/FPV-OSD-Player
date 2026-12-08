@@ -9,7 +9,6 @@ import {
   ListVideo,
   Loader2,
   Lock,
-  Play,
   SlidersHorizontal,
   Trash2,
   X,
@@ -631,26 +630,11 @@ export function PlaylistModal({
                     )}
                   </div>
 
-                  {/* Right Actions: Play, Resolution, Bitrate, Download, Render, Remove */}
+                  {/* Right Actions: Resolution, Bitrate, Download, Render, Remove */}
                   <div
                     onClick={(e) => e.stopPropagation()}
                     className="flex flex-wrap items-center gap-1.5 shrink-0"
                   >
-                    <button
-                      type="button"
-                      onClick={() => onSelectItem(item.id)}
-                      title="Watch this video"
-                      aria-label={`Play ${item.file.name}`}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${
-                        isActive
-                          ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                          : 'border border-slate-200 dark:border-white/15 bg-white dark:bg-[#14181F] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#232A36]'
-                      }`}
-                    >
-                      <Play className="w-3 h-3" />
-                      <span>Play</span>
-                    </button>
-
                     <select
                       aria-label={`Output vertical resolution for ${item.file.name}`}
                       disabled={activeRender || isBatchRendering}

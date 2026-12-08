@@ -589,33 +589,54 @@ async function resizeStripBitmap(
       const baseDstX = col * targetGlyphW;
 
       let hasInk = false;
+      let clampLeft = false;
+      let clampRight = false;
+      let clampTop = false;
+      let clampBottom = false;
+
+      for (let sy = 0; sy < srcGlyphH; sy++) {
+        const srcRowBase = ((baseSrcY + sy) * srcW + baseSrcX) * 4;
+        for (let sx = 0; sx < srcGlyphW; sx++) {
+          const a = src[srcRowBase + sx * 4 + 3];
+          if (a > 0) {
+            hasInk = true;
+            if (a >= 64) {
+              if (sx === 0) clampLeft = true;
+              if (sx === srcGlyphW - 1) clampRight = true;
+              if (sy === 0) clampTop = true;
+              if (sy === srcGlyphH - 1) clampBottom = true;
+            }
+          }
+        }
+      }
+      if (!hasInk) continue;
+
+      cellSrcData.fill(0);
+
       for (let sy = 0; sy < srcGlyphH; sy++) {
         const srcRowBase = ((baseSrcY + sy) * srcW + baseSrcX) * 4;
         const dstRowBase = (sy + pad) * paddedRowBytes;
         for (let sx = 0; sx < srcGlyphW; sx++) {
           const sOff = srcRowBase + sx * 4;
           const dOff = dstRowBase + (sx + pad) * 4;
-          const r = src[sOff];
-          const g = src[sOff + 1];
-          const b = src[sOff + 2];
-          const a = src[sOff + 3];
-          cellSrcData[dOff] = r;
-          cellSrcData[dOff + 1] = g;
-          cellSrcData[dOff + 2] = b;
-          cellSrcData[dOff + 3] = a;
-          if (a > 0) hasInk = true;
+          cellSrcData[dOff] = src[sOff];
+          cellSrcData[dOff + 1] = src[sOff + 1];
+          cellSrcData[dOff + 2] = src[sOff + 2];
+          cellSrcData[dOff + 3] = src[sOff + 3];
         }
-        if (hasInk) {
-          // Clamp left & right edges into the 2px horizontal pad
+        if (clampLeft) {
           const leftOff = dstRowBase + pad * 4;
-          const rightOff = dstRowBase + (pad + srcGlyphW - 1) * 4;
           for (let px = 0; px < pad; px++) {
             const lPadOff = dstRowBase + px * 4;
             cellSrcData[lPadOff] = cellSrcData[leftOff];
             cellSrcData[lPadOff + 1] = cellSrcData[leftOff + 1];
             cellSrcData[lPadOff + 2] = cellSrcData[leftOff + 2];
             cellSrcData[lPadOff + 3] = cellSrcData[leftOff + 3];
-
+          }
+        }
+        if (clampRight) {
+          const rightOff = dstRowBase + (pad + srcGlyphW - 1) * 4;
+          for (let px = 0; px < pad; px++) {
             const rPadOff = dstRowBase + (pad + srcGlyphW + px) * 4;
             cellSrcData[rPadOff] = cellSrcData[rightOff];
             cellSrcData[rPadOff + 1] = cellSrcData[rightOff + 1];
@@ -624,17 +645,23 @@ async function resizeStripBitmap(
           }
         }
       }
-      if (!hasInk) continue;
 
-      // Clamp top & bottom rows into the 2px vertical pad
-      const topSrcRowBase = pad * paddedRowBytes;
-      const botSrcRowBase = (pad + srcGlyphH - 1) * paddedRowBytes;
-      for (let py = 0; py < pad; py++) {
-        const topDstRowBase = py * paddedRowBytes;
-        const botDstRowBase = (pad + srcGlyphH + py) * paddedRowBytes;
-        for (let b = 0; b < paddedRowBytes; b++) {
-          cellSrcData[topDstRowBase + b] = cellSrcData[topSrcRowBase + b];
-          cellSrcData[botDstRowBase + b] = cellSrcData[botSrcRowBase + b];
+      if (clampTop) {
+        const topSrcRowBase = pad * paddedRowBytes;
+        for (let py = 0; py < pad; py++) {
+          const topDstRowBase = py * paddedRowBytes;
+          for (let b = 0; b < paddedRowBytes; b++) {
+            cellSrcData[topDstRowBase + b] = cellSrcData[topSrcRowBase + b];
+          }
+        }
+      }
+      if (clampBottom) {
+        const botSrcRowBase = (pad + srcGlyphH - 1) * paddedRowBytes;
+        for (let py = 0; py < pad; py++) {
+          const botDstRowBase = (pad + srcGlyphH + py) * paddedRowBytes;
+          for (let b = 0; b < paddedRowBytes; b++) {
+            cellSrcData[botDstRowBase + b] = cellSrcData[botSrcRowBase + b];
+          }
         }
       }
 

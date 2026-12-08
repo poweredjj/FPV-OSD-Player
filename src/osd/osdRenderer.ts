@@ -35,6 +35,8 @@ const outlineCacheBuckets = new Map<string, Map<string, GlyphSurface>>();
 const MAX_MIP_BUCKETS = 16;
 const MAX_OUTLINE_BUCKETS = 8;
 let outlineLayerSurface: GlyphSurface | null = null;
+const fontEdgeMaskCache = new WeakMap<LoadedFontAsset, Map<string, number>>();
+let edgeProbeSurface: GlyphSurface | null = null;
 
 function createScratchSurface(w: number, h: number): GlyphSurface {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -74,6 +76,8 @@ export function clearOsdGlyphMipCache(): void {
   outlineCacheBuckets.clear();
   disposeGlyphSurface(outlineLayerSurface);
   outlineLayerSurface = null;
+  disposeGlyphSurface(edgeProbeSurface);
+  edgeProbeSurface = null;
 }
 
 function getOrCreateBucket(
@@ -201,7 +205,7 @@ function getOutlineCachedGlyph(
         const a = srcData[(srcRow + x) * 4 + 3];
         if (a >= 252) {
           edtGridBuf[dstRow + x] = 0;
-        } else if (a > 5) {
+        } else if (a >= 40) {
           const e = 1 - a / 255;
           edtGridBuf[dstRow + x] = e * e;
         }
@@ -355,14 +359,76 @@ function downsampleGlyphGammaAware(
   }
 }
 
+const EDGE_LEFT = 1;
+const EDGE_RIGHT = 2;
+const EDGE_TOP = 4;
+const EDGE_BOTTOM = 8;
+
+function getGlyphEdgeMask(
+  font: LoadedFontAsset,
+  sourceBitmap: ImageBitmap,
+  sx: number,
+  sampleSy: number,
+  slotKey: string
+): number {
+  let map = fontEdgeMaskCache.get(font);
+  if (!map) {
+    map = new Map<string, number>();
+    fontEdgeMaskCache.set(font, map);
+  }
+  const cached = map.get(slotKey);
+  if (cached !== undefined) return cached;
+
+  const gw = font.glyphWidth;
+  const gh = font.glyphHeight;
+  if (!edgeProbeSurface || edgeProbeSurface.width !== gw || edgeProbeSurface.height !== gh) {
+    disposeGlyphSurface(edgeProbeSurface);
+    edgeProbeSurface = createScratchSurface(gw, gh);
+  }
+  const pCtx = edgeProbeSurface.getContext('2d', { willReadFrequently: true }) as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null;
+  let mask = 0;
+  if (pCtx && gw > 0 && gh > 0) {
+    pCtx.clearRect(0, 0, gw, gh);
+    pCtx.imageSmoothingEnabled = false;
+    pCtx.drawImage(sourceBitmap, sx, sampleSy, gw, gh, 0, 0, gw, gh);
+    const data = pCtx.getImageData(0, 0, gw, gh).data;
+    for (let y = 0; y < gh; y++) {
+      const rowOff = y * gw;
+      if (data[rowOff * 4 + 3] >= 64) mask |= EDGE_LEFT;
+      if (data[(rowOff + gw - 1) * 4 + 3] >= 64) mask |= EDGE_RIGHT;
+      if ((mask & (EDGE_LEFT | EDGE_RIGHT)) === (EDGE_LEFT | EDGE_RIGHT)) break;
+    }
+    const topOff = 0;
+    const botOff = (gh - 1) * gw;
+    for (let x = 0; x < gw; x++) {
+      if (data[(topOff + x) * 4 + 3] >= 64) mask |= EDGE_TOP;
+      if (data[(botOff + x) * 4 + 3] >= 64) mask |= EDGE_BOTTOM;
+      if ((mask & (EDGE_TOP | EDGE_BOTTOM)) === (EDGE_TOP | EDGE_BOTTOM)) break;
+    }
+  }
+  map.set(slotKey, mask);
+  return mask;
+}
+
 function drawSurfaceEdgeClamped(
   srcSurface: GlyphSurface,
   srcW: number,
   srcH: number,
   dstCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   dstW: number,
-  dstH: number
+  dstH: number,
+  clampMask: number
 ): void {
+  if (clampMask === 0) {
+    dstCtx.imageSmoothingEnabled = true;
+    dstCtx.imageSmoothingQuality = 'high';
+    dstCtx.drawImage(srcSurface, 0, 0, srcW, srcH, 0, 0, dstW, dstH);
+    return;
+  }
+
   const srcCtx = srcSurface.getContext('2d') as
     | CanvasRenderingContext2D
     | OffscreenCanvasRenderingContext2D
@@ -394,6 +460,10 @@ function drawSurfaceEdgeClamped(
     const pImg = pCtx.createImageData(paddedW, paddedH);
     const pData = pImg.data;
     const pRowBytes = paddedW * 4;
+    const doLeft = (clampMask & EDGE_LEFT) !== 0;
+    const doRight = (clampMask & EDGE_RIGHT) !== 0;
+    const doTop = (clampMask & EDGE_TOP) !== 0;
+    const doBottom = (clampMask & EDGE_BOTTOM) !== 0;
 
     for (let sy = 0; sy < srcH; sy++) {
       const sRowBase = sy * srcW * 4;
@@ -406,31 +476,44 @@ function drawSurfaceEdgeClamped(
         pData[dOff + 2] = srcData[sOff + 2];
         pData[dOff + 3] = srcData[sOff + 3];
       }
-      const leftOff = dRowBase + pad * 4;
-      const rightOff = dRowBase + (pad + srcW - 1) * 4;
-      for (let px = 0; px < pad; px++) {
-        const lPad = dRowBase + px * 4;
-        pData[lPad] = pData[leftOff];
-        pData[lPad + 1] = pData[leftOff + 1];
-        pData[lPad + 2] = pData[leftOff + 2];
-        pData[lPad + 3] = pData[leftOff + 3];
-
-        const rPad = dRowBase + (pad + srcW + px) * 4;
-        pData[rPad] = pData[rightOff];
-        pData[rPad + 1] = pData[rightOff + 1];
-        pData[rPad + 2] = pData[rightOff + 2];
-        pData[rPad + 3] = pData[rightOff + 3];
+      if (doLeft) {
+        const leftOff = dRowBase + pad * 4;
+        for (let px = 0; px < pad; px++) {
+          const lPad = dRowBase + px * 4;
+          pData[lPad] = pData[leftOff];
+          pData[lPad + 1] = pData[leftOff + 1];
+          pData[lPad + 2] = pData[leftOff + 2];
+          pData[lPad + 3] = pData[leftOff + 3];
+        }
+      }
+      if (doRight) {
+        const rightOff = dRowBase + (pad + srcW - 1) * 4;
+        for (let px = 0; px < pad; px++) {
+          const rPad = dRowBase + (pad + srcW + px) * 4;
+          pData[rPad] = pData[rightOff];
+          pData[rPad + 1] = pData[rightOff + 1];
+          pData[rPad + 2] = pData[rightOff + 2];
+          pData[rPad + 3] = pData[rightOff + 3];
+        }
       }
     }
 
-    const topRowBase = pad * pRowBytes;
-    const botRowBase = (pad + srcH - 1) * pRowBytes;
-    for (let py = 0; py < pad; py++) {
-      const topDst = py * pRowBytes;
-      const botDst = (pad + srcH + py) * pRowBytes;
-      for (let b = 0; b < pRowBytes; b++) {
-        pData[topDst + b] = pData[topRowBase + b];
-        pData[botDst + b] = pData[botRowBase + b];
+    if (doTop) {
+      const topRowBase = pad * pRowBytes;
+      for (let py = 0; py < pad; py++) {
+        const topDst = py * pRowBytes;
+        for (let b = 0; b < pRowBytes; b++) {
+          pData[topDst + b] = pData[topRowBase + b];
+        }
+      }
+    }
+    if (doBottom) {
+      const botRowBase = (pad + srcH - 1) * pRowBytes;
+      for (let py = 0; py < pad; py++) {
+        const botDst = (pad + srcH + py) * pRowBytes;
+        for (let b = 0; b < pRowBytes; b++) {
+          pData[botDst + b] = pData[botRowBase + b];
+        }
       }
     }
 
@@ -450,12 +533,14 @@ function getSmoothCachedGlyph(
   sy: number,
   slotKey: string,
   targetW: number,
-  targetH: number
+  targetH: number,
+  clampMask: number
 ): GlyphSurface {
   const cacheKey = `${font.id}:${font.imageWidth}x${font.imageHeight}:${targetW}x${targetH}`;
   const bucket = getOrCreateMipBucket(cacheKey);
+  const fullSlotKey = clampMask !== 0 ? `${slotKey}:c${clampMask}` : slotKey;
 
-  const existing = bucket.get(slotKey);
+  const existing = bucket.get(fullSlotKey);
   if (existing) return existing;
 
   let curW = font.glyphWidth;
@@ -500,7 +585,7 @@ function getSmoothCachedGlyph(
       | OffscreenCanvasRenderingContext2D
       | null;
     if (cn) {
-      drawSurfaceEdgeClamped(current, curW, curH, cn, nextW, nextH);
+      drawSurfaceEdgeClamped(current, curW, curH, cn, nextW, nextH, clampMask);
     }
     disposeGlyphSurface(current);
     current = next;
@@ -515,7 +600,7 @@ function getSmoothCachedGlyph(
       | OffscreenCanvasRenderingContext2D
       | null;
     if (cf) {
-      drawSurfaceEdgeClamped(current, curW, curH, cf, targetW, targetH);
+      drawSurfaceEdgeClamped(current, curW, curH, cf, targetW, targetH, clampMask);
     }
     disposeGlyphSurface(current);
     current = finalSurface;
@@ -524,7 +609,7 @@ function getSmoothCachedGlyph(
   if (bucket.size > 800) {
     disposeMipBucket(bucket);
   }
-  bucket.set(slotKey, current);
+  bucket.set(fullSlotKey, current);
   return current;
 }
 
@@ -636,14 +721,23 @@ export function renderOsdAndSrtOverlay({
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    const pendingGlyphs: Array<{
+    interface PlacedCell {
+      r: number;
+      c: number;
       dx: number;
       dy: number;
       drawW: number;
       drawH: number;
+      sx: number;
+      sampleSy: number;
+      sourceBitmap: ImageBitmap;
       slotKey: string;
-      smoothGlyph: GlyphSurface;
-    }> = [];
+      edgeMask: number;
+      smoothGlyph: GlyphSurface | null;
+    }
+
+    const placedCells: PlacedCell[] = [];
+    const placedGrid: Array<PlacedCell | null> = new Array(rows * cols).fill(null);
 
     const cells = osdFrame.cells;
     for (let r = 0; r < rows; r++) {
@@ -691,17 +785,76 @@ export function renderOsdAndSrtOverlay({
         if (!sourceBitmap) continue;
 
         const slotKey = `${sx},${sy}`;
-        const smoothGlyph = getSmoothCachedGlyph(
-          font,
-          sourceBitmap,
+        const edgeMask = getGlyphEdgeMask(font, sourceBitmap, sx, sampleSy, slotKey);
+        const placed: PlacedCell = {
+          r,
+          c,
+          dx,
+          dy,
+          drawW,
+          drawH,
           sx,
           sampleSy,
+          sourceBitmap,
           slotKey,
-          drawW,
-          drawH
-        );
-        pendingGlyphs.push({ dx, dy, drawW, drawH, slotKey, smoothGlyph });
+          edgeMask,
+          smoothGlyph: null,
+        };
+        placedCells.push(placed);
+        placedGrid[rowOffset + c] = placed;
       }
+    }
+
+    const pendingGlyphs: Array<{
+      dx: number;
+      dy: number;
+      drawW: number;
+      drawH: number;
+      slotKey: string;
+      smoothGlyph: GlyphSurface;
+    }> = [];
+
+    for (let i = 0; i < placedCells.length; i++) {
+      const cell = placedCells[i];
+      let clampMask = 0;
+      if (cell.edgeMask !== 0) {
+        if ((cell.edgeMask & EDGE_LEFT) !== 0 && cell.c > 0) {
+          const left = placedGrid[cell.r * cols + (cell.c - 1)];
+          if (left && (left.edgeMask & EDGE_RIGHT) !== 0) clampMask |= EDGE_LEFT;
+        }
+        if ((cell.edgeMask & EDGE_RIGHT) !== 0 && cell.c + 1 < cols) {
+          const right = placedGrid[cell.r * cols + (cell.c + 1)];
+          if (right && (right.edgeMask & EDGE_LEFT) !== 0) clampMask |= EDGE_RIGHT;
+        }
+        if ((cell.edgeMask & EDGE_TOP) !== 0 && cell.r > 0) {
+          const top = placedGrid[(cell.r - 1) * cols + cell.c];
+          if (top && (top.edgeMask & EDGE_BOTTOM) !== 0) clampMask |= EDGE_TOP;
+        }
+        if ((cell.edgeMask & EDGE_BOTTOM) !== 0 && cell.r + 1 < rows) {
+          const bottom = placedGrid[(cell.r + 1) * cols + cell.c];
+          if (bottom && (bottom.edgeMask & EDGE_TOP) !== 0) clampMask |= EDGE_BOTTOM;
+        }
+      }
+
+      const fullSlotKey = clampMask !== 0 ? `${cell.slotKey}:c${clampMask}` : cell.slotKey;
+      const smoothGlyph = getSmoothCachedGlyph(
+        font,
+        cell.sourceBitmap,
+        cell.sx,
+        cell.sampleSy,
+        cell.slotKey,
+        cell.drawW,
+        cell.drawH,
+        clampMask
+      );
+      pendingGlyphs.push({
+        dx: cell.dx,
+        dy: cell.dy,
+        drawW: cell.drawW,
+        drawH: cell.drawH,
+        slotKey: fullSlotKey,
+        smoothGlyph,
+      });
     }
 
     // Pass 1: Draw outlines strictly BEHIND all glyphs (composite via scratch layer when opacity < 1 to avoid overlap seams)

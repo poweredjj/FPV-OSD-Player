@@ -107,6 +107,20 @@ export function TopBar({
 
         {/* Center / Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenPlaylist}
+            title="Open floating playlist & render window"
+            className={btnNeutral}
+          >
+            {isBatchRendering ? (
+              <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin shrink-0" />
+            ) : (
+              <ListVideo className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            )}
+            <span>playlist{playlistCount > 0 ? ` (${playlistCount})` : ''}</span>
+          </button>
+
           {/* Load File Group */}
           <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
             <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
@@ -138,20 +152,6 @@ export function TopBar({
               </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenPlaylist}
-            title="Open floating playlist & render window"
-            className={btnNeutral}
-          >
-            {isBatchRendering ? (
-              <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin shrink-0" />
-            ) : (
-              <ListVideo className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            )}
-            <span>playlist{playlistCount > 0 ? ` (${playlistCount})` : ''}</span>
-          </button>
 
           <button type="button" onClick={onOpenOptions} className={`${btnNeutral} py-1`}>
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />

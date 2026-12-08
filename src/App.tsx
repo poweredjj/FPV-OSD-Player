@@ -663,6 +663,8 @@ export default function App() {
                 videoInfo: inspected.videoInfo,
                 osdTimeline: nextOsd,
                 srtTimeline: nextSrt,
+                embeddedOsd: inspected.embeddedOsd ?? null,
+                embeddedSrt: inspected.embeddedSrt ?? null,
                 firmware: nextFirmware,
                 osdOptions: {
                   ...it.osdOptions,
@@ -776,6 +778,8 @@ export default function App() {
         videoInfo: null,
         osdTimeline: companionOsd,
         srtTimeline: companionSrt,
+        embeddedOsd: null,
+        embeddedSrt: null,
         firmware: templateFirmware,
         aspectRatio: templateAspectRatio,
         osdOptions: {
@@ -1291,6 +1295,110 @@ export default function App() {
     },
     [activatePlaylistItem]
   );
+
+  const handleRemoveItemOsd = useCallback((itemId: string) => {
+    if (isBatchRendering) return;
+    const currentItem = playlistItemsRef.current.find((it) => it.id === itemId);
+    if (!currentItem || !currentItem.osdTimeline || currentItem.osdTimeline.source === 'embedded-mp4') {
+      return;
+    }
+    const removedFileName = currentItem.osdTimeline.fileName;
+    for (const [stem, timeline] of pendingCompanionsRef.current.osd.entries()) {
+      if (timeline.fileName === removedFileName) {
+        pendingCompanionsRef.current.osd.delete(stem);
+      }
+    }
+
+    const fallbackOsd = currentItem.embeddedOsd ?? null;
+    setPlaylistItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== itemId) return it;
+        const isActivelyRendering =
+          it.progress.status === 'preparing' ||
+          it.progress.status === 'rendering' ||
+          it.progress.status === 'muxing';
+        if (isActivelyRendering) return it;
+        let nextProgress = it.progress;
+        if (it.progress.status !== 'idle') {
+          if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+          nextProgress = { ...INITIAL_RENDER_PROGRESS };
+        }
+        const nextFallback = it.embeddedOsd ?? null;
+        return {
+          ...it,
+          osdTimeline: nextFallback,
+          osdOptions: {
+            ...it.osdOptions,
+            osdEnabled: Boolean(nextFallback) && it.osdOptions.osdEnabled,
+          },
+          progress: nextProgress,
+        };
+      })
+    );
+
+    if (activePlaylistIdRef.current === itemId) {
+      osdTimelineRef.current = fallbackOsd;
+      setOsdTimeline(fallbackOsd);
+      const nextOpts = {
+        ...osdOptionsRef.current,
+        osdEnabled: Boolean(fallbackOsd) && osdOptionsRef.current.osdEnabled,
+      };
+      osdOptionsRef.current = nextOpts;
+      setOsdOptions(nextOpts);
+    }
+  }, [isBatchRendering]);
+
+  const handleRemoveItemSrt = useCallback((itemId: string) => {
+    if (isBatchRendering) return;
+    const currentItem = playlistItemsRef.current.find((it) => it.id === itemId);
+    if (!currentItem || !currentItem.srtTimeline || currentItem.srtTimeline.source === 'embedded-mp4') {
+      return;
+    }
+    const removedFileName = currentItem.srtTimeline.fileName;
+    for (const [stem, timeline] of pendingCompanionsRef.current.srt.entries()) {
+      if (timeline.fileName === removedFileName) {
+        pendingCompanionsRef.current.srt.delete(stem);
+      }
+    }
+
+    const fallbackSrt = currentItem.embeddedSrt ?? null;
+    setPlaylistItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== itemId) return it;
+        const isActivelyRendering =
+          it.progress.status === 'preparing' ||
+          it.progress.status === 'rendering' ||
+          it.progress.status === 'muxing';
+        if (isActivelyRendering) return it;
+        let nextProgress = it.progress;
+        if (it.progress.status !== 'idle') {
+          if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+          nextProgress = { ...INITIAL_RENDER_PROGRESS };
+        }
+        const nextFallback = it.embeddedSrt ?? null;
+        return {
+          ...it,
+          srtTimeline: nextFallback,
+          osdOptions: {
+            ...it.osdOptions,
+            srtEnabled: Boolean(nextFallback) && it.osdOptions.srtEnabled,
+          },
+          progress: nextProgress,
+        };
+      })
+    );
+
+    if (activePlaylistIdRef.current === itemId) {
+      srtTimelineRef.current = fallbackSrt;
+      setSrtTimeline(fallbackSrt);
+      const nextOpts = {
+        ...osdOptionsRef.current,
+        srtEnabled: Boolean(fallbackSrt) && osdOptionsRef.current.srtEnabled,
+      };
+      osdOptionsRef.current = nextOpts;
+      setOsdOptions(nextOpts);
+    }
+  }, [isBatchRendering]);
 
   const handleClearPlaylist = useCallback(() => {
     if (isBatchRendering) return;
@@ -1849,6 +1957,8 @@ export default function App() {
               videoInfo: resolvedInfo,
               osdTimeline: resolvedOsd,
               srtTimeline: resolvedSrt,
+              embeddedOsd: inspected.embeddedOsd ?? null,
+              embeddedSrt: inspected.embeddedSrt ?? null,
               targetHeight: targetH,
               renderOptions: {
                 ...current.renderOptions,
@@ -1863,6 +1973,8 @@ export default function App() {
                       videoInfo: resolvedInfo,
                       osdTimeline: resolvedOsd,
                       srtTimeline: resolvedSrt,
+                      embeddedOsd: inspected.embeddedOsd ?? null,
+                      embeddedSrt: inspected.embeddedSrt ?? null,
                       targetHeight: targetH,
                       renderOptions: current!.renderOptions,
                     }
@@ -2087,6 +2199,8 @@ export default function App() {
         onReorderItems={handleReorderPlaylistItems}
         onSelectItem={handleSelectPlaylistItem}
         onRemoveItem={handleRemovePlaylistItem}
+        onRemoveItemOsd={handleRemoveItemOsd}
+        onRemoveItemSrt={handleRemoveItemSrt}
         onClearPlaylist={handleClearPlaylist}
         onFilesDropped={handleIncomingFiles}
         onFilesDroppedOnItem={handleDropFilesOnPlaylistItem}

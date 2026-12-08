@@ -192,6 +192,8 @@ export interface PlaylistItem {
   videoInfo: VideoInfo | null;
   osdTimeline: OsdTimeline | null;
   srtTimeline: SrtTimeline | null;
+  embeddedOsd: OsdTimeline | null;
+  embeddedSrt: SrtTimeline | null;
   firmware: FirmwareType;
   aspectRatio: PlayerAspectRatio;
   osdOptions: OsdOptions;

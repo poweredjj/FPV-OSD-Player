@@ -45,9 +45,13 @@ function readDirectoryBatch(
 }
 
 async function collectFilesFromEntry(
-  entry: DroppedFsEntry
-): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean }> {
+  entry: DroppedFsEntry,
+  insideDirectory = false
+): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean; directoryReadSucceeded: boolean }> {
   if (entry.isFile && typeof entry.file === 'function') {
+    if (insideDirectory && /\.png$/i.test(entry.name)) {
+      return { files: [], hadDirectory: false, hadError: false, directoryReadSucceeded: false };
+    }
     const file = await new Promise<File | null>((resolve) => {
       try {
         entry.file!(
@@ -58,7 +62,12 @@ async function collectFilesFromEntry(
         resolve(null);
       }
     });
-    return { files: file ? [file] : [], hadDirectory: false, hadError: file === null };
+    return {
+      files: file ? [file] : [],
+      hadDirectory: false,
+      hadError: file === null,
+      directoryReadSucceeded: false,
+    };
   }
 
   if (entry.isDirectory && typeof entry.createReader === 'function') {
@@ -75,26 +84,38 @@ async function collectFilesFromEntry(
       if (entries.length === 0) break;
       allChildren.push(...entries);
     }
-    const nested = await Promise.all(allChildren.map((child) => collectFilesFromEntry(child)));
+    const nested = await Promise.all(
+      allChildren.map((child) => collectFilesFromEntry(child, true))
+    );
     return {
       files: nested.flatMap((r) => r.files),
       hadDirectory: true,
       hadError: hadError || nested.some((r) => r.hadError),
+      directoryReadSucceeded: !hadError,
     };
   }
 
-  return { files: [], hadDirectory: entry.isDirectory, hadError: false };
+  return {
+    files: [],
+    hadDirectory: entry.isDirectory,
+    hadError: false,
+    directoryReadSucceeded: false,
+  };
 }
 
 async function collectFilesFromFsHandle(
-  handle: DroppedFsHandle
-): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean }> {
+  handle: DroppedFsHandle,
+  insideDirectory = false
+): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean; directoryReadSucceeded: boolean }> {
   if (handle.kind === 'file' && typeof handle.getFile === 'function') {
+    if (insideDirectory && /\.png$/i.test(handle.name)) {
+      return { files: [], hadDirectory: false, hadError: false, directoryReadSucceeded: false };
+    }
     try {
       const f = await handle.getFile();
-      return { files: f ? [f] : [], hadDirectory: false, hadError: false };
+      return { files: f ? [f] : [], hadDirectory: false, hadError: false, directoryReadSucceeded: false };
     } catch {
-      return { files: [], hadDirectory: false, hadError: true };
+      return { files: [], hadDirectory: false, hadError: true, directoryReadSucceeded: false };
     }
   }
 
@@ -103,17 +124,17 @@ async function collectFilesFromFsHandle(
     let hadError = false;
     try {
       for await (const child of handle.values()) {
-        const res = await collectFilesFromFsHandle(child);
+        const res = await collectFilesFromFsHandle(child, true);
         files.push(...res.files);
         if (res.hadError) hadError = true;
       }
     } catch {
       hadError = true;
     }
-    return { files, hadDirectory: true, hadError };
+    return { files, hadDirectory: true, hadError, directoryReadSucceeded: !hadError };
   }
 
-  return { files: [], hadDirectory: false, hadError: false };
+  return { files: [], hadDirectory: false, hadError: false, directoryReadSucceeded: false };
 }
 
 /**
@@ -190,11 +211,13 @@ export function extractDroppedFiles(
     captured.map(async ({ entry, handlePromise, fallbackFile }) => {
       let hadDirectory = Boolean(entry?.isDirectory);
       let hadError = false;
+      let directoryReadSucceeded = false;
 
       if (entry) {
         const res = await collectFilesFromEntry(entry);
         hadDirectory = hadDirectory || res.hadDirectory;
         hadError = hadError || res.hadError;
+        directoryReadSucceeded = directoryReadSucceeded || res.directoryReadSucceeded;
         if (res.files.length > 0) {
           return { files: res.files, hadDirectory, directoryBlocked: false };
         }
@@ -207,6 +230,7 @@ export function extractDroppedFiles(
           const res = await collectFilesFromFsHandle(handle);
           hadDirectory = hadDirectory || res.hadDirectory;
           hadError = hadError || res.hadError;
+          directoryReadSucceeded = directoryReadSucceeded || res.directoryReadSucceeded;
           if (res.files.length > 0) {
             return { files: res.files, hadDirectory, directoryBlocked: false };
           }
@@ -224,7 +248,7 @@ export function extractDroppedFiles(
         return {
           files: [] as File[],
           hadDirectory: true,
-          directoryBlocked: hadError || looksLikeRawDirectory,
+          directoryBlocked: !directoryReadSucceeded && (hadError || looksLikeRawDirectory),
         };
       }
 

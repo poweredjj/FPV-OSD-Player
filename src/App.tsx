@@ -1509,7 +1509,9 @@ export default function App() {
       const mp4Files = sortByName(list.filter((f) => /\.(mp4|mov|m4v)$/i.test(f.name)));
       const osdFiles = sortByName(list.filter((f) => /\.osd$/i.test(f.name)));
       const srtFiles = sortByName(list.filter((f) => /\.srt$/i.test(f.name)));
-      const pngFiles = sortByName(list.filter((f) => /\.png$/i.test(f.name)));
+      const pngFiles = meta?.hadDirectory
+        ? []
+        : sortByName(list.filter((f) => /\.png$/i.test(f.name)));
 
       if (
         mp4Files.length === 0 &&
@@ -1522,7 +1524,7 @@ export default function App() {
             'Browser or preview iframe blocked reading the dropped folder. Please drop individual files, use "load file", or open the app in a standalone tab.'
           );
         } else if (meta?.hadDirectory) {
-          setToastError('No supported .mp4, .osd, .srt, or .png files were found in the folder.');
+          setToastError('No supported .mp4, .osd, or .srt files were found in the folder.');
         } else {
           setToastError('Unsupported file type. Please load .mp4, .osd, .srt, or .png files.');
         }
@@ -1719,7 +1721,7 @@ export default function App() {
       const list = Array.from(files).filter((f) => !f.name.startsWith('.'));
       const osdFiles = list.filter((f) => /\.osd$/i.test(f.name));
       const srtFiles = list.filter((f) => /\.srt$/i.test(f.name));
-      const pngFiles = list.filter((f) => /\.png$/i.test(f.name));
+      const pngFiles = meta?.hadDirectory ? [] : list.filter((f) => /\.png$/i.test(f.name));
       const mp4Files = list.filter((f) => /\.(mp4|mov|m4v)$/i.test(f.name));
 
       if (osdFiles.length === 0 && srtFiles.length === 0 && pngFiles.length === 0) {

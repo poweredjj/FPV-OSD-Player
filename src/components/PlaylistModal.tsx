@@ -857,9 +857,13 @@ export function PlaylistModal({
             type="button"
             disabled={doneCount === 0}
             onClick={onDownloadAllDone}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#1A2029] hover:bg-slate-100 dark:hover:bg-[#232A36] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+              doneCount > 0 && !isBatchRendering
+                ? 'border-emerald-600 bg-emerald-600 text-white font-semibold hover:bg-emerald-500'
+                : 'border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#1A2029] font-medium hover:bg-slate-100 dark:hover:bg-[#232A36]'
+            }`}
           >
-            <Download className="w-3.5 h-3.5 text-emerald-500" />
+            <Download className={`w-3.5 h-3.5 ${doneCount > 0 && !isBatchRendering ? 'text-white' : 'text-emerald-500'}`} />
             <span>Download all rendered videos ({doneCount})</span>
           </button>
         </div>

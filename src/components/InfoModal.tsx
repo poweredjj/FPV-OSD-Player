@@ -159,7 +159,7 @@ export function InfoModal({
       role="dialog"
       aria-labelledby="info-dialog-title"
       style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
-      className={`fixed z-40 w-[min(460px,calc(100vw-1rem))] max-h-[82vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/95 dark:bg-[#14181F]/95 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
+      className={`fixed z-40 w-[min(460px,calc(100vw-1rem))] max-h-[82vh] flex flex-col rounded-lg border border-slate-200 dark:border-white/15 bg-white/90 dark:bg-[#14181F]/90 text-slate-900 dark:text-slate-100 shadow-2xl backdrop-blur-md ${
         position ? '' : 'right-4 top-16'
       }`}
     >
@@ -196,16 +196,6 @@ export function InfoModal({
             </span>
           </div>
         ))}
-      </div>
-
-      <div className="flex justify-end px-5 py-2.5 border-t border-slate-200 dark:border-white/10 shrink-0">
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-4 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A2029] hover:bg-slate-100 dark:hover:bg-[#232A36] cursor-pointer"
-        >
-          Close
-        </button>
       </div>
     </aside>
   );

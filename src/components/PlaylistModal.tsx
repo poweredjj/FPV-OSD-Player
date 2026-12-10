@@ -65,6 +65,8 @@ interface PlaylistModalProps {
   downloadingAllCopies: boolean;
   onDownloadMetadataCopy: (item: PlaylistItem) => void;
   onDownloadAllMetadataCopies: () => void;
+  onDownloadEmbeddedOsd: (item: PlaylistItem) => void;
+  onDownloadEmbeddedSrt: (item: PlaylistItem) => void;
   onApplyCurrentSettingsToAll: () => void;
 }
 
@@ -152,6 +154,8 @@ export function PlaylistModal({
   downloadingAllCopies,
   onDownloadMetadataCopy,
   onDownloadAllMetadataCopies,
+  onDownloadEmbeddedOsd,
+  onDownloadEmbeddedSrt,
   onApplyCurrentSettingsToAll,
 }: PlaylistModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
@@ -585,10 +589,12 @@ export function PlaylistModal({
 
             const hasOsd = Boolean(item.osdTimeline);
             const hasExternalOsd = item.osdTimeline?.source === 'external-osd';
+            const hasEmbeddedOsd = item.osdTimeline?.source === 'embedded-mp4';
             const osdSourceTag =
               item.osdTimeline?.source === 'embedded-mp4' ? 'metadata' : 'file';
             const hasSrt = Boolean(item.srtTimeline);
             const hasExternalSrt = item.srtTimeline?.source === 'external-srt';
+            const hasEmbeddedSrt = item.srtTimeline?.source === 'embedded-mp4';
             const srtSourceTag =
               item.srtTimeline?.source === 'embedded-mp4' ? 'metadata' : 'file';
 
@@ -777,73 +783,107 @@ export function PlaylistModal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {/* Left: Status Annotations & Render Progress */}
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                          <span className="inline-flex items-center gap-1">
-                            <span
-                              title={hasOsd ? item.osdTimeline?.fileName : undefined}
-                              className={`px-1.5 py-0.5 rounded border leading-tight whitespace-nowrap ${
-                                hasOsd
-                                  ? item.osdOptions.osdEnabled
-                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                  : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
-                              }`}
-                            >
-                              OSD:{' '}
-                              {hasOsd
-                                ? `${item.osdOptions.osdEnabled ? 'ON' : 'OFF'} (${osdSourceTag})`
-                                : 'None'}
+                        <div className="flex flex-wrap items-start gap-2 text-[11px] font-mono">
+                          <div className="inline-flex flex-col items-start gap-1">
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                title={hasOsd ? item.osdTimeline?.fileName : undefined}
+                                className={`px-1.5 py-0.5 rounded border leading-tight whitespace-nowrap ${
+                                  hasOsd
+                                    ? item.osdOptions.osdEnabled
+                                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                    : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                OSD:{' '}
+                                {hasOsd
+                                  ? `${item.osdOptions.osdEnabled ? 'ON' : 'OFF'} (${osdSourceTag})`
+                                  : 'None'}
+                              </span>
+                              {hasExternalOsd && (
+                                <button
+                                  type="button"
+                                  disabled={activeRender || isBatchRendering}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onRemoveItemOsd(item.id);
+                                  }}
+                                  title={`Remove external OSD (${item.osdTimeline?.fileName ?? 'file'})`}
+                                  aria-label={`Remove external OSD from ${item.file.name}`}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight whitespace-nowrap"
+                                >
+                                  <X className="w-2.5 h-2.5 shrink-0" />
+                                  <span>remove</span>
+                                </button>
+                              )}
                             </span>
-                            {hasExternalOsd && (
+                            {hasEmbeddedOsd && (
                               <button
                                 type="button"
-                                disabled={activeRender || isBatchRendering}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onRemoveItemOsd(item.id);
+                                  onDownloadEmbeddedOsd(item);
                                 }}
-                                title={`Remove external OSD (${item.osdTimeline?.fileName ?? 'file'})`}
-                                aria-label={`Remove external OSD from ${item.file.name}`}
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight whitespace-nowrap"
+                                title="Download embedded OSD metadata as a standard .osd file"
+                                aria-label={`Download embedded OSD metadata from ${item.file.name}`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer leading-tight whitespace-nowrap"
                               >
-                                <X className="w-2.5 h-2.5 shrink-0" />
-                                <span>remove</span>
+                                <Download className="w-2.5 h-2.5 shrink-0" />
+                                <span>download</span>
                               </button>
                             )}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <span
-                              title={hasSrt ? item.srtTimeline?.fileName : undefined}
-                              className={`px-1.5 py-0.5 rounded border leading-tight whitespace-nowrap ${
-                                hasSrt
-                                  ? item.osdOptions.srtEnabled
-                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                  : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
-                              }`}
-                            >
-                              SRT:{' '}
-                              {hasSrt
-                                ? `${item.osdOptions.srtEnabled ? 'ON' : 'OFF'} (${srtSourceTag})`
-                                : 'None'}
+                          </div>
+                          <div className="inline-flex flex-col items-start gap-1">
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                title={hasSrt ? item.srtTimeline?.fileName : undefined}
+                                className={`px-1.5 py-0.5 rounded border leading-tight whitespace-nowrap ${
+                                  hasSrt
+                                    ? item.osdOptions.srtEnabled
+                                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                    : 'border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                SRT:{' '}
+                                {hasSrt
+                                  ? `${item.osdOptions.srtEnabled ? 'ON' : 'OFF'} (${srtSourceTag})`
+                                  : 'None'}
+                              </span>
+                              {hasExternalSrt && (
+                                <button
+                                  type="button"
+                                  disabled={activeRender || isBatchRendering}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onRemoveItemSrt(item.id);
+                                  }}
+                                  title={`Remove external SRT (${item.srtTimeline?.fileName ?? 'file'})`}
+                                  aria-label={`Remove external SRT from ${item.file.name}`}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight whitespace-nowrap"
+                                >
+                                  <X className="w-2.5 h-2.5 shrink-0" />
+                                  <span>remove</span>
+                                </button>
+                              )}
                             </span>
-                            {hasExternalSrt && (
+                            {hasEmbeddedSrt && (
                               <button
                                 type="button"
-                                disabled={activeRender || isBatchRendering}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  onRemoveItemSrt(item.id);
+                                  onDownloadEmbeddedSrt(item);
                                 }}
-                                title={`Remove external SRT (${item.srtTimeline?.fileName ?? 'file'})`}
-                                aria-label={`Remove external SRT from ${item.file.name}`}
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-300/80 dark:border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer leading-tight whitespace-nowrap"
+                                title="Download embedded SRT metadata as a standard .srt subtitle file"
+                                aria-label={`Download embedded SRT metadata from ${item.file.name}`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer leading-tight whitespace-nowrap"
                               >
-                                <X className="w-2.5 h-2.5 shrink-0" />
-                                <span>remove</span>
+                                <Download className="w-2.5 h-2.5 shrink-0" />
+                                <span>download</span>
                               </button>
                             )}
-                          </span>
+                          </div>
                           {item.osdOptions.masks.length > 0 && (
                             <span className="px-1.5 py-0.5 rounded border border-slate-300/70 dark:border-white/10 bg-slate-200/50 dark:bg-white/5 text-slate-600 dark:text-slate-300 leading-tight whitespace-nowrap">
                               Masks: {item.osdOptions.masks.length}

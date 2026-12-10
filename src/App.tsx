@@ -16,7 +16,11 @@ import {
   retainFontAsset,
 } from './osd/fontEngine';
 import { clearOsdGlyphMipCache } from './osd/osdRenderer';
-import { buildMp4CopyWithEmbeddedMetadata } from './parsers/mp4MetadataEmbedder';
+import {
+  buildMp4CopyWithEmbeddedMetadata,
+  serializeOsdTimelineToMspOsd,
+  serializeSrtTimeline,
+} from './parsers/mp4MetadataEmbedder';
 import { inspectMp4File, readTopLevelBoxes } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
 import { parseSrtText } from './parsers/srtParser';
@@ -2198,6 +2202,68 @@ export default function App() {
     }
   }, [downloadingAllCopies, embeddingMetadataItemId, triggerDownload]);
 
+  const handleDownloadEmbeddedOsd = useCallback(
+    (item: PlaylistItem) => {
+      const targetOsd =
+        item.osdTimeline?.source === 'embedded-mp4' ? item.osdTimeline : item.embeddedOsd;
+      if (!targetOsd) return;
+      try {
+        const osdBytes = serializeOsdTimelineToMspOsd(targetOsd, item.firmware);
+        if (osdBytes.byteLength < 8) {
+          throw new Error('Embedded OSD contains no exportable frames.');
+        }
+        const exactBytes = new Uint8Array(osdBytes.byteLength);
+        exactBytes.set(osdBytes);
+        const blob = new Blob([exactBytes.buffer], { type: 'application/octet-stream' });
+        const stem =
+          item.file.name
+            .replace(/\.[^/.]+$/, '')
+            .replace(/_metadata_added$/i, '')
+            .trim() || 'osd_metadata';
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, `${stem}.osd`);
+        const tid = window.setTimeout(() => {
+          downloadTimersRef.current.delete(tid);
+          URL.revokeObjectURL(url);
+        }, 60_000);
+        downloadTimersRef.current.add(tid);
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to extract OSD metadata.');
+      }
+    },
+    [triggerDownload]
+  );
+
+  const handleDownloadEmbeddedSrt = useCallback(
+    (item: PlaylistItem) => {
+      const targetSrt =
+        item.srtTimeline?.source === 'embedded-mp4' ? item.srtTimeline : item.embeddedSrt;
+      if (!targetSrt) return;
+      try {
+        const srtText = serializeSrtTimeline(targetSrt);
+        if (!srtText.trim()) {
+          throw new Error('Embedded SRT contains no exportable subtitle cues.');
+        }
+        const blob = new Blob([srtText], { type: 'application/x-subrip;charset=utf-8' });
+        const stem =
+          item.file.name
+            .replace(/\.[^/.]+$/, '')
+            .replace(/_metadata_added$/i, '')
+            .trim() || 'srt_metadata';
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, `${stem}.srt`);
+        const tid = window.setTimeout(() => {
+          downloadTimersRef.current.delete(tid);
+          URL.revokeObjectURL(url);
+        }, 60_000);
+        downloadTimersRef.current.add(tid);
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to extract SRT metadata.');
+      }
+    },
+    [triggerDownload]
+  );
+
   const hasActiveModal = creditsOpen;
   const activePlaylistIndex = activePlaylistId
     ? playlistItems.findIndex((it) => it.id === activePlaylistId)
@@ -2315,6 +2381,8 @@ export default function App() {
         downloadingAllCopies={downloadingAllCopies}
         onDownloadMetadataCopy={handleDownloadMetadataCopy}
         onDownloadAllMetadataCopies={handleDownloadAllMetadataCopies}
+        onDownloadEmbeddedOsd={handleDownloadEmbeddedOsd}
+        onDownloadEmbeddedSrt={handleDownloadEmbeddedSrt}
         onApplyCurrentSettingsToAll={handleApplyCurrentSettingsToAll}
       />
 

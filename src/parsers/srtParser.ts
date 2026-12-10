@@ -148,6 +148,7 @@ export function parseSrtText(
     cues,
     availableFields,
     maxFieldTexts,
+    rawText: rawSrt,
   };
 }
 

@@ -16,7 +16,8 @@ import {
   retainFontAsset,
 } from './osd/fontEngine';
 import { clearOsdGlyphMipCache } from './osd/osdRenderer';
-import { inspectMp4File } from './parsers/mp4Parser';
+import { buildMp4CopyWithEmbeddedMetadata } from './parsers/mp4MetadataEmbedder';
+import { inspectMp4File, readTopLevelBoxes } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
 import { parseSrtText } from './parsers/srtParser';
 import { extractFirstVideoFrameThumbnail } from './parsers/videoThumbnail';
@@ -180,6 +181,7 @@ export default function App() {
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [isBatchRendering, setIsBatchRendering] = useState(false);
+  const [embeddingMetadataItemId, setEmbeddingMetadataItemId] = useState<string | null>(null);
   const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
 
   const [resetVersion, setResetVersion] = useState(0);
@@ -2107,6 +2109,43 @@ export default function App() {
     });
   }, [triggerDownload]);
 
+  const handleDownloadMetadataCopy = useCallback(
+    async (item: PlaylistItem) => {
+      if (embeddingMetadataItemId) return;
+      const latest = playlistItemsRef.current.find((it) => it.id === item.id) ?? item;
+      if (!latest.osdTimeline && !latest.srtTimeline) {
+        setToastError('Attach an .osd or .srt file first to embed metadata.');
+        return;
+      }
+
+      setEmbeddingMetadataItemId(latest.id);
+      try {
+        const topBoxes = await readTopLevelBoxes(latest.file);
+        const { blob, fileName } = await buildMp4CopyWithEmbeddedMetadata({
+          videoFile: latest.file,
+          topBoxes,
+          osdTimeline: latest.osdTimeline,
+          srtTimeline: latest.srtTimeline,
+          firmware: latest.firmware,
+        });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, fileName);
+        const tid = window.setTimeout(() => {
+          downloadTimersRef.current.delete(tid);
+          URL.revokeObjectURL(url);
+        }, 60_000);
+        downloadTimersRef.current.add(tid);
+      } catch (err) {
+        setToastError(
+          err instanceof Error ? err.message : 'Failed to create MP4 copy with embedded metadata.'
+        );
+      } finally {
+        setEmbeddingMetadataItemId((prev) => (prev === latest.id ? null : prev));
+      }
+    },
+    [embeddingMetadataItemId, triggerDownload]
+  );
+
   const hasActiveModal = creditsOpen;
   const activePlaylistIndex = activePlaylistId
     ? playlistItems.findIndex((it) => it.id === activePlaylistId)
@@ -2220,6 +2259,8 @@ export default function App() {
         onCancelBatchRender={handleCancelBatchRender}
         onDownloadItem={handleDownloadPlaylistItem}
         onDownloadAllDone={handleDownloadAllDone}
+        embeddingMetadataItemId={embeddingMetadataItemId}
+        onDownloadMetadataCopy={handleDownloadMetadataCopy}
         onApplyCurrentSettingsToAll={handleApplyCurrentSettingsToAll}
       />
 

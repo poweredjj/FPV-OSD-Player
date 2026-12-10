@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type PointerEvent as React
 import {
   CheckCircle2,
   Download,
+  FileDown,
   Film,
   GripHorizontal,
   GripVertical,
@@ -60,6 +61,8 @@ interface PlaylistModalProps {
   onCancelBatchRender: () => void;
   onDownloadItem: (item: PlaylistItem) => void;
   onDownloadAllDone: () => void;
+  embeddingMetadataItemId: string | null;
+  onDownloadMetadataCopy: (item: PlaylistItem) => void;
   onApplyCurrentSettingsToAll: () => void;
 }
 
@@ -143,6 +146,8 @@ export function PlaylistModal({
   onCancelBatchRender,
   onDownloadItem,
   onDownloadAllDone,
+  embeddingMetadataItemId,
+  onDownloadMetadataCopy,
   onApplyCurrentSettingsToAll,
 }: PlaylistModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
@@ -585,6 +590,9 @@ export function PlaylistModal({
               p.status === 'preparing' || p.status === 'rendering' || p.status === 'muxing';
             const isDone = p.status === 'done' && Boolean(p.outputUrl);
             const isError = p.status === 'error';
+            const isEmbeddingCopy = embeddingMetadataItemId === item.id;
+            const hasExternalFiles = hasExternalOsd || hasExternalSrt;
+            const canEmbedMetadata = hasExternalFiles && !item.inspecting;
 
             const encoderTag = formatEncoderTag(item.renderOptions.encoder);
             const nativeH = Math.round(info?.height || 0) || 1080;
@@ -874,10 +882,10 @@ export function PlaylistModal({
                         )}
                       </div>
 
-                      {/* Right Actions: Resolution, Bitrate, Download, Render, Remove */}
+                      {/* Right Actions: Resolution, Bitrate, Download, Metadata Copy, Render, Remove */}
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="flex flex-wrap items-center justify-end gap-1.5 ml-auto shrink-0"
+                        className="flex flex-wrap items-center justify-end gap-1.5 ml-auto max-w-full"
                       >
                         <select
                           aria-label={`Output vertical resolution for ${item.file.name}`}
@@ -925,6 +933,34 @@ export function PlaylistModal({
                             </button>
                           )}
                         </div>
+
+                        {hasExternalFiles && (
+                          <button
+                            type="button"
+                            disabled={
+                              !canEmbedMetadata ||
+                              activeRender ||
+                              Boolean(embeddingMetadataItemId && !isEmbeddingCopy)
+                            }
+                            onClick={() => onDownloadMetadataCopy(item)}
+                            title="Download a lossless byte-accurate copy of the original MP4 with attached OSD/SRT files embedded in metadata (no recompression, no timestamp changes)"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap text-left"
+                          >
+                            {isEmbeddingCopy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <FileDown className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span className="flex flex-col leading-none">
+                              <span className="text-[11px] font-semibold leading-tight">
+                                Download copy
+                              </span>
+                              <span className="text-[9px] font-normal opacity-85 leading-tight">
+                                with embedded metadata
+                              </span>
+                            </span>
+                          </button>
+                        )}
 
                         {isDone && (
                           <button

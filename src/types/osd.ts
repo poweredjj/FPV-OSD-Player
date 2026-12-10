@@ -85,6 +85,8 @@ export interface OsdTimeline {
   formatLabel: string;
   frames: OsdFrame[];
   durationMs: number;
+  /** Optional raw binary bytes retained for lossless MP4 metadata re-embedding. */
+  rawBytes?: Uint8Array;
 }
 
 export interface SrtCue {
@@ -103,6 +105,8 @@ export interface SrtTimeline {
   availableFields: string[];
   /** Worst-case width placeholder text per token slot key across the timeline for stable SRT layout inertia. */
   maxFieldTexts?: Record<string, string>;
+  /** Optional original SRT text retained for lossless MP4 metadata embedding. */
+  rawText?: string;
 }
 
 export interface VideoInfo {

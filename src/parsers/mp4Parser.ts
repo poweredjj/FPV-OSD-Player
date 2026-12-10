@@ -1,5 +1,9 @@
 import { createFile, MP4BoxBuffer, type ISOFile, type Movie, type Sample } from 'mp4box';
 import type { FirmwareType, OsdFrame, OsdTimeline, SrtCue, SrtTimeline, VideoInfo } from '../types/osd';
+import {
+  parseFpvUuidBoxBytes,
+  parseFpvUuidMetadataFromCachedBoxes,
+} from './mp4MetadataEmbedder';
 import { parseOsdBuffer } from './osdParser';
 import { parseSrtTelemetryFields, parseSrtText } from './srtParser';
 
@@ -894,6 +898,9 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
 
   let directMeta: ReturnType<typeof parseDirectMoovMetadata>;
   let info: Movie | null = null;
+  let uuidMetaOsd: OsdTimeline | null = null;
+  let uuidMetaSrt: SrtTimeline | null = null;
+  const uuidBoxBuffers: Array<{ box: Mp4BoxSpan; bytes: Uint8Array }> = [];
 
   try {
     // Feed ONLY non-`mdat` metadata boxes to MP4Box using File.slice() so multi-MB/multi-GB video
@@ -911,6 +918,8 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
       else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
       else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
         moofBytesList.push(u8);
+      } else if (box.type === 'uuid' && uuidBoxBuffers.length < 32) {
+        uuidBoxBuffers.push({ box, bytes: u8 });
       }
 
       const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
@@ -919,6 +928,12 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
       mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
     }
     mp4file.flush();
+
+    // 0. Check open ISO BMFF uuid metadata boxes (`FPVSRT01` / `FPVOSD01`) first
+    //    so user-embedded metadata takes priority over older baked-in SEI/tracks.
+    const uuidMeta = parseFpvUuidMetadataFromCachedBoxes(file.name, uuidBoxBuffers, moovBytes);
+    uuidMetaOsd = uuidMeta.osd;
+    uuidMetaSrt = uuidMeta.srt;
 
     directMeta = parseDirectMoovMetadata(
       ftypBytes,
@@ -936,6 +951,7 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
     ftypBytes = null;
     moovBytes = null;
     moofBytesList.length = 0;
+    uuidBoxBuffers.length = 0;
     if (readyTimer !== null) {
       clearTimeout(readyTimer);
       readyTimer = null;
@@ -944,11 +960,11 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
 
   const videoInfo = buildVideoInfo(file, info, directMeta);
 
-  let embeddedOsd: OsdTimeline | null = null;
-  let embeddedSrt: SrtTimeline | null = null;
+  let embeddedOsd: OsdTimeline | null = uuidMetaOsd;
+  let embeddedSrt: SrtTimeline | null = uuidMetaSrt;
 
   // 1. Check extracted MP4 subtitle / metadata / other tracks via targeted File.slice() reads
-  if (info) {
+  if (info && (!embeddedOsd || !embeddedSrt)) {
     const auxTracks = [...info.subtitleTracks, ...info.metadataTracks, ...info.otherTracks];
     for (const track of auxTracks) {
       if (track.nb_samples <= 0) continue;
@@ -979,10 +995,10 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
     embeddedOsd = await extractArtlynkSeiOsdFromVideoTrack(file, mp4file, info);
   }
 
-  // 3. Scan udta / free / skip / meta / custom boxes for embedded OSD payloads
-  if (!embeddedOsd) {
+  // 3. Scan udta / free / skip / meta / uuid / custom boxes for embedded OSD or SRT payloads
+  if (!embeddedOsd || !embeddedSrt) {
     const customBoxSearch = await scanCustomBoxesForEmbeddedOsd(file, topBoxes);
-    if (customBoxSearch.osd) embeddedOsd = customBoxSearch.osd;
+    if (customBoxSearch.osd && !embeddedOsd) embeddedOsd = customBoxSearch.osd;
     if (customBoxSearch.srt && !embeddedSrt) embeddedSrt = customBoxSearch.srt;
   }
 
@@ -1613,31 +1629,47 @@ async function scanCustomBoxesForEmbeddedOsd(
   );
 
   const signatures = ['MSPOSD', 'BTFL', 'INAV', 'ARDU', 'KISS', 'QUIC', '$M>', '$X>'];
+  let foundOsd: OsdTimeline | null = null;
+  let foundSrt: SrtTimeline | null = null;
 
   for (const box of candidateBoxes) {
     const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
     const bytes = new Uint8Array(ab);
 
-    for (const sig of signatures) {
-      const sigBytes = Array.from(sig).map((ch) => ch.charCodeAt(0));
-      const idx = findSubarray(bytes, sigBytes);
-      if (idx !== -1) {
-        try {
-          const sliced = bytes.slice(idx);
-          const osd = parseOsdBuffer(
-            sliced.buffer,
-            `${file.name} (${box.type} Embedded OSD)`,
-            'embedded-mp4'
-          );
-          return { osd, srt: null };
-        } catch {
-          // continue scanning
+    if (box.type === 'uuid') {
+      const parsedUuid = parseFpvUuidBoxBytes(bytes, file.name);
+      if (parsedUuid) {
+        if (parsedUuid.osd && !foundOsd) foundOsd = parsedUuid.osd;
+        if (parsedUuid.srt && !foundSrt) foundSrt = parsedUuid.srt;
+        if (foundOsd && foundSrt) break;
+        continue;
+      }
+    }
+
+    if (!foundOsd) {
+      for (const sig of signatures) {
+        const sigBytes = Array.from(sig).map((ch) => ch.charCodeAt(0));
+        const idx = findSubarray(bytes, sigBytes);
+        if (idx !== -1) {
+          try {
+            const sliced = bytes.slice(idx);
+            foundOsd = parseOsdBuffer(
+              sliced.buffer,
+              `${file.name} (${box.type} Embedded OSD)`,
+              'embedded-mp4'
+            );
+            break;
+          } catch {
+            // continue scanning
+          }
         }
       }
     }
+
+    if (foundOsd && foundSrt) break;
   }
 
-  return { osd: null, srt: null };
+  return { osd: foundOsd, srt: foundSrt };
 }
 
 function findSubarray(haystack: Uint8Array, needle: number[]): number {

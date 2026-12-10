@@ -67,6 +67,21 @@ export function parseOsdBuffer(
   fileName: string,
   source: 'external-osd' | 'embedded-mp4' = 'external-osd'
 ): OsdTimeline {
+  const timeline = parseOsdBufferInternal(buffer, fileName, source);
+  if (source === 'external-osd') {
+    return {
+      ...timeline,
+      rawBytes: new Uint8Array(buffer.slice(0)),
+    };
+  }
+  return timeline;
+}
+
+function parseOsdBufferInternal(
+  buffer: ArrayBuffer,
+  fileName: string,
+  source: 'external-osd' | 'embedded-mp4'
+): OsdTimeline {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
 

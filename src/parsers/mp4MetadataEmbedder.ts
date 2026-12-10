@@ -401,9 +401,13 @@ export function buildMetadataCopyFileName(originalName: string): string {
   if (dotIdx > 0) {
     const stem = originalName.slice(0, dotIdx);
     const ext = originalName.slice(dotIdx);
-    return `${stem}_metadata${ext}`;
+    const nextStem = stem.endsWith('_metadata_added') ? stem : `${stem}_metadata_added`;
+    return `${nextStem}${ext}`;
   }
-  return `${originalName}_metadata.mp4`;
+  const nextBase = originalName.endsWith('_metadata_added')
+    ? originalName
+    : `${originalName}_metadata_added`;
+  return `${nextBase}.mp4`;
 }
 
 export interface BuildEmbeddedMetadataCopyParams {

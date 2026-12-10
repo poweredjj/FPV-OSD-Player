@@ -62,7 +62,9 @@ interface PlaylistModalProps {
   onDownloadItem: (item: PlaylistItem) => void;
   onDownloadAllDone: () => void;
   embeddingMetadataItemId: string | null;
+  downloadingAllCopies: boolean;
   onDownloadMetadataCopy: (item: PlaylistItem) => void;
+  onDownloadAllMetadataCopies: () => void;
   onApplyCurrentSettingsToAll: () => void;
 }
 
@@ -147,7 +149,9 @@ export function PlaylistModal({
   onDownloadItem,
   onDownloadAllDone,
   embeddingMetadataItemId,
+  downloadingAllCopies,
   onDownloadMetadataCopy,
+  onDownloadAllMetadataCopies,
   onApplyCurrentSettingsToAll,
 }: PlaylistModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
@@ -242,6 +246,9 @@ export function PlaylistModal({
   ).length;
   const pendingCount = items.filter(
     (it) => it.progress.status === 'idle' || it.progress.status === 'error'
+  ).length;
+  const externalMetadataCount = items.filter(
+    (it) => it.osdTimeline?.source === 'external-osd' || it.srtTimeline?.source === 'external-srt'
   ).length;
   const hasScaledItem = items.some((it) => {
     const nativeH = Math.round(it.videoInfo?.height || 0) || 1080;
@@ -1148,6 +1155,30 @@ export function PlaylistModal({
             <Download className={`w-3.5 h-3.5 ${doneCount > 0 && !isBatchRendering ? 'text-white' : 'text-emerald-500'}`} />
             <span>Download all rendered videos ({doneCount})</span>
           </button>
+
+          {externalMetadataCount > 0 && (
+            <button
+              type="button"
+              disabled={downloadingAllCopies || Boolean(embeddingMetadataItemId)}
+              onClick={onDownloadAllMetadataCopies}
+              title={`Download lossless MP4 copies (${externalMetadataCount}) with attached OSD/SRT files embedded in metadata (no recompression, no timestamp changes)`}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-left whitespace-nowrap"
+            >
+              {downloadingAllCopies ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="flex flex-col leading-none">
+                <span className="text-xs font-semibold leading-tight">
+                  Download all copies
+                </span>
+                <span className="text-[10px] font-normal opacity-85 leading-tight">
+                  with embedded metadata
+                </span>
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -182,6 +182,7 @@ export default function App() {
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [isBatchRendering, setIsBatchRendering] = useState(false);
   const [embeddingMetadataItemId, setEmbeddingMetadataItemId] = useState<string | null>(null);
+  const [downloadingAllCopies, setDownloadingAllCopies] = useState(false);
   const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
 
   const [resetVersion, setResetVersion] = useState(0);
@@ -2111,7 +2112,7 @@ export default function App() {
 
   const handleDownloadMetadataCopy = useCallback(
     async (item: PlaylistItem) => {
-      if (embeddingMetadataItemId) return;
+      if (embeddingMetadataItemId || downloadingAllCopies) return;
       const latest = playlistItemsRef.current.find((it) => it.id === item.id) ?? item;
       if (!latest.osdTimeline && !latest.srtTimeline) {
         setToastError('Attach an .osd or .srt file first to embed metadata.');
@@ -2143,8 +2144,59 @@ export default function App() {
         setEmbeddingMetadataItemId((prev) => (prev === latest.id ? null : prev));
       }
     },
-    [embeddingMetadataItemId, triggerDownload]
+    [downloadingAllCopies, embeddingMetadataItemId, triggerDownload]
   );
+
+  const handleDownloadAllMetadataCopies = useCallback(async () => {
+    if (embeddingMetadataItemId || downloadingAllCopies) return;
+    const targets = playlistItemsRef.current.filter(
+      (it) =>
+        it.osdTimeline?.source === 'external-osd' || it.srtTimeline?.source === 'external-srt'
+    );
+    if (targets.length === 0) return;
+
+    setDownloadingAllCopies(true);
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const current = playlistItemsRef.current.find((it) => it.id === targets[i].id);
+        if (!current) continue;
+        if (
+          current.osdTimeline?.source !== 'external-osd' &&
+          current.srtTimeline?.source !== 'external-srt'
+        ) {
+          continue;
+        }
+        setEmbeddingMetadataItemId(current.id);
+        const topBoxes = await readTopLevelBoxes(current.file);
+        const { blob, fileName } = await buildMp4CopyWithEmbeddedMetadata({
+          videoFile: current.file,
+          topBoxes,
+          osdTimeline: current.osdTimeline,
+          srtTimeline: current.srtTimeline,
+          firmware: current.firmware,
+        });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, fileName);
+        const tid = window.setTimeout(() => {
+          downloadTimersRef.current.delete(tid);
+          URL.revokeObjectURL(url);
+        }, 60_000);
+        downloadTimersRef.current.add(tid);
+        if (i + 1 < targets.length) {
+          await new Promise((resolve) => window.setTimeout(resolve, 350));
+        }
+      }
+    } catch (err) {
+      setToastError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to create MP4 copies with embedded metadata.'
+      );
+    } finally {
+      setEmbeddingMetadataItemId(null);
+      setDownloadingAllCopies(false);
+    }
+  }, [downloadingAllCopies, embeddingMetadataItemId, triggerDownload]);
 
   const hasActiveModal = creditsOpen;
   const activePlaylistIndex = activePlaylistId
@@ -2260,7 +2312,9 @@ export default function App() {
         onDownloadItem={handleDownloadPlaylistItem}
         onDownloadAllDone={handleDownloadAllDone}
         embeddingMetadataItemId={embeddingMetadataItemId}
+        downloadingAllCopies={downloadingAllCopies}
         onDownloadMetadataCopy={handleDownloadMetadataCopy}
+        onDownloadAllMetadataCopies={handleDownloadAllMetadataCopies}
         onApplyCurrentSettingsToAll={handleApplyCurrentSettingsToAll}
       />
 

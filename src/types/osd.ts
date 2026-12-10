@@ -107,6 +107,8 @@ export interface SrtTimeline {
   maxFieldTexts?: Record<string, string>;
   /** Optional original SRT text retained for lossless MP4 metadata embedding. */
   rawText?: string;
+  /** Exact raw original .srt bytes (preserves BOM, CRLF/LF, and byte encoding 1:1). */
+  rawBytes?: Uint8Array;
 }
 
 export interface VideoInfo {

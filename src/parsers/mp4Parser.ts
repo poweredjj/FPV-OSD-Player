@@ -918,7 +918,7 @@ export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
       else if (box.type === 'moov' && !moovBytes) moovBytes = u8;
       else if (box.type === 'moof' && moofBytesList.length < 32 && box.size <= 4 * 1024 * 1024) {
         moofBytesList.push(u8);
-      } else if (box.type === 'uuid' && uuidBoxBuffers.length < 32) {
+      } else if (box.type === 'uuid') {
         uuidBoxBuffers.push({ box, bytes: u8 });
       }
 

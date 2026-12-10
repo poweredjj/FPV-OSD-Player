@@ -68,7 +68,8 @@ export function parseSrtTelemetryFields(text: string): {
 export function parseSrtText(
   rawSrt: string,
   fileName: string,
-  source: 'external-srt' | 'embedded-mp4' = 'external-srt'
+  source: 'external-srt' | 'embedded-mp4' = 'external-srt',
+  rawBytes?: Uint8Array
 ): SrtTimeline {
   const cleaned = rawSrt.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const blocks = cleaned.split(/\n{2,}/);
@@ -149,6 +150,7 @@ export function parseSrtText(
     availableFields,
     maxFieldTexts,
     rawText: rawSrt,
+    ...(rawBytes ? { rawBytes } : {}),
   };
 }
 

@@ -913,8 +913,10 @@ export default function App() {
 
   const attachSrtToItemId = useCallback(
     async (itemId: string | null, file: File) => {
-      const text = await file.text();
-      const parsed = parseSrtText(text, file.name, 'external-srt');
+      const ab = await file.arrayBuffer();
+      const rawBytes = new Uint8Array(ab);
+      const text = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(rawBytes);
+      const parsed = parseSrtText(text, file.name, 'external-srt', rawBytes);
       if (parsed.cues.length === 0) {
         throw new Error('SRT file contained no valid subtitle telemetry cues.');
       }
@@ -1559,8 +1561,10 @@ export default function App() {
       const parsedSrtByStem = new Map<string, SrtTimeline>();
       for (const f of srtFiles) {
         try {
-          const text = await f.text();
-          const parsed = parseSrtText(text, f.name, 'external-srt');
+          const ab = await f.arrayBuffer();
+          const rawBytes = new Uint8Array(ab);
+          const text = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(rawBytes);
+          const parsed = parseSrtText(text, f.name, 'external-srt', rawBytes);
           if (parsed.cues.length > 0) {
             parsedSrtByStem.set(getFileTitleStem(f.name), parsed);
           }
@@ -2240,11 +2244,18 @@ export default function App() {
         item.srtTimeline?.source === 'embedded-mp4' ? item.srtTimeline : item.embeddedSrt;
       if (!targetSrt) return;
       try {
-        const srtText = serializeSrtTimeline(targetSrt);
-        if (!srtText.trim()) {
-          throw new Error('Embedded SRT contains no exportable subtitle cues.');
+        let blob: Blob;
+        if (targetSrt.rawBytes && targetSrt.rawBytes.byteLength > 0) {
+          const exactBytes = new Uint8Array(targetSrt.rawBytes.byteLength);
+          exactBytes.set(targetSrt.rawBytes);
+          blob = new Blob([exactBytes.buffer], { type: 'application/x-subrip;charset=utf-8' });
+        } else {
+          const srtText = serializeSrtTimeline(targetSrt);
+          if (!srtText.trim()) {
+            throw new Error('Embedded SRT contains no exportable subtitle cues.');
+          }
+          blob = new Blob([srtText], { type: 'application/x-subrip;charset=utf-8' });
         }
-        const blob = new Blob([srtText], { type: 'application/x-subrip;charset=utf-8' });
         const stem =
           item.file.name
             .replace(/\.[^/.]+$/, '')

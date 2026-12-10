@@ -68,7 +68,7 @@ export function parseOsdBuffer(
   source: 'external-osd' | 'embedded-mp4' = 'external-osd'
 ): OsdTimeline {
   const timeline = parseOsdBufferInternal(buffer, fileName, source);
-  if (source === 'external-osd') {
+  if (source === 'external-osd' || buffer.byteLength <= 16 * 1024 * 1024) {
     return {
       ...timeline,
       rawBytes: new Uint8Array(buffer.slice(0)),

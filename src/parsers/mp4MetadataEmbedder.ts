@@ -277,19 +277,18 @@ export function parseFpvUuidBoxBytes(
 
   if (isSrt) {
     const desc = metaJson as FpvSrtMetaDescriptor;
-    const srtText = decoder.decode(boxBytes.subarray(dataStart, dataEnd));
+    const rawCopy = new Uint8Array(dataLen);
+    rawCopy.set(boxBytes.subarray(dataStart, dataEnd));
+    const srtText = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(rawCopy);
     const displayName =
       typeof desc.originalFileName === 'string' && desc.originalFileName.trim()
         ? desc.originalFileName.trim()
         : `${sourceVideoName} (Embedded SRT Metadata)`;
-    const timeline = parseSrtText(srtText, displayName, 'embedded-mp4');
+    const timeline = parseSrtText(srtText, displayName, 'embedded-mp4', rawCopy);
     if (timeline.cues.length === 0) return null;
     return {
       osd: null,
-      srt: {
-        ...timeline,
-        rawText: srtText,
-      },
+      srt: timeline,
     };
   }
 
@@ -458,10 +457,13 @@ export async function buildMp4CopyWithEmbeddedMetadata({
     }
   }
 
-  if (srtTimeline && (srtTimeline.rawText?.trim() || srtTimeline.cues.length > 0)) {
+  if (srtTimeline && (srtTimeline.rawBytes?.byteLength || srtTimeline.rawText?.trim() || srtTimeline.cues.length > 0)) {
+    const hasRawSrtBytes = Boolean(srtTimeline.rawBytes && srtTimeline.rawBytes.byteLength > 0);
     const srtText = serializeSrtTimeline(srtTimeline);
-    if (srtText.trim().length > 0) {
-      const srtBytes = new TextEncoder().encode(srtText);
+    if (hasRawSrtBytes || srtText.trim().length > 0) {
+      const srtBytes = hasRawSrtBytes
+        ? srtTimeline.rawBytes!
+        : new TextEncoder().encode(srtText);
       const srtDescriptor: FpvSrtMetaDescriptor = {
         standard: 'fpv-srt-uuid-v1',
         version: FPV_META_FORMAT_VERSION,

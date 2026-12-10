@@ -1150,6 +1150,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
               Drop FPV DVR files to start playback
             </h1>
+            <p className="text-xs leading-relaxed font-medium text-emerald-600 dark:text-emerald-400">
+              All processing is done locally, nothing is uploaded to server.
+            </p>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               Supports Walksnail Avatar, Caddx Ascent, and BetaFPV P1 / ArtLynk MP4 recordings with
               embedded or companion OSD streams, SRT telemetry, and custom PNG font sheets.

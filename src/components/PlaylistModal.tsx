@@ -1176,6 +1176,10 @@ export function PlaylistModal({
               <span>Render all</span>
             </button>
           )}
+
+          <span className="text-[11px] leading-tight font-medium text-emerald-600 dark:text-emerald-400 max-w-[230px]">
+            All rendering is done locally on your machine. Nothing is uploaded to server.
+          </span>
         </div>
       </div>
     </aside>

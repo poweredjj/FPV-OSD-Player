@@ -792,9 +792,18 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         return;
       }
 
-      if (e.code === 'Space') {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const keyLower = e.key.toLowerCase();
+      if (e.code === 'Space' || keyLower === 'x') {
         e.preventDefault();
         togglePlay();
+      } else if (keyLower === 'z') {
+        e.preventDefault();
+        onPrevVideo?.();
+      } else if (keyLower === 'c') {
+        e.preventDefault();
+        onNextVideo?.();
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         const cur =
@@ -821,10 +830,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         } else {
           resetDesktopHideTimer();
         }
-      } else if (e.key === 'm' || e.key === 'M') {
+      } else if (keyLower === 'm') {
         e.preventDefault();
         toggleMute();
-      } else if (e.key === 'f' || e.key === 'F') {
+      } else if (keyLower === 'f') {
         e.preventDefault();
         toggleFullscreen();
       }
@@ -836,6 +845,8 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     currentTime,
     hasActiveModal,
     isFullscreen,
+    onNextVideo,
+    onPrevVideo,
     resetDesktopHideTimer,
     scheduleFullscreenHide,
     seekToTime,

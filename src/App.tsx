@@ -1477,8 +1477,10 @@ export default function App() {
         autoPlay: isPlayerPlayingRef.current,
         showBanner: true,
       });
+    } else {
+      showTrackBanner('No previous video in playlist');
     }
-  }, [activatePlaylistItem]);
+  }, [activatePlaylistItem, showTrackBanner]);
 
   const handleNextVideo = useCallback(() => {
     const items = playlistItemsRef.current;
@@ -1489,8 +1491,10 @@ export default function App() {
         autoPlay: isPlayerPlayingRef.current,
         showBanner: true,
       });
+    } else {
+      showTrackBanner('No next video in playlist');
     }
-  }, [activatePlaylistItem]);
+  }, [activatePlaylistItem, showTrackBanner]);
 
   const handleVideoEnded = useCallback(() => {
     const items = playlistItemsRef.current;

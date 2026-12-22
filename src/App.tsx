@@ -24,6 +24,7 @@ import {
 } from './parsers/mp4MetadataEmbedder';
 import { inspectMp4File, readTopLevelBoxes } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
+import { resolveClipEnd, resolveClipStart } from './utils/clipRange';
 import { parseSrtText } from './parsers/srtParser';
 import { extractFirstVideoFrameThumbnail } from './parsers/videoThumbnail';
 import {
@@ -153,6 +154,8 @@ function releaseItemResources(item: PlaylistItem): void {
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [aspectRatio, setAspectRatio] = useState<PlayerAspectRatio>(() => loadAspectRatio());
+  const [clipStartSec, setClipStartSec] = useState<number | null>(null);
+  const [clipEndSec, setClipEndSec] = useState<number | null>(null);
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
   const [osdOptions, setOsdOptions] = useState<OsdOptions>(() => ({
     ...loadOsdOptions(),
@@ -210,6 +213,11 @@ export default function App() {
   firmwareRef.current = firmware;
   const aspectRatioRef = useRef<PlayerAspectRatio>(aspectRatio);
   aspectRatioRef.current = aspectRatio;
+  const clipRangeRef = useRef<{ startSec: number | null; endSec: number | null }>({
+    startSec: clipStartSec,
+    endSec: clipEndSec,
+  });
+  clipRangeRef.current = { startSec: clipStartSec, endSec: clipEndSec };
   const renderOptionsRef = useRef<RenderOptions>(renderOptions);
   renderOptionsRef.current = renderOptions;
   const customFontRef = useRef<LoadedFontAsset | null>(null);
@@ -525,6 +533,40 @@ export default function App() {
     }
   }, []);
 
+  const updateClipRange = useCallback(
+    (next: { startSec: number | null; endSec: number | null }) => {
+      clipRangeRef.current = next;
+      setClipStartSec(next.startSec);
+      setClipEndSec(next.endSec);
+      const activeId = activePlaylistIdRef.current;
+      if (!activeId) return;
+      setPlaylistItems((items) =>
+        items.map((it) => {
+          if (it.id !== activeId) return it;
+          if (it.clipStartSec === next.startSec && it.clipEndSec === next.endSec) {
+            return it;
+          }
+          const isActivelyRendering =
+            it.progress.status === 'preparing' ||
+            it.progress.status === 'rendering' ||
+            it.progress.status === 'muxing';
+          let nextProgress = it.progress;
+          if (!isActivelyRendering && it.progress.status === 'done') {
+            if (it.progress.outputUrl) URL.revokeObjectURL(it.progress.outputUrl);
+            nextProgress = { ...INITIAL_RENDER_PROGRESS };
+          }
+          return {
+            ...it,
+            clipStartSec: next.startSec,
+            clipEndSec: next.endSec,
+            progress: nextProgress,
+          };
+        })
+      );
+    },
+    []
+  );
+
   const activatePlaylistItem = useCallback(
     (itemOrId: PlaylistItem | string, opts: { autoPlay: boolean; showBanner: boolean }) => {
       const targetId = typeof itemOrId === 'string' ? itemOrId : itemOrId.id;
@@ -537,6 +579,7 @@ export default function App() {
         const snapshotOpts = cloneOsdOptions(osdOptionsRef.current);
         const snapshotFw = firmwareRef.current;
         const snapshotAr = aspectRatioRef.current;
+        const snapshotClip = clipRangeRef.current;
         setPlaylistItems((prev) =>
           prev.map((it) =>
             it.id === prevActiveId
@@ -544,6 +587,8 @@ export default function App() {
                   ...it,
                   firmware: snapshotFw,
                   aspectRatio: snapshotAr,
+                  clipStartSec: snapshotClip.startSec,
+                  clipEndSec: snapshotClip.endSec,
                   osdOptions: snapshotOpts,
                 }
               : it
@@ -565,12 +610,18 @@ export default function App() {
       osdOptionsRef.current = nextOsdOpts;
       firmwareRef.current = item.firmware;
       aspectRatioRef.current = item.aspectRatio;
+      clipRangeRef.current = {
+        startSec: item.clipStartSec ?? null,
+        endSec: item.clipEndSec ?? null,
+      };
       osdTimelineRef.current = item.osdTimeline;
       srtTimelineRef.current = item.srtTimeline;
 
       setOsdOptions(nextOsdOpts);
       setFirmware(item.firmware);
       setAspectRatio(item.aspectRatio);
+      setClipStartSec(item.clipStartSec ?? null);
+      setClipEndSec(item.clipEndSec ?? null);
       setOsdTimeline(item.osdTimeline);
       setSrtTimeline(item.srtTimeline);
       setVideoFile(item.file);
@@ -794,6 +845,8 @@ export default function App() {
         embeddedSrt: null,
         firmware: templateFirmware,
         aspectRatio: templateAspectRatio,
+        clipStartSec: null,
+        clipEndSec: null,
         osdOptions: {
           ...templateOptions,
           osdEnabled: nextOsdEnabled,
@@ -1235,12 +1288,15 @@ export default function App() {
     await resetAllPersistedSettings();
     customFontRef.current = null;
     aspectRatioRef.current = 'native';
+    clipRangeRef.current = { startSec: null, endSec: null };
     firmwareRef.current = 'betaflight';
     osdOptionsRef.current = DEFAULT_OSD_OPTIONS;
     renderOptionsRef.current = DEFAULT_RENDER_OPTIONS;
 
     setTheme('dark');
     setAspectRatio('native');
+    setClipStartSec(null);
+    setClipEndSec(null);
     setPlaylistSortMode('automatic');
     setFirmware('betaflight');
     setOsdOptions(DEFAULT_OSD_OPTIONS);
@@ -2033,6 +2089,8 @@ export default function App() {
               renderOptions: current.renderOptions,
               targetHeight: targetH,
               aspectRatio: current.aspectRatio,
+              clipStartSec: current.clipStartSec,
+              clipEndSec: current.clipEndSec,
               signal: controller.signal,
               onProgress: (p) => {
                 setPlaylistItems((prev) =>
@@ -2330,6 +2388,21 @@ export default function App() {
         onResetAll={handleResetAll}
         onOpenCredits={() => setCreditsOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        clipStartActive={clipStartSec !== null}
+        clipEndActive={clipEndSec !== null}
+        onSetClipStart={() => {
+          const dur = videoInfo?.durationSec || 0;
+          if (dur <= 0) return;
+          const cur = playerViewportRef.current?.getCurrentTimeSec() ?? 0;
+          updateClipRange(resolveClipStart(cur, clipRangeRef.current.endSec, dur));
+        }}
+        onSetClipEnd={() => {
+          const dur = videoInfo?.durationSec || 0;
+          if (dur <= 0) return;
+          const cur = playerViewportRef.current?.getCurrentTimeSec() ?? 0;
+          updateClipRange(resolveClipEnd(cur, clipRangeRef.current.startSec, dur));
+        }}
+        onResetClip={() => updateClipRange({ startSec: null, endSec: null })}
       />
 
       <PlayerViewport
@@ -2368,6 +2441,9 @@ export default function App() {
           isPlayerPlayingRef.current = playing;
         }}
         trackBannerName={trackBannerName}
+        clipStartSec={clipStartSec}
+        clipEndSec={clipEndSec}
+        onChangeClipRange={updateClipRange}
       />
 
       <PlaylistModal

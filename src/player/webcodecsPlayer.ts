@@ -12,6 +12,7 @@ import {
   sanitizeMoovBufferForMp4Box,
   type PcmAudioTrackInfo,
 } from '../parsers/mp4Parser';
+import { getEffectiveClipRange, isClipTrimmed } from '../utils/clipRange';
 
 interface VideoSampleMeta {
   index: number;
@@ -305,6 +306,8 @@ export class WebCodecsVideoPlayer {
   private height = 0;
   private durationSec = 0;
   private hasAudio = false;
+  private clipStartSec: number | null = null;
+  private clipEndSec: number | null = null;
 
   private videoDecoder: VideoDecoder | null = null;
   private videoConfig: VideoDecoderConfig | null = null;
@@ -785,11 +788,23 @@ export class WebCodecsVideoPlayer {
     return Math.min(this.durationSec, Math.max(0, this.anchorMediaSec + elapsedSec * this.playbackSpeed));
   }
 
+  public setClipRange(startSec: number | null, endSec: number | null): void {
+    this.clipStartSec = startSec;
+    this.clipEndSec = endSec;
+  }
+
   public play(): void {
     if (this.destroyed || !this.ready || this.isPlaying) return;
 
-    if (this.durationSec > 0 && this.pausedMediaSec >= this.durationSec - 0.02) {
-      this.pausedMediaSec = 0;
+    if (this.durationSec > 0) {
+      if (isClipTrimmed(this.clipStartSec, this.clipEndSec, this.durationSec)) {
+        const eff = getEffectiveClipRange(this.clipStartSec, this.clipEndSec, this.durationSec);
+        if (this.pausedMediaSec < eff.startSec - 0.02 || this.pausedMediaSec >= eff.endSec - 0.02) {
+          this.pausedMediaSec = eff.startSec;
+        }
+      } else if (this.pausedMediaSec >= this.durationSec - 0.02) {
+        this.pausedMediaSec = 0;
+      }
     }
 
     const startSec = this.pausedMediaSec;
@@ -1217,14 +1232,30 @@ export class WebCodecsVideoPlayer {
       void this.pumpVideoDecoder();
       void this.pumpAudioDecoder(nowSec);
 
-      if (this.durationSec > 0 && nowSec >= this.durationSec) {
-        this.pausedMediaSec = this.durationSec;
-        this.isPlaying = false;
-        this.stopAudioPlayback();
-        this.emitTimeNow(this.durationSec);
-        this.cb.onPlayStateChange(false);
-        this.cb.onEnded();
-        return;
+      if (this.durationSec > 0) {
+        const trimmed = isClipTrimmed(this.clipStartSec, this.clipEndSec, this.durationSec);
+        if (trimmed) {
+          const eff = getEffectiveClipRange(this.clipStartSec, this.clipEndSec, this.durationSec);
+          if (nowSec >= eff.endSec) {
+            this.anchorMediaSec = eff.startSec;
+            this.anchorWallMs = performance.now();
+            this.pausedMediaSec = eff.startSec;
+            this.resetDecodePipelineForTime(eff.startSec);
+            this.resyncAudioPlayback(eff.startSec);
+            this.emitTimeNow(eff.startSec);
+            void this.pumpVideoDecoder();
+            this.rafId = requestAnimationFrame(tick);
+            return;
+          }
+        } else if (nowSec >= this.durationSec) {
+          this.pausedMediaSec = this.durationSec;
+          this.isPlaying = false;
+          this.stopAudioPlayback();
+          this.emitTimeNow(this.durationSec);
+          this.cb.onPlayStateChange(false);
+          this.cb.onEnded();
+          return;
+        }
       }
 
       this.rafId = requestAnimationFrame(tick);

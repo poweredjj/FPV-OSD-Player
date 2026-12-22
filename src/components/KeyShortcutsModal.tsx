@@ -36,6 +36,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['.'], description: 'Next frame' },
       { keys: ['Home'], description: 'Jump to first frame (paused)' },
       { keys: ['End'], description: 'Jump to last frame (paused)' },
+      { keys: ['Q'], description: 'Set clip start marker' },
+      { keys: ['W'], description: 'Set clip end marker' },
     ],
   },
   {

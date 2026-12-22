@@ -11,6 +11,7 @@ import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
 import { readTopLevelBoxes, sanitizeMoovBufferForMp4Box } from '../parsers/mp4Parser';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
+import { getEffectiveClipRange, isClipTrimmed } from '../utils/clipRange';
 import type {
   FirmwareType,
   LoadedFontAsset,
@@ -132,6 +133,8 @@ export interface ExportVideoJobParams {
   font: LoadedFontAsset | null;
   firmware: FirmwareType;
   aspectRatio?: PlayerAspectRatio;
+  clipStartSec?: number | null;
+  clipEndSec?: number | null;
   osdOptions: OsdOptions;
   renderOptions: RenderOptions;
   targetHeight: number;
@@ -199,13 +202,15 @@ function buildOutputFileName(
   originalName: string,
   targetHeight: number,
   nativeHeight: number,
-  encoderChoice: RenderEncoderOption
+  encoderChoice: RenderEncoderOption,
+  isTrimmed: boolean
 ): string {
   const stem = originalName.replace(/\.[^.]+$/, '');
   const ext = encoderChoice === 'quicktime-mov' ? 'mov' : 'mp4';
-  const suffix =
+  const resSuffix =
     targetHeight > 0 && targetHeight !== nativeHeight ? `_osd_${targetHeight}p` : '_osd';
-  return `${stem}${suffix}.${ext}`;
+  const clipSuffix = isTrimmed ? '_clip' : '';
+  return `${stem}${resSuffix}${clipSuffix}.${ext}`;
 }
 
 export async function exportVideoWithOsd(params: ExportVideoJobParams): Promise<RenderProgress> {
@@ -1046,8 +1051,63 @@ async function exportViaWebCodecs(
     params.aspectRatio ?? 'native'
   );
   const fps = Math.max(1, Math.round(params.videoInfo.fps || 60));
-  const totalFrames =
+  const defaultFrameDurUs = Math.round(1_000_000 / fps);
+  const halfFrameUs = Math.round(defaultFrameDurUs * 0.5);
+
+  // Normalize base timestamp if source timestamps start at an offset > 0 or near 0
+  let minSampleCts = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < Math.min(videoSamples.length, 32); i++) {
+    if (videoSamples[i].cts < minSampleCts) minSampleCts = videoSamples[i].cts;
+  }
+  const baseCts =
+    Number.isFinite(minSampleCts) && (minSampleCts < 0 || minSampleCts < 0.5 * vTimescale)
+      ? minSampleCts
+      : 0;
+
+  const sampleTimestampUs = (s: (typeof videoSamples)[number]) => {
+    const ts = s.timescale || vTimescale;
+    return Math.max(0, Math.round(((s.cts - baseCts) / ts) * 1_000_000));
+  };
+
+  const trimmed = isClipTrimmed(
+    params.clipStartSec,
+    params.clipEndSec,
+    params.videoInfo.durationSec
+  );
+  const effClip = getEffectiveClipRange(
+    params.clipStartSec,
+    params.clipEndSec,
+    params.videoInfo.durationSec
+  );
+  const clipStartUs = trimmed ? Math.round(effClip.startSec * 1_000_000) : 0;
+  const clipEndUs = trimmed ? Math.round(effClip.endSec * 1_000_000) : Number.POSITIVE_INFINITY;
+
+  let decodeStartIdx = 0;
+  let decodeEndIdx = Math.max(0, videoSamples.length - 1);
+  let totalFrames =
     videoSamples.length || Math.max(1, Math.round(params.videoInfo.durationSec * fps));
+
+  if (trimmed && videoSamples.length > 0) {
+    let lastSyncBeforeStart = 0;
+    let lastWithinEnd = 0;
+    let framesInRange = 0;
+    for (let i = 0; i < videoSamples.length; i++) {
+      const s = videoSamples[i];
+      const tsUs = sampleTimestampUs(s);
+      if (s.is_sync && tsUs <= clipStartUs) {
+        lastSyncBeforeStart = i;
+      }
+      if (tsUs >= clipStartUs - halfFrameUs && tsUs <= clipEndUs + halfFrameUs) {
+        framesInRange++;
+      }
+      if (tsUs <= clipEndUs + 500_000) {
+        lastWithinEnd = i;
+      }
+    }
+    decodeStartIdx = lastSyncBeforeStart;
+    decodeEndIdx = Math.max(decodeStartIdx, Math.min(videoSamples.length - 1, lastWithinEnd));
+    totalFrames = Math.max(1, framesInRange);
+  }
 
   const decoderConfigs: VideoDecoderConfig[] = [
     {
@@ -1165,24 +1225,30 @@ async function exportViaWebCodecs(
     videoEncoder.configure(verifiedEncoderConfig);
 
     let decodedFrames = 0;
-    const defaultFrameDurUs = Math.round(1_000_000 / fps);
+    let firstKeptTimestampUs: number | null = null;
     const keyFrameInterval = Math.max(30, fps * 2);
-
-    // Normalize base timestamp if source timestamps start at an offset > 0 or near 0
-    let minSampleCts = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < Math.min(videoSamples.length, 32); i++) {
-      if (videoSamples[i].cts < minSampleCts) minSampleCts = videoSamples[i].cts;
-    }
-    const baseCts =
-      Number.isFinite(minSampleCts) && (minSampleCts < 0 || minSampleCts < 0.5 * vTimescale)
-        ? minSampleCts
-        : 0;
 
     videoDecoder = new VideoDecoder({
     output: (frame) => {
       try {
+        const origTimestampUs = Math.max(0, frame.timestamp ?? 0);
+        if (
+          trimmed &&
+          (origTimestampUs < clipStartUs - halfFrameUs ||
+            origTimestampUs > clipEndUs + halfFrameUs)
+        ) {
+          frame.close();
+          return;
+        }
+        if (trimmed && firstKeptTimestampUs === null) {
+          firstKeptTimestampUs = origTimestampUs;
+        }
+        const outTimestampUs = trimmed
+          ? Math.max(0, origTimestampUs - (firstKeptTimestampUs ?? clipStartUs))
+          : origTimestampUs;
+
         frameScaler!.drawFrame(ctx, frame);
-        const timeMs = (frame.timestamp ?? 0) / 1000;
+        const timeMs = origTimestampUs / 1000;
         const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
         const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
 
@@ -1226,7 +1292,7 @@ async function exportViaWebCodecs(
         }
 
         const composited = new VideoFrame(canvas, {
-          timestamp: Math.max(0, frame.timestamp ?? 0),
+          timestamp: outTimestampUs,
           duration: frame.duration ?? defaultFrameDurUs,
         });
         frame.close();
@@ -1283,7 +1349,7 @@ async function exportViaWebCodecs(
       timerId = window.setTimeout(done, 16);
     });
 
-    for (let i = 0; i < videoSamples.length; i++) {
+    for (let i = decodeStartIdx; i <= decodeEndIdx; i++) {
       if (signal.aborted) {
         throw new Error('Render cancelled.');
       }
@@ -1371,10 +1437,17 @@ async function exportViaWebCodecs(
     const audioReader = new RollingExportSampleReader(file);
     let audioMetaSent = false;
 
+    const audioRebaseUs = trimmed ? clipStartUs : 0;
+
     try {
       for (let i = 0; i < audioSamples.length; i++) {
         if (signal.aborted) throw new Error('Render cancelled.');
         const s = audioSamples[i];
+        const tsUs = Math.max(0, Math.round((s.cts / (s.timescale || audioTs)) * 1_000_000));
+        const durUs = Math.max(1, Math.round((s.duration / (s.timescale || audioTs)) * 1_000_000));
+        if (trimmed && (tsUs + durUs <= audioRebaseUs || tsUs > clipEndUs)) {
+          continue;
+        }
         const audioData = samplesContainInlineData
           ? s.data
           : await audioReader.readSample(s.offset, s.size);
@@ -1383,11 +1456,10 @@ async function exportViaWebCodecs(
         }
         if (!audioData || audioData.byteLength === 0) continue;
 
-        const tsUs = Math.max(0, Math.round((s.cts / (s.timescale || audioTs)) * 1_000_000));
-        const durUs = Math.max(1, Math.round((s.duration / (s.timescale || audioTs)) * 1_000_000));
+        const outAudioTsUs = trimmed ? Math.max(0, tsUs - audioRebaseUs) : tsUs;
         const chunk = new EncodedAudioChunk({
           type: 'key',
-          timestamp: tsUs,
+          timestamp: outAudioTsUs,
           duration: durUs,
           data: audioData,
         });
@@ -1419,13 +1491,19 @@ async function exportViaWebCodecs(
   const mimeType = encoderChoice === 'quicktime-mov' ? 'video/quicktime' : 'video/mp4';
   const blob = new Blob([rawBuffer], { type: mimeType });
   const outputUrl = URL.createObjectURL(blob);
-  const outputFileName = buildOutputFileName(file.name, outHeight, srcHeight, encoderChoice);
+  const outputFileName = buildOutputFileName(
+    file.name,
+    outHeight,
+    srcHeight,
+    encoderChoice,
+    trimmed
+  );
 
   const result: RenderProgress = {
     status: 'done',
     progress: 100,
-    currentFrame: totalFrames,
-    totalFrames,
+    currentFrame: encodedFrames,
+    totalFrames: Math.max(encodedFrames, totalFrames),
     fpsSpeed:
       Math.round((totalFrames / Math.max(0.1, (performance.now() - startWall) / 1000)) * 10) /
       10,

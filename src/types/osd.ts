@@ -203,6 +203,10 @@ export interface PlaylistItem {
   embeddedSrt: SrtTimeline | null;
   firmware: FirmwareType;
   aspectRatio: PlayerAspectRatio;
+  /** Per-video clip start marker in seconds (null = beginning of video). Not synced across videos. */
+  clipStartSec: number | null;
+  /** Per-video clip end marker in seconds (null = end of video). Not synced across videos. */
+  clipEndSec: number | null;
   osdOptions: OsdOptions;
   /** Custom PNG font snapshot if loaded for this video (null uses built-in font from osdOptions + firmware). */
   customFont: LoadedFontAsset | null;

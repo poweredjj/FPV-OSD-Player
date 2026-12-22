@@ -32,6 +32,13 @@ import {
   saveAudioPrefs,
 } from '../storage/persistence';
 import { extractDroppedFiles } from '../utils/droppedFiles';
+import {
+  formatClipTimecode,
+  getEffectiveClipRange,
+  isClipTrimmed,
+  resolveClipEnd,
+  resolveClipStart,
+} from '../utils/clipRange';
 import type {
   FirmwareType,
   LoadedFontAsset,
@@ -47,6 +54,7 @@ import type {
 
 export interface PlayerViewportHandle {
   captureThumbnailDataUrl: () => string | null;
+  getCurrentTimeSec: () => number;
 }
 
 interface PlayerViewportProps {
@@ -82,6 +90,9 @@ interface PlayerViewportProps {
   onVideoEnded?: () => void;
   onPlayStateChange?: (playing: boolean) => void;
   trackBannerName?: string | null;
+  clipStartSec?: number | null;
+  clipEndSec?: number | null;
+  onChangeClipRange?: (next: { startSec: number | null; endSec: number | null }) => void;
 }
 
 type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
@@ -137,6 +148,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     onVideoEnded,
     onPlayStateChange,
     trackBannerName = null,
+    clipStartSec = null,
+    clipEndSec = null,
+    onChangeClipRange,
   },
   ref
 ) {
@@ -177,11 +191,25 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
   const [draftMask, setDraftMask] = useState<OsdMask | null>(null);
   const maskDragRef = useRef<MaskDragState | null>(null);
 
+  const [draggingClipEdge, setDraggingClipEdge] = useState<'start' | 'end' | null>(null);
+  const draggingClipEdgeRef = useRef<'start' | 'end' | null>(null);
+  const wasPlayingBeforeClipDragRef = useRef(false);
+  const clipRangeRef = useRef({ startSec: clipStartSec, endSec: clipEndSec });
+  clipRangeRef.current = { startSec: clipStartSec, endSec: clipEndSec };
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
+
   const [canvasRect, setCanvasRect] = useState({ left: 0, top: 0, width: 0, height: 0 });
 
   useImperativeHandle(
     ref,
     () => ({
+      getCurrentTimeSec: () => {
+        if (!useFallbackVideo && wcPlayerRef.current) {
+          return wcPlayerRef.current.getCurrentTimeSec();
+        }
+        return videoRef.current?.currentTime ?? currentTime;
+      },
       captureThumbnailDataUrl: () => {
         const videoSource = useFallbackVideo ? videoRef.current : videoCanvasRef.current;
         const overlayCanvas = canvasRef.current;
@@ -224,7 +252,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         }
       },
     }),
-    [useFallbackVideo, videoInfo?.height, videoInfo?.width]
+    [currentTime, useFallbackVideo, videoInfo?.height, videoInfo?.width]
   );
 
   useEffect(() => {
@@ -550,6 +578,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       }
     );
 
+    player.setClipRange(clipRangeRef.current.startSec, clipRangeRef.current.endSec);
     wcPlayerRef.current = player;
 
     return () => {
@@ -559,6 +588,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       }
     };
   }, [clearHideTimer, scheduleFullscreenHide, videoFile, videoUrl]);
+
+  useEffect(() => {
+    wcPlayerRef.current?.setClipRange(clipStartSec, clipEndSec);
+  }, [clipStartSec, clipEndSec, videoUrl]);
 
   // Clean HTML5 <video> fallback sync (only active when WebCodecs cannot decode an exotic codec)
   useEffect(() => {
@@ -584,6 +617,23 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
       const onVideoFrame = (_now: number, metadata: { mediaTime: number }) => {
         if (cancelled) return;
+        const maxDur =
+          durationRef.current > 0
+            ? durationRef.current
+            : Number.isFinite(video.duration)
+              ? video.duration
+              : 0;
+        const { startSec: cs, endSec: ce } = clipRangeRef.current;
+        if (maxDur > 0 && isClipTrimmed(cs, ce, maxDur)) {
+          const eff = getEffectiveClipRange(cs, ce, maxDur);
+          if (metadata.mediaTime >= eff.endSec) {
+            video.currentTime = eff.startSec;
+            latestMediaMsRef.current = eff.startSec * 1000;
+            drawCurrentOverlay(eff.startSec, true);
+            vfcId = rvfcVideo.requestVideoFrameCallback(onVideoFrame);
+            return;
+          }
+        }
         latestMediaMsRef.current = metadata.mediaTime * 1000;
         drawCurrentOverlay(metadata.mediaTime, true);
         vfcId = rvfcVideo.requestVideoFrameCallback(onVideoFrame);
@@ -598,6 +648,25 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
     const tick = () => {
       if (cancelled) return;
+      const maxDur =
+        durationRef.current > 0
+          ? durationRef.current
+          : Number.isFinite(video.duration)
+            ? video.duration
+            : 0;
+      const { startSec: cs, endSec: ce } = clipRangeRef.current;
+      if (maxDur > 0 && isClipTrimmed(cs, ce, maxDur)) {
+        const eff = getEffectiveClipRange(cs, ce, maxDur);
+        if (video.currentTime >= eff.endSec) {
+          video.currentTime = eff.startSec;
+          latestMediaMsRef.current = eff.startSec * 1000;
+          drawCurrentOverlay(eff.startSec, true);
+          if (!video.paused && !video.ended) {
+            rafId = requestAnimationFrame(tick);
+          }
+          return;
+        }
+      }
       latestMediaMsRef.current = video.currentTime * 1000;
       drawCurrentOverlay(video.currentTime, true);
       if (!video.paused && !video.ended) {
@@ -701,6 +770,19 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     const video = videoRef.current;
     if (!video) return;
     if (video.paused || video.ended) {
+      const maxDur =
+        durationRef.current > 0
+          ? durationRef.current
+          : Number.isFinite(video.duration)
+            ? video.duration
+            : 0;
+      const { startSec: cs, endSec: ce } = clipRangeRef.current;
+      if (maxDur > 0 && isClipTrimmed(cs, ce, maxDur)) {
+        const eff = getEffectiveClipRange(cs, ce, maxDur);
+        if (video.currentTime < eff.startSec - 0.02 || video.currentTime >= eff.endSec - 0.02) {
+          video.currentTime = eff.startSec;
+        }
+      }
       video.playbackRate = playbackSpeed;
       video.preservesPitch = false;
       video.play().catch(() => {});
@@ -1021,6 +1103,44 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         } else {
           resetDesktopHideTimer();
         }
+      } else if (keyLower === 'q') {
+        e.preventDefault();
+        const maxDur =
+          durationRef.current > 0
+            ? durationRef.current
+            : videoRef.current?.duration || 0;
+        if (maxDur > 0 && onChangeClipRange) {
+          const cur =
+            !useFallbackVideo && wcPlayerRef.current
+              ? wcPlayerRef.current.getCurrentTimeSec()
+              : videoRef.current?.currentTime ?? currentTime;
+          onChangeClipRange(resolveClipStart(cur, clipRangeRef.current.endSec, maxDur));
+        }
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
+      } else if (keyLower === 'w') {
+        e.preventDefault();
+        const maxDur =
+          durationRef.current > 0
+            ? durationRef.current
+            : videoRef.current?.duration || 0;
+        if (maxDur > 0 && onChangeClipRange) {
+          const cur =
+            !useFallbackVideo && wcPlayerRef.current
+              ? wcPlayerRef.current.getCurrentTimeSec()
+              : videoRef.current?.currentTime ?? currentTime;
+          onChangeClipRange(resolveClipEnd(cur, clipRangeRef.current.startSec, maxDur));
+        }
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
       } else if (keyLower === 'p') {
         e.preventDefault();
         captureScreenshot(!e.shiftKey);
@@ -1040,6 +1160,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     currentTime,
     hasActiveModal,
     isFullscreen,
+    onChangeClipRange,
     onNextVideo,
     onPrevVideo,
     resetDesktopHideTimer,
@@ -1331,9 +1452,91 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
   const showBottomBar =
     Boolean(videoUrl) &&
-    (isFullscreen ? controlsVisible : controlsVisible || !isPlaying || hoveringControls);
+    (draggingClipEdge !== null ||
+      (isFullscreen ? controlsVisible : controlsVisible || !isPlaying || hoveringControls));
 
   const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
+  const effClip = getEffectiveClipRange(clipStartSec, clipEndSec, duration);
+  const clipStartRatio = duration > 0 ? Math.max(0, Math.min(1, effClip.startSec / duration)) : 0;
+  const clipEndRatio = duration > 0 ? Math.max(0, Math.min(1, effClip.endSec / duration)) : 1;
+  const clipIsActive = isClipTrimmed(clipStartSec, clipEndSec, duration);
+
+  const updateClipFromClientX = (edge: 'start' | 'end', clientX: number, exact: boolean) => {
+    const track = scrubTrackRef.current;
+    if (!track || !onChangeClipRange) return;
+    const maxDur =
+      durationRef.current > 0 ? durationRef.current : videoRef.current?.duration || 0;
+    if (maxDur <= 0) return;
+
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const nextSec = ratio * maxDur;
+    const nextRange =
+      edge === 'start'
+        ? resolveClipStart(nextSec, clipRangeRef.current.endSec, maxDur)
+        : resolveClipEnd(nextSec, clipRangeRef.current.startSec, maxDur);
+    clipRangeRef.current = nextRange;
+    onChangeClipRange(nextRange);
+
+    const previewSec =
+      edge === 'start'
+        ? nextRange.startSec ?? 0
+        : nextRange.endSec ?? maxDur;
+    seekToTime(previewSec, exact);
+  };
+
+  const handleClipMarkerPointerDown = (
+    edge: 'start' | 'end',
+    e: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    e.stopPropagation();
+    if (!videoUrl || duration <= 0 || !onChangeClipRange) return;
+    wcPlayerRef.current?.unlockAudio();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    draggingClipEdgeRef.current = edge;
+    setDraggingClipEdge(edge);
+
+    if (!useFallbackVideo && wcPlayerRef.current) {
+      wasPlayingBeforeClipDragRef.current = isPlaying;
+      if (isPlaying) wcPlayerRef.current.pause();
+    } else if (videoRef.current) {
+      wasPlayingBeforeClipDragRef.current = !videoRef.current.paused && !videoRef.current.ended;
+      if (wasPlayingBeforeClipDragRef.current) videoRef.current.pause();
+    }
+
+    updateClipFromClientX(edge, e.clientX, false);
+  };
+
+  const handleClipMarkerPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const edge = draggingClipEdgeRef.current;
+    if (!edge) return;
+    e.stopPropagation();
+    updateClipFromClientX(edge, e.clientX, false);
+  };
+
+  const handleClipMarkerPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const edge = draggingClipEdgeRef.current;
+    if (!edge) return;
+    e.stopPropagation();
+    updateClipFromClientX(edge, e.clientX, true);
+    draggingClipEdgeRef.current = null;
+    setDraggingClipEdge(null);
+
+    if (wasPlayingBeforeClipDragRef.current) {
+      wasPlayingBeforeClipDragRef.current = false;
+      if (!useFallbackVideo && wcPlayerRef.current) {
+        wcPlayerRef.current.play();
+      } else if (videoRef.current) {
+        videoRef.current.play().catch(() => {});
+      }
+    }
+    if (isFullscreen) {
+      setControlsVisible(true);
+      scheduleFullscreenHide(isPlayingRef.current ? 2000 : 3000);
+    } else {
+      resetDesktopHideTimer();
+    }
+  };
 
   return (
     <main
@@ -1482,6 +1685,19 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                   }
                 }}
                 onEnded={() => {
+                  const maxDur =
+                    durationRef.current > 0
+                      ? durationRef.current
+                      : Number.isFinite(videoRef.current?.duration)
+                        ? videoRef.current!.duration
+                        : 0;
+                  const { startSec: cs, endSec: ce } = clipRangeRef.current;
+                  if (maxDur > 0 && isClipTrimmed(cs, ce, maxDur) && videoRef.current) {
+                    const eff = getEffectiveClipRange(cs, ce, maxDur);
+                    videoRef.current.currentTime = eff.startSec;
+                    videoRef.current.play().catch(() => {});
+                    return;
+                  }
                   setIsPlaying(false);
                   onPlayStateChangeRef.current?.(false);
                   if (isFullscreenRef.current) {
@@ -1657,6 +1873,89 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             }`}
           >
             <div className="bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-10 pb-3 px-4">
+              {/* Clip In/Out Marker Lane above Seek Bar */}
+              {duration > 0 && (
+                <div className="relative h-5 select-none touch-none">
+                  {/* Start marker handle ([) */}
+                  <div
+                    role="slider"
+                    aria-label="Clip start marker"
+                    aria-valuemin={0}
+                    aria-valuemax={duration}
+                    aria-valuenow={effClip.startSec}
+                    tabIndex={0}
+                    title={`Clip start: ${formatClipTimecode(effClip.startSec)} (Q)`}
+                    onPointerDown={(e) => handleClipMarkerPointerDown('start', e)}
+                    onPointerMove={handleClipMarkerPointerMove}
+                    onPointerUp={handleClipMarkerPointerUp}
+                    onPointerCancel={handleClipMarkerPointerUp}
+                    style={{ left: `${clipStartRatio * 100}%` }}
+                    className={`absolute bottom-0 -translate-x-1/2 z-10 flex flex-col items-center cursor-ew-resize group ${
+                      draggingClipEdge === 'start' ? 'z-20' : ''
+                    }`}
+                  >
+                    {draggingClipEdge === 'start' && (
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-black/90 border border-amber-400/70 text-[10px] font-mono tabular-nums text-amber-200 whitespace-nowrap pointer-events-none shadow-md">
+                        {formatClipTimecode(effClip.startSec)}
+                      </div>
+                    )}
+                    <div
+                      className={`w-3.5 h-3.5 rounded-t-sm border-2 border-r-0 transition-transform shadow-md flex items-center justify-center ${
+                        clipStartSec !== null
+                          ? 'bg-amber-500 border-white scale-105'
+                          : 'bg-slate-200/90 border-white hover:bg-amber-400'
+                      } group-hover:scale-110`}
+                    >
+                      <span className="text-[8px] font-bold leading-none text-slate-950">▸</span>
+                    </div>
+                    <div
+                      className={`w-0.5 h-1.5 ${
+                        clipStartSec !== null ? 'bg-amber-400' : 'bg-white/80'
+                      }`}
+                    />
+                  </div>
+
+                  {/* End marker handle (]) */}
+                  <div
+                    role="slider"
+                    aria-label="Clip end marker"
+                    aria-valuemin={0}
+                    aria-valuemax={duration}
+                    aria-valuenow={effClip.endSec}
+                    tabIndex={0}
+                    title={`Clip end: ${formatClipTimecode(effClip.endSec)} (W)`}
+                    onPointerDown={(e) => handleClipMarkerPointerDown('end', e)}
+                    onPointerMove={handleClipMarkerPointerMove}
+                    onPointerUp={handleClipMarkerPointerUp}
+                    onPointerCancel={handleClipMarkerPointerUp}
+                    style={{ left: `${clipEndRatio * 100}%` }}
+                    className={`absolute bottom-0 -translate-x-1/2 z-10 flex flex-col items-center cursor-ew-resize group ${
+                      draggingClipEdge === 'end' ? 'z-20' : ''
+                    }`}
+                  >
+                    {draggingClipEdge === 'end' && (
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-black/90 border border-amber-400/70 text-[10px] font-mono tabular-nums text-amber-200 whitespace-nowrap pointer-events-none shadow-md">
+                        {formatClipTimecode(effClip.endSec)}
+                      </div>
+                    )}
+                    <div
+                      className={`w-3.5 h-3.5 rounded-t-sm border-2 border-l-0 transition-transform shadow-md flex items-center justify-center ${
+                        clipEndSec !== null
+                          ? 'bg-amber-500 border-white scale-105'
+                          : 'bg-slate-200/90 border-white hover:bg-amber-400'
+                      } group-hover:scale-110`}
+                    >
+                      <span className="text-[8px] font-bold leading-none text-slate-950">◂</span>
+                    </div>
+                    <div
+                      className={`w-0.5 h-1.5 ${
+                        clipEndSec !== null ? 'bg-amber-400' : 'bg-white/80'
+                      }`}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Click-anywhere + Live-paused-scrub Visible Track Bar */}
               <div
                 ref={scrubTrackRef}
@@ -1672,10 +1971,43 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                 onPointerCancel={finishScrub}
                 className="relative h-5 flex items-center cursor-pointer touch-none group mb-1.5"
               >
-                <div className="w-full h-1.5 rounded-full bg-white/30 overflow-hidden shadow-inner">
+                <div className="relative w-full h-1.5 rounded-full bg-white/30 overflow-hidden shadow-inner">
+                  {/* Dimmed out-of-range regions when clip markers are active */}
+                  {clipIsActive && clipStartRatio > 0 && (
+                    <div
+                      className="absolute inset-y-0 left-0 bg-black/55 pointer-events-none"
+                      style={{ width: `${clipStartRatio * 100}%` }}
+                    />
+                  )}
+                  {clipIsActive && clipEndRatio < 1 && (
+                    <div
+                      className="absolute inset-y-0 right-0 bg-black/55 pointer-events-none"
+                      style={{ width: `${(1 - clipEndRatio) * 100}%` }}
+                    />
+                  )}
+                  {/* Highlighted selected clip range */}
+                  {clipIsActive && (
+                    <div
+                      className="absolute inset-y-0 bg-amber-400/45 pointer-events-none"
+                      style={{
+                        left: `${clipStartRatio * 100}%`,
+                        width: `${Math.max(0, (clipEndRatio - clipStartRatio) * 100)}%`,
+                      }}
+                    />
+                  )}
                   <div
-                    className="h-full bg-amber-500 rounded-full"
-                    style={{ width: `${progressRatio * 100}%` }}
+                    className="absolute inset-y-0 bg-amber-500 rounded-full pointer-events-none"
+                    style={{
+                      left: `${(clipIsActive ? clipStartRatio : 0) * 100}%`,
+                      width: `${
+                        Math.max(
+                          0,
+                          (clipIsActive
+                            ? Math.min(clipEndRatio, progressRatio) - clipStartRatio
+                            : progressRatio) * 100
+                        )
+                      }%`,
+                    }}
                   />
                 </div>
                 <div

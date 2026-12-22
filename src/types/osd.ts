@@ -1,3 +1,5 @@
+import type { FsDirectoryHandle } from '../utils/diskAccess';
+
 export type FirmwareType = 'betaflight' | 'inav' | 'ardupilot' | 'kiss' | 'quicksilver';
 
 export type FontPresetId =
@@ -195,6 +197,8 @@ export interface PlaylistItem {
   id: string;
   addedAt: number;
   file: File;
+  /** Parent directory handle of the video file when loaded from a folder drop (used by Disk Access). */
+  sourceDirHandle?: FsDirectoryHandle | null;
   titleStem: string;
   videoInfo: VideoInfo | null;
   osdTimeline: OsdTimeline | null;

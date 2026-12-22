@@ -1,7 +1,10 @@
+import type { FsDirectoryHandle } from './diskAccess';
+
 export interface DroppedExtractionResult {
   files: File[];
   hadDirectory: boolean;
   directoryBlocked: boolean;
+  sourceDirByFile?: Map<File, FsDirectoryHandle>;
 }
 
 interface DroppedFsDirectoryReader {
@@ -105,7 +108,9 @@ async function collectFilesFromEntry(
 
 async function collectFilesFromFsHandle(
   handle: DroppedFsHandle,
-  insideDirectory = false
+  insideDirectory = false,
+  parentDir: FsDirectoryHandle | null = null,
+  sourceDirByFile?: Map<File, FsDirectoryHandle>
 ): Promise<{ files: File[]; hadDirectory: boolean; hadError: boolean; directoryReadSucceeded: boolean }> {
   if (handle.kind === 'file' && typeof handle.getFile === 'function') {
     if (insideDirectory && /\.png$/i.test(handle.name)) {
@@ -113,6 +118,9 @@ async function collectFilesFromFsHandle(
     }
     try {
       const f = await handle.getFile();
+      if (f && parentDir && sourceDirByFile) {
+        sourceDirByFile.set(f, parentDir);
+      }
       return { files: f ? [f] : [], hadDirectory: false, hadError: false, directoryReadSucceeded: false };
     } catch {
       return { files: [], hadDirectory: false, hadError: true, directoryReadSucceeded: false };
@@ -120,11 +128,12 @@ async function collectFilesFromFsHandle(
   }
 
   if (handle.kind === 'directory' && typeof handle.values === 'function') {
+    const dirHandle = handle as unknown as FsDirectoryHandle;
     const files: File[] = [];
     let hadError = false;
     try {
       for await (const child of handle.values()) {
-        const res = await collectFilesFromFsHandle(child, true);
+        const res = await collectFilesFromFsHandle(child, true, dirHandle, sourceDirByFile);
         files.push(...res.files);
         if (res.hadError) hadError = true;
       }
@@ -207,11 +216,29 @@ export function extractDroppedFiles(
     });
   }
 
+  const sourceDirByFile = new Map<File, FsDirectoryHandle>();
+
   return Promise.all(
     captured.map(async ({ entry, handlePromise, fallbackFile }) => {
       let hadDirectory = Boolean(entry?.isDirectory);
       let hadError = false;
       let directoryReadSucceeded = false;
+
+      // Prefer FileSystemHandle first when available so dropped folders retain
+      // writable parent directory handles for every extracted video file.
+      if (handlePromise) {
+        const handle = await handlePromise;
+        if (handle) {
+          if (handle.kind === 'directory') hadDirectory = true;
+          const res = await collectFilesFromFsHandle(handle, false, null, sourceDirByFile);
+          hadDirectory = hadDirectory || res.hadDirectory;
+          hadError = hadError || res.hadError;
+          directoryReadSucceeded = directoryReadSucceeded || res.directoryReadSucceeded;
+          if (res.files.length > 0) {
+            return { files: res.files, hadDirectory, directoryBlocked: false };
+          }
+        }
+      }
 
       if (entry) {
         const res = await collectFilesFromEntry(entry);
@@ -220,20 +247,6 @@ export function extractDroppedFiles(
         directoryReadSucceeded = directoryReadSucceeded || res.directoryReadSucceeded;
         if (res.files.length > 0) {
           return { files: res.files, hadDirectory, directoryBlocked: false };
-        }
-      }
-
-      if (handlePromise) {
-        const handle = await handlePromise;
-        if (handle) {
-          if (handle.kind === 'directory') hadDirectory = true;
-          const res = await collectFilesFromFsHandle(handle);
-          hadDirectory = hadDirectory || res.hadDirectory;
-          hadError = hadError || res.hadError;
-          directoryReadSucceeded = directoryReadSucceeded || res.directoryReadSucceeded;
-          if (res.files.length > 0) {
-            return { files: res.files, hadDirectory, directoryBlocked: false };
-          }
         }
       }
 
@@ -262,6 +275,6 @@ export function extractDroppedFiles(
     const files = results.flatMap((r) => r.files);
     const hadDirectory = results.some((r) => r.hadDirectory);
     const directoryBlocked = files.length === 0 && results.some((r) => r.directoryBlocked);
-    return { files, hadDirectory, directoryBlocked };
+    return { files, hadDirectory, directoryBlocked, sourceDirByFile };
   });
 }

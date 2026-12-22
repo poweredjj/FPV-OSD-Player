@@ -25,6 +25,14 @@ import {
 import { inspectMp4File, readTopLevelBoxes } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
 import { resolveClipEnd, resolveClipStart } from './utils/clipRange';
+import {
+  ensureDirectoryWritePermission,
+  findDirectoryContainingFile,
+  isFileSystemAccessSupported,
+  pickWritableDirectory,
+  writeBlobToDirectory,
+  type FsDirectoryHandle,
+} from './utils/diskAccess';
 import { parseSrtText } from './parsers/srtParser';
 import { extractFirstVideoFrameThumbnail } from './parsers/videoThumbnail';
 import {
@@ -192,6 +200,10 @@ export default function App() {
   const [isBatchRendering, setIsBatchRendering] = useState(false);
   const [embeddingMetadataItemId, setEmbeddingMetadataItemId] = useState<string | null>(null);
   const [downloadingAllCopies, setDownloadingAllCopies] = useState(false);
+  const [diskAccessEnabled, setDiskAccessEnabled] = useState(false);
+  const diskAccessEnabledRef = useRef(false);
+  diskAccessEnabledRef.current = diskAccessEnabled;
+  const fallbackDiskDirRef = useRef<FsDirectoryHandle | null>(null);
   const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
 
   const [resetVersion, setResetVersion] = useState(0);
@@ -798,7 +810,8 @@ export default function App() {
     (
       file: File,
       companionOsd: OsdTimeline | null,
-      companionSrt: SrtTimeline | null
+      companionSrt: SrtTimeline | null,
+      sourceDirHandle?: FsDirectoryHandle | null
     ): { item: PlaylistItem; hadActiveTemplate: boolean } => {
       const hadActiveVideo =
         Boolean(activePlaylistIdRef.current) && playlistItemsRef.current.length > 0;
@@ -837,6 +850,7 @@ export default function App() {
         id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         addedAt: Date.now(),
         file,
+        sourceDirHandle: sourceDirHandle ?? null,
         titleStem: getFileTitleStem(file.name),
         videoInfo: null,
         osdTimeline: companionOsd,
@@ -1573,7 +1587,11 @@ export default function App() {
   const handleIncomingFiles = useCallback(
     async (
       files: FileList | File[],
-      meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+      meta?: {
+        hadDirectory?: boolean;
+        directoryBlocked?: boolean;
+        sourceDirByFile?: Map<File, FsDirectoryHandle>;
+      }
     ) => {
       const sortByName = (items: File[]) =>
         [...items].sort((a, b) =>
@@ -1717,13 +1735,21 @@ export default function App() {
 
       // Create new playlist entries for newly dropped videos
       for (const f of mp4Files) {
+        const videoDirHandle = meta?.sourceDirByFile?.get(f) ?? null;
         const dup = updatedExisting.find(
           (it) =>
             it.file.name === f.name &&
             it.file.size === f.size &&
             it.file.lastModified === f.lastModified
         );
-        if (dup) continue;
+        if (dup) {
+          if (!dup.sourceDirHandle && videoDirHandle) {
+            updatedExisting = updatedExisting.map((it) =>
+              it.id === dup.id ? { ...it, sourceDirHandle: videoDirHandle } : it
+            );
+          }
+          continue;
+        }
 
         const stem = getFileTitleStem(f.name);
         const osdFromBatch =
@@ -1733,7 +1759,7 @@ export default function App() {
           findBestCompanionInMap(parsedSrtByStem, stem) ??
           findBestCompanionInMap(pendingCompanionsRef.current.srt, stem);
 
-        const created = buildNewPlaylistItem(f, osdFromBatch, srtFromBatch);
+        const created = buildNewPlaylistItem(f, osdFromBatch, srtFromBatch, videoDirHandle);
         addedEntries.push(created);
         updatedExisting = [...updatedExisting, created.item];
       }
@@ -1793,7 +1819,11 @@ export default function App() {
     async (
       itemId: string,
       files: FileList | File[],
-      meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+      meta?: {
+        hadDirectory?: boolean;
+        directoryBlocked?: boolean;
+        sourceDirByFile?: Map<File, FsDirectoryHandle>;
+      }
     ) => {
       const list = Array.from(files).filter((f) => !f.name.startsWith('.'));
       const osdFiles = list.filter((f) => /\.osd$/i.test(f.name));
@@ -2174,16 +2204,142 @@ export default function App() {
     void runPlaylistRenderItems([activeId], { autoDownload: true });
   }, [isBatchRendering, runPlaylistRenderItems, showTrackBanner]);
 
-  const handleDownloadPlaylistItem = useCallback(
-    (item: PlaylistItem) => {
-      if (item.progress.outputUrl && item.progress.outputFileName) {
-        triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
+  const handleToggleDiskAccess = useCallback(async () => {
+    if (diskAccessEnabledRef.current) {
+      setDiskAccessEnabled(false);
+      showTrackBanner('Disk access disabled (browser downloads)');
+      return;
+    }
+
+    if (!isFileSystemAccessSupported()) {
+      setToastError(
+        'Direct disk access requires a Chromium browser (Chrome, Edge, Opera) supporting the File System Access API.'
+      );
+      return;
+    }
+
+    try {
+      const items = playlistItemsRef.current;
+      const uniqueDirs = new Set<FsDirectoryHandle>();
+      let hasItemsWithoutDir = false;
+      for (const it of items) {
+        if (it.sourceDirHandle) {
+          uniqueDirs.add(it.sourceDirHandle);
+        } else {
+          hasItemsWithoutDir = true;
+        }
       }
+
+      let grantedCount = 0;
+      for (const dir of uniqueDirs) {
+        const ok = await ensureDirectoryWritePermission(dir);
+        if (ok) grantedCount += 1;
+      }
+
+      if ((hasItemsWithoutDir || uniqueDirs.size === 0) && !fallbackDiskDirRef.current) {
+        const picked = await pickWritableDirectory();
+        if (picked) {
+          fallbackDiskDirRef.current = picked;
+          grantedCount += 1;
+        } else if (grantedCount === 0) {
+          return;
+        }
+      }
+
+      if (grantedCount === 0 && !fallbackDiskDirRef.current) {
+        setToastError('Write permission was not granted for any source folder.');
+        return;
+      }
+
+      setDiskAccessEnabled(true);
+      showTrackBanner('Disk access enabled (saving to video source folders)');
+    } catch (err) {
+      setToastError(
+        err instanceof Error
+          ? err.message
+          : 'Could not enable direct disk access in this browser or iframe.'
+      );
+    }
+  }, [showTrackBanner]);
+
+  const savePlaylistArtifact = useCallback(
+    async (
+      item: PlaylistItem,
+      desiredFileName: string,
+      blob: Blob,
+      existingUrl?: string
+    ): Promise<{ savedToDisk: boolean; fileName: string }> => {
+      if (!diskAccessEnabledRef.current) {
+        if (existingUrl) {
+          triggerDownload(existingUrl, desiredFileName);
+        } else {
+          const url = URL.createObjectURL(blob);
+          triggerDownload(url, desiredFileName);
+          const tid = window.setTimeout(() => {
+            downloadTimersRef.current.delete(tid);
+            URL.revokeObjectURL(url);
+          }, 60_000);
+          downloadTimersRef.current.add(tid);
+        }
+        return { savedToDisk: false, fileName: desiredFileName };
+      }
+
+      const latest = playlistItemsRef.current.find((it) => it.id === item.id) ?? item;
+      let targetDir = latest.sourceDirHandle ?? null;
+
+      if (!targetDir) {
+        if (!fallbackDiskDirRef.current) {
+          const picked = await pickWritableDirectory();
+          if (!picked) {
+            throw new Error('Folder selection cancelled.');
+          }
+          fallbackDiskDirRef.current = picked;
+        }
+        // Always resolve folder by matching the VIDEO file (never OSD/SRT)
+        const matchedSub = await findDirectoryContainingFile(
+          fallbackDiskDirRef.current,
+          latest.file.name,
+          latest.file.size
+        );
+        targetDir = matchedSub ?? fallbackDiskDirRef.current;
+        setPlaylistItems((prev) =>
+          prev.map((it) => (it.id === latest.id ? { ...it, sourceDirHandle: targetDir } : it))
+        );
+      }
+
+      const writtenName = await writeBlobToDirectory(targetDir, desiredFileName, blob);
+      return { savedToDisk: true, fileName: writtenName };
     },
     [triggerDownload]
   );
 
-  const handleDownloadAllDone = useCallback(() => {
+  const handleDownloadPlaylistItem = useCallback(
+    async (item: PlaylistItem) => {
+      if (!item.progress.outputUrl || !item.progress.outputFileName) return;
+      if (!diskAccessEnabledRef.current) {
+        triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
+        return;
+      }
+      try {
+        const res = await fetch(item.progress.outputUrl);
+        const blob = await res.blob();
+        const saved = await savePlaylistArtifact(
+          item,
+          item.progress.outputFileName,
+          blob,
+          item.progress.outputUrl
+        );
+        if (saved.savedToDisk) {
+          showTrackBanner(`Saved to disk: ${saved.fileName}`);
+        }
+      } catch (err) {
+        setToastError(err instanceof Error ? err.message : 'Failed to save video to disk.');
+      }
+    },
+    [savePlaylistArtifact, showTrackBanner, triggerDownload]
+  );
+
+  const handleDownloadAllDone = useCallback(async () => {
     for (const tid of downloadTimersRef.current) {
       window.clearTimeout(tid);
     }
@@ -2192,16 +2348,42 @@ export default function App() {
     const doneItems = playlistItemsRef.current.filter(
       (it) => it.progress.status === 'done' && it.progress.outputUrl && it.progress.outputFileName
     );
-    doneItems.forEach((item, index) => {
-      const tid = window.setTimeout(() => {
-        downloadTimersRef.current.delete(tid);
-        if (item.progress.outputUrl && item.progress.outputFileName) {
-          triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
-        }
-      }, index * 350);
-      downloadTimersRef.current.add(tid);
-    });
-  }, [triggerDownload]);
+    if (doneItems.length === 0) return;
+
+    if (!diskAccessEnabledRef.current) {
+      doneItems.forEach((item, index) => {
+        const tid = window.setTimeout(() => {
+          downloadTimersRef.current.delete(tid);
+          if (item.progress.outputUrl && item.progress.outputFileName) {
+            triggerDownload(item.progress.outputUrl, item.progress.outputFileName);
+          }
+        }, index * 350);
+        downloadTimersRef.current.add(tid);
+      });
+      return;
+    }
+
+    let savedCount = 0;
+    try {
+      for (const item of doneItems) {
+        if (!item.progress.outputUrl || !item.progress.outputFileName) continue;
+        const res = await fetch(item.progress.outputUrl);
+        const blob = await res.blob();
+        await savePlaylistArtifact(
+          item,
+          item.progress.outputFileName,
+          blob,
+          item.progress.outputUrl
+        );
+        savedCount += 1;
+      }
+      if (savedCount > 0) {
+        showTrackBanner(`Saved ${savedCount} rendered video(s) to disk`);
+      }
+    } catch (err) {
+      setToastError(err instanceof Error ? err.message : 'Failed to save videos to disk.');
+    }
+  }, [savePlaylistArtifact, showTrackBanner, triggerDownload]);
 
   const handleDownloadMetadataCopy = useCallback(
     async (item: PlaylistItem) => {
@@ -2222,13 +2404,10 @@ export default function App() {
           srtTimeline: latest.srtTimeline,
           firmware: latest.firmware,
         });
-        const url = URL.createObjectURL(blob);
-        triggerDownload(url, fileName);
-        const tid = window.setTimeout(() => {
-          downloadTimersRef.current.delete(tid);
-          URL.revokeObjectURL(url);
-        }, 60_000);
-        downloadTimersRef.current.add(tid);
+        const saved = await savePlaylistArtifact(latest, fileName, blob);
+        if (saved.savedToDisk) {
+          showTrackBanner(`Saved to disk: ${saved.fileName}`);
+        }
       } catch (err) {
         setToastError(
           err instanceof Error ? err.message : 'Failed to create MP4 copy with embedded metadata.'
@@ -2237,7 +2416,7 @@ export default function App() {
         setEmbeddingMetadataItemId((prev) => (prev === latest.id ? null : prev));
       }
     },
-    [downloadingAllCopies, embeddingMetadataItemId, triggerDownload]
+    [downloadingAllCopies, embeddingMetadataItemId, savePlaylistArtifact, showTrackBanner]
   );
 
   const handleDownloadAllMetadataCopies = useCallback(async () => {
@@ -2249,6 +2428,7 @@ export default function App() {
     if (targets.length === 0) return;
 
     setDownloadingAllCopies(true);
+    let savedCount = 0;
     try {
       for (let i = 0; i < targets.length; i++) {
         const current = playlistItemsRef.current.find((it) => it.id === targets[i].id);
@@ -2268,16 +2448,15 @@ export default function App() {
           srtTimeline: current.srtTimeline,
           firmware: current.firmware,
         });
-        const url = URL.createObjectURL(blob);
-        triggerDownload(url, fileName);
-        const tid = window.setTimeout(() => {
-          downloadTimersRef.current.delete(tid);
-          URL.revokeObjectURL(url);
-        }, 60_000);
-        downloadTimersRef.current.add(tid);
-        if (i + 1 < targets.length) {
+        const saved = await savePlaylistArtifact(current, fileName, blob);
+        if (saved.savedToDisk) {
+          savedCount += 1;
+        } else if (i + 1 < targets.length) {
           await new Promise((resolve) => window.setTimeout(resolve, 350));
         }
+      }
+      if (savedCount > 0) {
+        showTrackBanner(`Saved ${savedCount} metadata copy file(s) to disk`);
       }
     } catch (err) {
       setToastError(
@@ -2289,10 +2468,10 @@ export default function App() {
       setEmbeddingMetadataItemId(null);
       setDownloadingAllCopies(false);
     }
-  }, [downloadingAllCopies, embeddingMetadataItemId, triggerDownload]);
+  }, [downloadingAllCopies, embeddingMetadataItemId, savePlaylistArtifact, showTrackBanner]);
 
   const handleDownloadEmbeddedOsd = useCallback(
-    (item: PlaylistItem) => {
+    async (item: PlaylistItem) => {
       const targetOsd =
         item.osdTimeline?.source === 'embedded-mp4' ? item.osdTimeline : item.embeddedOsd;
       if (!targetOsd) return;
@@ -2309,22 +2488,19 @@ export default function App() {
             .replace(/\.[^/.]+$/, '')
             .replace(/_metadata_added$/i, '')
             .trim() || 'osd_metadata';
-        const url = URL.createObjectURL(blob);
-        triggerDownload(url, `${stem}.osd`);
-        const tid = window.setTimeout(() => {
-          downloadTimersRef.current.delete(tid);
-          URL.revokeObjectURL(url);
-        }, 60_000);
-        downloadTimersRef.current.add(tid);
+        const saved = await savePlaylistArtifact(item, `${stem}.osd`, blob);
+        if (saved.savedToDisk) {
+          showTrackBanner(`Saved to disk: ${saved.fileName}`);
+        }
       } catch (err) {
         setToastError(err instanceof Error ? err.message : 'Failed to extract OSD metadata.');
       }
     },
-    [triggerDownload]
+    [savePlaylistArtifact, showTrackBanner]
   );
 
   const handleDownloadEmbeddedSrt = useCallback(
-    (item: PlaylistItem) => {
+    async (item: PlaylistItem) => {
       const targetSrt =
         item.srtTimeline?.source === 'embedded-mp4' ? item.srtTimeline : item.embeddedSrt;
       if (!targetSrt) return;
@@ -2346,18 +2522,15 @@ export default function App() {
             .replace(/\.[^/.]+$/, '')
             .replace(/_metadata_added$/i, '')
             .trim() || 'srt_metadata';
-        const url = URL.createObjectURL(blob);
-        triggerDownload(url, `${stem}.srt`);
-        const tid = window.setTimeout(() => {
-          downloadTimersRef.current.delete(tid);
-          URL.revokeObjectURL(url);
-        }, 60_000);
-        downloadTimersRef.current.add(tid);
+        const saved = await savePlaylistArtifact(item, `${stem}.srt`, blob);
+        if (saved.savedToDisk) {
+          showTrackBanner(`Saved to disk: ${saved.fileName}`);
+        }
       } catch (err) {
         setToastError(err instanceof Error ? err.message : 'Failed to extract SRT metadata.');
       }
     },
-    [triggerDownload]
+    [savePlaylistArtifact, showTrackBanner]
   );
 
   const hasActiveModal = creditsOpen || shortcutsOpen;
@@ -2500,6 +2673,10 @@ export default function App() {
         onDownloadEmbeddedOsd={handleDownloadEmbeddedOsd}
         onDownloadEmbeddedSrt={handleDownloadEmbeddedSrt}
         onApplyCurrentSettingsToAll={handleApplyCurrentSettingsToAll}
+        diskAccessEnabled={diskAccessEnabled}
+        onToggleDiskAccess={() => {
+          void handleToggleDiskAccess();
+        }}
       />
 
       {toastError && (

@@ -409,14 +409,14 @@ export function TopBar({
             <span>reset</span>
           </button>
 
-          <button type="button" onClick={onOpenCredits} className={btnNeutral}>
-            <HeartHandshake className="w-3.5 h-3.5" />
-            <span>credits</span>
-          </button>
-
           <button type="button" onClick={onOpenShortcuts} className={btnNeutral}>
             <Keyboard className="w-3.5 h-3.5" />
             <span>shortcuts</span>
+          </button>
+
+          <button type="button" onClick={onOpenCredits} className={btnNeutral}>
+            <HeartHandshake className="w-3.5 h-3.5" />
+            <span>credits</span>
           </button>
 
           <button

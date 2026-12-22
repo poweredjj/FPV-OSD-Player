@@ -6,6 +6,7 @@ import {
   Film,
   GripHorizontal,
   GripVertical,
+  HardDrive,
   Info,
   ListVideo,
   Loader2,
@@ -20,6 +21,7 @@ import {
   type ExportCapabilities,
 } from '../export/videoExporter';
 import { extractDroppedFiles } from '../utils/droppedFiles';
+import type { FsDirectoryHandle } from '../utils/diskAccess';
 import type {
   PlaylistItem,
   PlaylistSortMode,
@@ -43,12 +45,20 @@ interface PlaylistModalProps {
   onClearPlaylist: () => void;
   onFilesDropped?: (
     files: FileList | File[],
-    meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+    meta?: {
+      hadDirectory?: boolean;
+      directoryBlocked?: boolean;
+      sourceDirByFile?: Map<File, FsDirectoryHandle>;
+    }
   ) => void;
   onFilesDroppedOnItem?: (
     itemId: string,
     files: FileList | File[],
-    meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+    meta?: {
+      hadDirectory?: boolean;
+      directoryBlocked?: boolean;
+      sourceDirByFile?: Map<File, FsDirectoryHandle>;
+    }
   ) => void;
   renderOptions: RenderOptions;
   onChangeRenderOptions: (next: RenderOptions) => void;
@@ -68,6 +78,8 @@ interface PlaylistModalProps {
   onDownloadEmbeddedOsd: (item: PlaylistItem) => void;
   onDownloadEmbeddedSrt: (item: PlaylistItem) => void;
   onApplyCurrentSettingsToAll: () => void;
+  diskAccessEnabled: boolean;
+  onToggleDiskAccess: () => void;
 }
 
 const SCALING_QUALITY_OPTIONS: Array<{ id: ScalingQuality; label: string }> = [
@@ -157,6 +169,8 @@ export function PlaylistModal({
   onDownloadEmbeddedOsd,
   onDownloadEmbeddedSrt,
   onApplyCurrentSettingsToAll,
+  diskAccessEnabled,
+  onToggleDiskAccess,
 }: PlaylistModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
@@ -401,6 +415,7 @@ export function PlaylistModal({
       onFilesDropped(res.files, {
         hadDirectory: res.hadDirectory,
         directoryBlocked: res.directoryBlocked,
+        sourceDirByFile: res.sourceDirByFile,
       });
     });
   };
@@ -541,15 +556,55 @@ export function PlaylistModal({
           </span>
         </div>
 
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={onClose}
-          aria-label="Close playlist window"
-          className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={diskAccessEnabled}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleDiskAccess();
+            }}
+            title="Save all playlist downloads directly to each video's source folder (with _1, _2 numbering on conflicts). Quick render (R) always downloads via browser."
+            className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <HardDrive
+              className={`w-3.5 h-3.5 shrink-0 ${
+                diskAccessEnabled ? 'text-amber-500' : 'text-slate-400'
+              }`}
+            />
+            <span className={diskAccessEnabled ? 'text-amber-600 dark:text-amber-400 font-semibold' : ''}>
+              disk access
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+                diskAccessEnabled
+                  ? 'bg-amber-500 border-amber-400'
+                  : 'bg-neutral-950 border-white/25'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
+                  diskAccessEnabled
+                    ? 'translate-x-[15px] bg-neutral-950'
+                    : 'translate-x-[2px] bg-neutral-400'
+                }`}
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onClose}
+            aria-label="Close playlist window"
+            className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Info Hint Banner */}
@@ -693,6 +748,7 @@ export function PlaylistModal({
                       onFilesDroppedOnItem(item.id, res.files, {
                         hadDirectory: res.hadDirectory,
                         directoryBlocked: res.directoryBlocked,
+                        sourceDirByFile: res.sourceDirByFile,
                       });
                     });
                   }

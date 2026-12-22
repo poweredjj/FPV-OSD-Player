@@ -79,7 +79,11 @@ interface PlayerViewportProps {
   onOpenMp4: () => void;
   onFilesDropped: (
     files: FileList | File[],
-    meta?: { hadDirectory?: boolean; directoryBlocked?: boolean }
+    meta?: {
+      hadDirectory?: boolean;
+      directoryBlocked?: boolean;
+      sourceDirByFile?: Map<File, import('../utils/diskAccess').FsDirectoryHandle>;
+    }
   ) => void;
   showPlaylistNav?: boolean;
   aspectRatio?: PlayerAspectRatio;
@@ -1451,6 +1455,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         onFilesDropped(res.files, {
           hadDirectory: res.hadDirectory,
           directoryBlocked: res.directoryBlocked,
+          sourceDirByFile: res.sourceDirByFile,
         });
       }
     });

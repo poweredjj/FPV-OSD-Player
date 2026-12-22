@@ -416,7 +416,7 @@ export function TopBar({
 
           <button type="button" onClick={onOpenShortcuts} className={btnNeutral}>
             <Keyboard className="w-3.5 h-3.5" />
-            <span>key shortcuts</span>
+            <span>shortcuts</span>
           </button>
 
           <button

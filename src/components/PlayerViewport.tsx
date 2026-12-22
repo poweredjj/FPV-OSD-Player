@@ -93,6 +93,7 @@ interface PlayerViewportProps {
   clipStartSec?: number | null;
   clipEndSec?: number | null;
   onChangeClipRange?: (next: { startSec: number | null; endSec: number | null }) => void;
+  onQuickRender?: () => void;
 }
 
 type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
@@ -151,6 +152,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     clipStartSec = null,
     clipEndSec = null,
     onChangeClipRange,
+    onQuickRender,
   },
   ref
 ) {
@@ -1141,6 +1143,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         } else {
           resetDesktopHideTimer();
         }
+      } else if (keyLower === 'r') {
+        e.preventDefault();
+        onQuickRender?.();
       } else if (keyLower === 'p') {
         e.preventDefault();
         captureScreenshot(!e.shiftKey);
@@ -1163,6 +1168,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     onChangeClipRange,
     onNextVideo,
     onPrevVideo,
+    onQuickRender,
     resetDesktopHideTimer,
     scheduleFullscreenHide,
     seekToBoundary,

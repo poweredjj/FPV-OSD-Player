@@ -43,6 +43,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Audio & View',
     items: [
+      { keys: ['R'], description: 'Quick render & download current video' },
       { keys: ['P'], description: 'Save screenshot with OSD (PNG)' },
       { keys: ['Shift', 'P'], description: 'Save original frame without OSD (PNG)' },
       { keys: ['M'], description: 'Mute / Unmute audio' },

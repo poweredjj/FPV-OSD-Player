@@ -1983,8 +1983,17 @@ export default function App() {
     );
   }, [isBatchRendering]);
 
+  const triggerDownload = useCallback((url: string, fileName: string) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }, []);
+
   const runPlaylistRenderItems = useCallback(
-    async (itemIds: string[]) => {
+    async (itemIds: string[], opts?: { autoDownload?: boolean }) => {
       if (isBatchRendering || itemIds.length === 0) return;
       const controller = new AbortController();
       batchAbortRef.current = controller;
@@ -2078,7 +2087,7 @@ export default function App() {
             const nativeH = Math.round(resolvedInfo.height) || 1080;
             const targetH = current.targetHeight > 0 ? current.targetHeight : nativeH;
 
-            await exportVideoWithOsd({
+            const result = await exportVideoWithOsd({
               file: current.file,
               videoInfo: resolvedInfo,
               osdTimeline: resolvedOsd,
@@ -2098,6 +2107,10 @@ export default function App() {
                 );
               },
             });
+            if (opts?.autoDownload && result.outputUrl && result.outputFileName) {
+              triggerDownload(result.outputUrl, result.outputFileName);
+              showTrackBanner(`Quick render saved: ${result.outputFileName}`);
+            }
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Render failed.';
             setPlaylistItems((prev) =>
@@ -2114,6 +2127,9 @@ export default function App() {
                   : it
               )
             );
+            if (!controller.signal.aborted && opts?.autoDownload) {
+              showTrackBanner(`Quick render failed: ${msg}`);
+            }
             if (controller.signal.aborted) break;
           } finally {
             releaseFontAsset(resolvedFont);
@@ -2124,7 +2140,7 @@ export default function App() {
         setIsBatchRendering(false);
       }
     },
-    [isBatchRendering]
+    [isBatchRendering, showTrackBanner, triggerDownload]
   );
 
   const handleStartBatchRender = useCallback(() => {
@@ -2145,14 +2161,18 @@ export default function App() {
     batchAbortRef.current?.abort();
   }, []);
 
-  const triggerDownload = useCallback((url: string, fileName: string) => {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }, []);
+  const handleQuickRender = useCallback(() => {
+    if (isBatchRendering) {
+      showTrackBanner('Render already in progress');
+      return;
+    }
+    const activeId = activePlaylistIdRef.current;
+    if (!activeId) return;
+    const item = playlistItemsRef.current.find((it) => it.id === activeId);
+    if (!item) return;
+    showTrackBanner(`Quick render started: ${item.file.name}`);
+    void runPlaylistRenderItems([activeId], { autoDownload: true });
+  }, [isBatchRendering, runPlaylistRenderItems, showTrackBanner]);
 
   const handleDownloadPlaylistItem = useCallback(
     (item: PlaylistItem) => {
@@ -2444,6 +2464,7 @@ export default function App() {
         clipStartSec={clipStartSec}
         clipEndSec={clipEndSec}
         onChangeClipRange={updateClipRange}
+        onQuickRender={handleQuickRender}
       />
 
       <PlaylistModal

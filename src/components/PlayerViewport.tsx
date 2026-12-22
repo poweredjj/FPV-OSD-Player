@@ -21,6 +21,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { computeTargetDimensions } from '../export/videoExporter';
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
@@ -829,6 +830,108 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     [duration, seekToTime, useFallbackVideo, videoInfo?.fps, videoUrl]
   );
 
+  const captureScreenshot = useCallback(() => {
+    if (!videoUrl) return;
+    const videoSource = useFallbackVideo ? videoRef.current : videoCanvasRef.current;
+    const srcW = useFallbackVideo
+      ? videoRef.current?.videoWidth || videoInfo?.width || 0
+      : videoCanvasRef.current?.width || videoInfo?.width || 0;
+    const srcH = useFallbackVideo
+      ? videoRef.current?.videoHeight || videoInfo?.height || 0
+      : videoCanvasRef.current?.height || videoInfo?.height || 0;
+
+    if (!videoSource || srcW <= 0 || srcH <= 0) return;
+
+    const { width: outWidth, height: outHeight } = computeTargetDimensions(
+      srcW,
+      srcH,
+      srcH,
+      aspectRatio
+    );
+
+    let frameNumber = 1;
+    let timeMs = latestMediaMsRef.current;
+    if (!useFallbackVideo && wcPlayerRef.current) {
+      const info = wcPlayerRef.current.getCurrentFrameInfo();
+      if (info) {
+        frameNumber = info.frameNumber;
+        timeMs = info.timestampMs;
+      }
+    } else {
+      const curSec = videoRef.current?.currentTime ?? currentTime;
+      const fps = videoInfo?.fps && videoInfo.fps > 0 ? videoInfo.fps : 30;
+      timeMs = curSec * 1000;
+      frameNumber = Math.max(1, Math.round(curSec * fps) + 1);
+    }
+
+    const shotCanvas = document.createElement('canvas');
+    shotCanvas.width = outWidth;
+    shotCanvas.height = outHeight;
+    const ctx = shotCanvas.getContext('2d', { alpha: false });
+    if (!ctx) {
+      shotCanvas.width = 0;
+      shotCanvas.height = 0;
+      return;
+    }
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, outWidth, outHeight);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(videoSource, 0, 0, outWidth, outHeight);
+
+    const osdFrame = osdOptions.osdEnabled ? findOsdFrameAtTime(osdTimeline, timeMs) : null;
+    const srtCue = osdOptions.srtEnabled ? findSrtCueAtTime(srtTimeline, timeMs) : null;
+    renderOsdAndSrtOverlay({
+      ctx,
+      canvasWidth: outWidth,
+      canvasHeight: outHeight,
+      osdFrame,
+      srtCue,
+      srtMaxFieldTexts: srtTimeline?.maxFieldTexts,
+      font: activeFont,
+      firmware,
+      options: osdOptions,
+    });
+
+    const baseName = (videoFile?.name || 'video').replace(/\.[^.]+$/, '');
+    const fileName = `${baseName}_screenshot_${frameNumber}.png`;
+
+    try {
+      shotCanvas.toBlob((blob) => {
+        shotCanvas.width = 0;
+        shotCanvas.height = 0;
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }, 'image/png');
+    } catch {
+      shotCanvas.width = 0;
+      shotCanvas.height = 0;
+    }
+  }, [
+    activeFont,
+    aspectRatio,
+    currentTime,
+    firmware,
+    osdOptions,
+    osdTimeline,
+    srtTimeline,
+    useFallbackVideo,
+    videoFile?.name,
+    videoInfo?.fps,
+    videoInfo?.height,
+    videoInfo?.width,
+    videoUrl,
+  ]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -914,6 +1017,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         } else {
           resetDesktopHideTimer();
         }
+      } else if (keyLower === 'p') {
+        e.preventDefault();
+        captureScreenshot();
       } else if (keyLower === 'm') {
         e.preventDefault();
         toggleMute();
@@ -926,6 +1032,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    captureScreenshot,
     currentTime,
     hasActiveModal,
     isFullscreen,

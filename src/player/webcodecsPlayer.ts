@@ -927,6 +927,27 @@ export class WebCodecsVideoPlayer {
         ? this.lastRenderedFramePtsUs
         : this.pausedMediaSec * 1_000_000;
 
+    const curIdx = this.findNearestFrameIndex(refUs);
+    const nextIdx = Math.max(0, Math.min(pts.length - 1, curIdx + deltaFrames));
+    const targetSec = pts[nextIdx] / 1_000_000;
+    this.seek(targetSec, true);
+  }
+
+  public getCurrentFrameInfo(): { frameNumber: number; timestampMs: number } | null {
+    if (this.destroyed || !this.ready || this.framePtsUs.length === 0) return null;
+    const refUs =
+      this.lastRenderedFramePtsUs >= 0
+        ? this.lastRenderedFramePtsUs
+        : Math.max(0, this.pausedMediaSec * 1_000_000);
+    const curIdx = this.findNearestFrameIndex(refUs);
+    return {
+      frameNumber: curIdx + 1,
+      timestampMs: refUs / 1000,
+    };
+  }
+
+  private findNearestFrameIndex(refUs: number): number {
+    const pts = this.framePtsUs;
     let lo = 0;
     let hi = pts.length - 1;
     while (lo < hi) {
@@ -937,14 +958,10 @@ export class WebCodecsVideoPlayer {
         hi = mid;
       }
     }
-    let curIdx = lo;
-    if (curIdx > 0 && Math.abs(pts[curIdx - 1] - refUs) < Math.abs(pts[curIdx] - refUs)) {
-      curIdx -= 1;
+    if (lo > 0 && Math.abs(pts[lo - 1] - refUs) < Math.abs(pts[lo] - refUs)) {
+      return lo - 1;
     }
-
-    const nextIdx = Math.max(0, Math.min(pts.length - 1, curIdx + deltaFrames));
-    const targetSec = pts[nextIdx] / 1_000_000;
-    this.seek(targetSec, true);
+    return lo;
   }
 
   public seekToBoundary(edge: 'start' | 'end'): void {

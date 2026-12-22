@@ -41,6 +41,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Audio & View',
     items: [
+      { keys: ['P'], description: 'Save screenshot with OSD (PNG)' },
       { keys: ['M'], description: 'Mute / Unmute audio' },
       { keys: ['F'], description: 'Toggle fullscreen' },
     ],

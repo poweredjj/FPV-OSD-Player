@@ -6,6 +6,7 @@ import {
   HeartHandshake,
   Image as ImageIcon,
   Info,
+  Keyboard,
   ListVideo,
   Loader2,
   Moon,
@@ -48,6 +49,7 @@ interface TopBarProps {
   onOpenOptions: () => void;
   onResetAll: () => void;
   onOpenCredits: () => void;
+  onOpenShortcuts: () => void;
 }
 
 const btnBase =
@@ -94,6 +96,7 @@ export function TopBar({
   onOpenOptions,
   onResetAll,
   onOpenCredits,
+  onOpenShortcuts,
 }: TopBarProps) {
   return (
     <header className="w-full shrink-0 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#11151B]/95 backdrop-blur-sm px-3 py-2 z-20">
@@ -347,6 +350,11 @@ export function TopBar({
           <button type="button" onClick={onOpenCredits} className={btnNeutral}>
             <HeartHandshake className="w-3.5 h-3.5" />
             <span>credits</span>
+          </button>
+
+          <button type="button" onClick={onOpenShortcuts} className={btnNeutral}>
+            <Keyboard className="w-3.5 h-3.5" />
+            <span>key shortcuts</span>
           </button>
 
           <button

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { CreditsModal } from './components/CreditsModal';
 import { InfoModal } from './components/InfoModal';
+import { KeyShortcutsModal } from './components/KeyShortcutsModal';
 import { OsdOptionsModal } from './components/OsdOptionsModal';
 import { PlayerViewport, type PlayerViewportHandle } from './components/PlayerViewport';
 import { PlaylistModal } from './components/PlaylistModal';
@@ -176,6 +177,7 @@ export default function App() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toastError, setToastError] = useState<string | null>(null);
 
   const [playlistItems, setPlaylistItems] = useState<PlaylistItem[]>([]);
@@ -1222,6 +1224,7 @@ export default function App() {
     setInfoOpen(false);
     setOptionsOpen(false);
     setCreditsOpen(false);
+    setShortcutsOpen(false);
     setPlaylistOpen(false);
     setToastError(null);
     if (mp4InputRef.current) mp4InputRef.current.value = '';
@@ -2279,7 +2282,7 @@ export default function App() {
     [triggerDownload]
   );
 
-  const hasActiveModal = creditsOpen;
+  const hasActiveModal = creditsOpen || shortcutsOpen;
   const activePlaylistIndex = activePlaylistId
     ? playlistItems.findIndex((it) => it.id === activePlaylistId)
     : -1;
@@ -2326,6 +2329,7 @@ export default function App() {
         onOpenOptions={() => setOptionsOpen(true)}
         onResetAll={handleResetAll}
         onOpenCredits={() => setCreditsOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
       <PlayerViewport
@@ -2469,6 +2473,7 @@ export default function App() {
       />
 
       <CreditsModal open={creditsOpen} onClose={() => setCreditsOpen(false)} />
+      <KeyShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

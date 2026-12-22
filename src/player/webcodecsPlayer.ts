@@ -297,6 +297,7 @@ export class WebCodecsVideoPlayer {
   private ready = false;
 
   private videoSamples: VideoSampleMeta[] = [];
+  private framePtsUs: number[] = [];
   private syncIndices: number[] = [];
   private audioSamples: AudioSampleMeta[] = [];
 
@@ -340,6 +341,7 @@ export class WebCodecsVideoPlayer {
   private decoderFlushed = false;
   private minPresentPtsUs = 0;
   private lastPresentedPtsUs = -1;
+  private lastRenderedFramePtsUs = -1;
   private pumpingVideo = false;
   private decodedQueue: QueuedVideoFrame[] = [];
   private hasDisplayedInitialFrame = false;
@@ -489,6 +491,14 @@ export class WebCodecsVideoPlayer {
 
       this.videoSamples = videoSamples;
       this.syncIndices = syncIndices;
+      const sortedPts = videoSamples.map((s) => s.ctsUs).sort((a, b) => a - b);
+      const uniquePts: number[] = [];
+      for (let i = 0; i < sortedPts.length; i++) {
+        if (i === 0 || sortedPts[i] !== sortedPts[i - 1]) {
+          uniquePts.push(sortedPts[i]);
+        }
+      }
+      this.framePtsUs = uniquePts;
 
       this.width = vTrack.video?.width || vTrack.track_width || 1920;
       this.height = vTrack.video?.height || vTrack.track_height || 1080;
@@ -652,6 +662,7 @@ export class WebCodecsVideoPlayer {
 
         if (!this.hasDisplayedInitialFrame) {
           this.hasDisplayedInitialFrame = true;
+          this.lastRenderedFramePtsUs = timestampUs;
           try {
             this.cb.onFrame(frame, timestampUs / 1000);
           } finally {
@@ -902,6 +913,52 @@ export class WebCodecsVideoPlayer {
     void this.runPausedSeek(clamped, exact);
   }
 
+  public stepFrame(deltaFrames: number): void {
+    if (this.destroyed || !this.ready || this.framePtsUs.length === 0 || deltaFrames === 0) {
+      return;
+    }
+    if (this.isPlaying) {
+      this.pause();
+    }
+
+    const pts = this.framePtsUs;
+    const refUs =
+      !this.isSeeking && !this.pendingSeek && this.lastRenderedFramePtsUs >= 0
+        ? this.lastRenderedFramePtsUs
+        : this.pausedMediaSec * 1_000_000;
+
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid] < refUs) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    let curIdx = lo;
+    if (curIdx > 0 && Math.abs(pts[curIdx - 1] - refUs) < Math.abs(pts[curIdx] - refUs)) {
+      curIdx -= 1;
+    }
+
+    const nextIdx = Math.max(0, Math.min(pts.length - 1, curIdx + deltaFrames));
+    const targetSec = pts[nextIdx] / 1_000_000;
+    this.seek(targetSec, true);
+  }
+
+  public seekToBoundary(edge: 'start' | 'end'): void {
+    if (this.destroyed || !this.ready || this.framePtsUs.length === 0) return;
+    if (this.isPlaying) {
+      this.pause();
+    }
+    const targetUs =
+      edge === 'start'
+        ? this.framePtsUs[0]
+        : this.framePtsUs[this.framePtsUs.length - 1];
+    this.seek(targetUs / 1_000_000, true);
+  }
+
   private async runPausedSeek(targetSec: number, exact: boolean): Promise<void> {
     this.isSeeking = true;
     let curTarget = targetSec;
@@ -937,7 +994,12 @@ export class WebCodecsVideoPlayer {
     const endIdx =
       !exact && approxIdx - syncIdx > 10
         ? syncIdx
-        : Math.min(this.videoSamples.length - 1, Math.max(syncIdx, approxIdx + 2));
+        : Math.min(this.videoSamples.length - 1, Math.max(syncIdx, approxIdx + 4));
+
+    const sampleDurUs = this.videoSamples[approxIdx]?.durationUs || 16_667;
+    const matchTolUs = exact
+      ? Math.min(8_000, Math.max(500, Math.round(sampleDurUs * 0.45)))
+      : 8_000;
 
     this.decodeEpoch++;
     this.clearDecodedQueue();
@@ -957,7 +1019,7 @@ export class WebCodecsVideoPlayer {
           return;
         }
         const ts = frame.timestamp ?? 0;
-        if (ts <= targetUs + 8_000) {
+        if (ts <= targetUs + matchTolUs) {
           if (!holder.best || ts >= holder.best.timestampUs) {
             holder.best?.frame.close();
             holder.best = { frame, timestampUs: ts };
@@ -1036,6 +1098,7 @@ export class WebCodecsVideoPlayer {
       const chosen = holder.best ?? holder.fallback;
       if (chosen) {
         this.hasDisplayedInitialFrame = true;
+        this.lastRenderedFramePtsUs = chosen.timestampUs;
         this.cb.onFrame(chosen.frame, chosen.timestampUs / 1000);
       }
     } catch {
@@ -1124,6 +1187,7 @@ export class WebCodecsVideoPlayer {
           const next = q.shift()!;
           this.minPresentPtsUs = 0;
           this.lastPresentedPtsUs = next.timestampUs;
+          this.lastRenderedFramePtsUs = next.timestampUs;
           this.hasDisplayedInitialFrame = true;
           try {
             this.cb.onFrame(next.frame, next.timestampUs / 1000);

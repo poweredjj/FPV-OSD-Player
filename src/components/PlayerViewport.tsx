@@ -783,6 +783,52 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     [drawCurrentOverlay, duration, useFallbackVideo]
   );
 
+  const stepFrame = useCallback(
+    (deltaFrames: number) => {
+      if (!videoUrl) return;
+      if (!useFallbackVideo && wcPlayerRef.current) {
+        wcPlayerRef.current.stepFrame(deltaFrames);
+        return;
+      }
+
+      const video = videoRef.current;
+      if (!video) return;
+      if (!video.paused) {
+        video.pause();
+      }
+      const fps = videoInfo?.fps && videoInfo.fps > 0 ? videoInfo.fps : 30;
+      const frameDurSec = 1 / fps;
+      seekToTime(video.currentTime + deltaFrames * frameDurSec, true);
+    },
+    [seekToTime, useFallbackVideo, videoInfo?.fps, videoUrl]
+  );
+
+  const seekToBoundary = useCallback(
+    (edge: 'start' | 'end') => {
+      if (!videoUrl) return;
+      if (!useFallbackVideo && wcPlayerRef.current) {
+        wcPlayerRef.current.seekToBoundary(edge);
+        return;
+      }
+
+      const video = videoRef.current;
+      if (!video) return;
+      if (!video.paused) {
+        video.pause();
+      }
+      if (edge === 'start') {
+        seekToTime(0, true);
+        return;
+      }
+      const maxDur =
+        duration > 0 ? duration : Number.isFinite(video.duration) ? video.duration : 0;
+      const fps = videoInfo?.fps && videoInfo.fps > 0 ? videoInfo.fps : 30;
+      const lastFrameEpsilon = Math.min(0.005, 0.5 / fps);
+      seekToTime(Math.max(0, maxDur - lastFrameEpsilon), true);
+    },
+    [duration, seekToTime, useFallbackVideo, videoInfo?.fps, videoUrl]
+  );
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -806,11 +852,12 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         onNextVideo?.();
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
+        const stepSec = e.shiftKey ? 15 : 5;
         const cur =
           !useFallbackVideo && wcPlayerRef.current
             ? wcPlayerRef.current.getCurrentTimeSec()
             : videoRef.current?.currentTime ?? currentTime;
-        seekToTime(cur - 5, true);
+        seekToTime(cur - stepSec, true);
         if (isFullscreen) {
           setControlsVisible(true);
           scheduleFullscreenHide(3000);
@@ -819,11 +866,48 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         }
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
+        const stepSec = e.shiftKey ? 15 : 5;
         const cur =
           !useFallbackVideo && wcPlayerRef.current
             ? wcPlayerRef.current.getCurrentTimeSec()
             : videoRef.current?.currentTime ?? currentTime;
-        seekToTime(cur + 5, true);
+        seekToTime(cur + stepSec, true);
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
+      } else if (e.key === ',') {
+        e.preventDefault();
+        stepFrame(-1);
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
+      } else if (e.key === '.') {
+        e.preventDefault();
+        stepFrame(1);
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
+      } else if (e.code === 'Home') {
+        e.preventDefault();
+        seekToBoundary('start');
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
+      } else if (e.code === 'End') {
+        e.preventDefault();
+        seekToBoundary('end');
         if (isFullscreen) {
           setControlsVisible(true);
           scheduleFullscreenHide(3000);
@@ -849,7 +933,9 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     onPrevVideo,
     resetDesktopHideTimer,
     scheduleFullscreenHide,
+    seekToBoundary,
     seekToTime,
+    stepFrame,
     toggleFullscreen,
     toggleMute,
     togglePlay,

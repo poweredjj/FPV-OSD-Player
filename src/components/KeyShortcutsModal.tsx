@@ -20,9 +20,9 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Playback & Playlist',
     items: [
-      { keys: ['Space', 'X'], description: 'Play / Pause' },
+      { keys: ['Space'], description: 'Play / Pause' },
       { keys: ['Z'], description: 'Previous video in playlist' },
-      { keys: ['C'], description: 'Next video in playlist' },
+      { keys: ['X'], description: 'Next video in playlist' },
     ],
   },
   {

@@ -1032,13 +1032,13 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const keyLower = e.key.toLowerCase();
-      if (e.code === 'Space' || keyLower === 'x') {
+      if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
       } else if (keyLower === 'z') {
         e.preventDefault();
         onPrevVideo?.();
-      } else if (keyLower === 'c') {
+      } else if (keyLower === 'x') {
         e.preventDefault();
         onNextVideo?.();
       } else if (e.code === 'ArrowLeft') {

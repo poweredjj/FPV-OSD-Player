@@ -24,6 +24,7 @@ import {
 } from './parsers/mp4MetadataEmbedder';
 import { inspectMp4File, readTopLevelBoxes } from './parsers/mp4Parser';
 import { parseOsdBuffer } from './parsers/osdParser';
+import { playRenderCompleteChime, unlockChimeAudio } from './utils/chime';
 import { resolveClipEnd, resolveClipStart } from './utils/clipRange';
 import {
   ensureDirectoryWritePermission,
@@ -45,6 +46,7 @@ import {
   loadOsdOptions,
   loadPlaybackSpeed,
   loadPlaylistSortMode,
+  loadRenderChimeEnabled,
   loadRenderOptions,
   loadThemeMode,
   resetAllPersistedSettings,
@@ -54,6 +56,7 @@ import {
   saveOsdOptions,
   savePlaybackSpeed,
   savePlaylistSortMode,
+  saveRenderChimeEnabled,
   saveRenderOptions,
   saveThemeMode,
 } from './storage/persistence';
@@ -203,6 +206,11 @@ export default function App() {
   const [diskAccessEnabled, setDiskAccessEnabled] = useState(false);
   const diskAccessEnabledRef = useRef(false);
   diskAccessEnabledRef.current = diskAccessEnabled;
+  const [renderChimeEnabled, setRenderChimeEnabled] = useState<boolean>(() =>
+    loadRenderChimeEnabled()
+  );
+  const renderChimeEnabledRef = useRef(renderChimeEnabled);
+  renderChimeEnabledRef.current = renderChimeEnabled;
   const fallbackDiskDirRef = useRef<FsDirectoryHandle | null>(null);
   const savedRenderOutputUrlsRef = useRef<Set<string>>(new Set());
   const inFlightDiskSaveUrlsRef = useRef<Set<string>>(new Set());
@@ -277,6 +285,10 @@ export default function App() {
   useEffect(() => {
     savePlaylistSortMode(playlistSortMode);
   }, [playlistSortMode]);
+
+  useEffect(() => {
+    saveRenderChimeEnabled(renderChimeEnabled);
+  }, [renderChimeEnabled]);
 
   useEffect(() => {
     saveFirmwareChoice(firmware);
@@ -2033,11 +2045,12 @@ export default function App() {
   }, []);
 
   const runPlaylistRenderItems = useCallback(
-    async (itemIds: string[], opts?: { autoDownload?: boolean }) => {
+    async (itemIds: string[], opts?: { autoDownload?: boolean; chime?: 'single' | 'batch' }) => {
       if (isBatchRendering || itemIds.length === 0) return;
       const controller = new AbortController();
       batchAbortRef.current = controller;
       setIsBatchRendering(true);
+      let completedCount = 0;
 
       try {
         for (const itemId of itemIds) {
@@ -2149,6 +2162,9 @@ export default function App() {
                 );
               },
             });
+            if (result.outputUrl && result.outputFileName) {
+              completedCount += 1;
+            }
             if (opts?.autoDownload && result.outputUrl && result.outputFileName) {
               triggerDownload(result.outputUrl, result.outputFileName);
               showTrackBanner(`Quick render saved: ${result.outputFileName}`);
@@ -2208,6 +2224,14 @@ export default function App() {
             releaseFontAsset(resolvedFont);
           }
         }
+        if (
+          !controller.signal.aborted &&
+          completedCount > 0 &&
+          opts?.chime &&
+          renderChimeEnabledRef.current
+        ) {
+          playRenderCompleteChime(opts.chime);
+        }
       } finally {
         batchAbortRef.current = null;
         setIsBatchRendering(false);
@@ -2220,12 +2244,19 @@ export default function App() {
     const snapshotIds = playlistItemsRef.current
       .filter((it) => it.progress.status === 'idle' || it.progress.status === 'error')
       .map((it) => it.id);
-    void runPlaylistRenderItems(snapshotIds);
+    if (snapshotIds.length === 0) return;
+    if (renderChimeEnabledRef.current) {
+      unlockChimeAudio();
+    }
+    void runPlaylistRenderItems(snapshotIds, { chime: 'batch' });
   }, [runPlaylistRenderItems]);
 
   const handleStartSingleItemRender = useCallback(
     (itemId: string) => {
-      void runPlaylistRenderItems([itemId]);
+      if (renderChimeEnabledRef.current) {
+        unlockChimeAudio();
+      }
+      void runPlaylistRenderItems([itemId], { chime: 'single' });
     },
     [runPlaylistRenderItems]
   );
@@ -2783,6 +2814,8 @@ export default function App() {
         onToggleDiskAccess={() => {
           void handleToggleDiskAccess();
         }}
+        renderChimeEnabled={renderChimeEnabled}
+        onToggleRenderChime={() => setRenderChimeEnabled((prev) => !prev)}
       />
 
       {toastError && (

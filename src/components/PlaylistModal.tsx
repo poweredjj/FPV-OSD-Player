@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  Bell,
+  BellOff,
   CheckCircle2,
   Download,
   FileDown,
@@ -80,6 +82,8 @@ interface PlaylistModalProps {
   onApplyCurrentSettingsToAll: () => void;
   diskAccessEnabled: boolean;
   onToggleDiskAccess: () => void;
+  renderChimeEnabled: boolean;
+  onToggleRenderChime: () => void;
 }
 
 const SCALING_QUALITY_OPTIONS: Array<{ id: ScalingQuality; label: string }> = [
@@ -171,6 +175,8 @@ export function PlaylistModal({
   onApplyCurrentSettingsToAll,
   diskAccessEnabled,
   onToggleDiskAccess,
+  renderChimeEnabled,
+  onToggleRenderChime,
 }: PlaylistModalProps) {
   const [caps, setCaps] = useState<ExportCapabilities | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
@@ -598,6 +604,37 @@ export function PlaylistModal({
                 }`}
               />
             </span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={renderChimeEnabled}
+            aria-label={
+              renderChimeEnabled
+                ? 'Disable render completion chime'
+                : 'Enable render completion chime'
+            }
+            title={
+              renderChimeEnabled
+                ? 'Render completion chime is ON (click to mute)'
+                : 'Render completion chime is OFF (click to enable)'
+            }
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleRenderChime();
+            }}
+            className={`inline-flex items-center justify-center p-[5px] rounded-md border transition-colors cursor-pointer shrink-0 ${
+              renderChimeEnabled
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
+                : 'border-slate-200 dark:border-white/10 bg-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5'
+            }`}
+          >
+            {renderChimeEnabled ? (
+              <Bell className="w-3.5 h-3.5" />
+            ) : (
+              <BellOff className="w-3.5 h-3.5" />
+            )}
           </button>
 
           <button

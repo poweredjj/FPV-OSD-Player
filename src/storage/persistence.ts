@@ -21,6 +21,7 @@ const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
 const ASPECT_RATIO_KEY = 'fpv-osd-aspect-ratio';
 const PLAYLIST_SORT_KEY = 'fpv-osd-playlist-sort';
+const RENDER_CHIME_KEY = 'fpv-osd-render-chime';
 
 const DB_NAME = 'fpv-osd-player-cache';
 const DB_VERSION = 1;
@@ -492,6 +493,22 @@ export function savePlaylistSortMode(mode: PlaylistSortMode): void {
   }
 }
 
+export function loadRenderChimeEnabled(): boolean {
+  try {
+    return localStorage.getItem(RENDER_CHIME_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function saveRenderChimeEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(RENDER_CHIME_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
 export async function resetAllPersistedSettings(): Promise<void> {
   try {
     localStorage.removeItem(THEME_KEY);
@@ -502,6 +519,7 @@ export async function resetAllPersistedSettings(): Promise<void> {
     localStorage.removeItem(PLAYBACK_SPEED_KEY);
     localStorage.removeItem(ASPECT_RATIO_KEY);
     localStorage.removeItem(PLAYLIST_SORT_KEY);
+    localStorage.removeItem(RENDER_CHIME_KEY);
   } catch {
     // ignore
   }

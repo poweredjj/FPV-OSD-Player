@@ -33,7 +33,7 @@ npm run build
 
 ## Web app
 
-- **[poweredjj/FPV-OSD-Player](https://github.com/poweredjj/FPV-OSD-Player)** — Client-side web player and GPU video exporter based on the open-source `walksnail-osd-tool` ecosystem.
+[https://fpv-osd-player.vercel.app](https://fpv-osd-player.vercel.app)
 
 ---
 

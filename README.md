@@ -2,8 +2,6 @@
 
 A 100% client-side, GPU-accelerated web player and video exporter for **BetaFPV P1 / ArtLynk**, **Walksnail Avatar**, and **Caddx Ascent** FPV DVR recordings. Runs directly in the browser with zero server uploads and is ready for static deployment on Vercel.
 
-Repository: [https://github.com/poweredjj/FPV-OSD-Player](https://github.com/poweredjj/FPV-OSD-Player)
-
 ---
 
 ## Features
@@ -33,9 +31,14 @@ npm run build
 
 ---
 
-## Credits
+## Web app
 
 - **[poweredjj/FPV-OSD-Player](https://github.com/poweredjj/FPV-OSD-Player)** — Client-side web player and GPU video exporter based on the open-source `walksnail-osd-tool` ecosystem.
+
+---
+
+## Credits
+
 - **[avsaase/walksnail-osd-tool](https://github.com/avsaase/walksnail-osd-tool)** — Original Walksnail OSD tool, `.osd`/`.srt` format parsing, and rendering methodology.
 - **[ksielick/walksnail-osd-tool](https://github.com/ksielick/walksnail-osd-tool)** — ArtLynk / BetaFPV P1 SEI OSD extraction logic (`artlynk.rs`), firmware detection, and multi-page font atlas geometry rules.
 - **[SNEAKY_FPV](https://sites.google.com/view/sneaky-fpv/)** (Shannon M Baker) — Built-in HD OSD font packs (`Europa` default, `Ascent`, `Blinder`, `Clash`, `Conthrax`, `DJI`, `Hemi`, `Nexus`, `Scribble`, `Sphere` across `720p`, `1080p`, `1440p`, and `2160p`, including Night and Moonlight editions).

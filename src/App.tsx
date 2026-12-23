@@ -204,6 +204,8 @@ export default function App() {
   const diskAccessEnabledRef = useRef(false);
   diskAccessEnabledRef.current = diskAccessEnabled;
   const fallbackDiskDirRef = useRef<FsDirectoryHandle | null>(null);
+  const savedRenderOutputUrlsRef = useRef<Set<string>>(new Set());
+  const inFlightDiskSaveUrlsRef = useRef<Set<string>>(new Set());
   const savePlaylistArtifactRef = useRef<
     ((
       item: PlaylistItem,
@@ -2044,6 +2046,8 @@ export default function App() {
           if (!current) continue;
 
           if (current.progress.outputUrl) {
+            savedRenderOutputUrlsRef.current.delete(current.progress.outputUrl);
+            inFlightDiskSaveUrlsRef.current.delete(current.progress.outputUrl);
             URL.revokeObjectURL(current.progress.outputUrl);
           }
 
@@ -2152,8 +2156,11 @@ export default function App() {
               diskAccessEnabledRef.current &&
               result.outputUrl &&
               result.outputFileName &&
-              savePlaylistArtifactRef.current
+              savePlaylistArtifactRef.current &&
+              !savedRenderOutputUrlsRef.current.has(result.outputUrl) &&
+              !inFlightDiskSaveUrlsRef.current.has(result.outputUrl)
             ) {
+              inFlightDiskSaveUrlsRef.current.add(result.outputUrl);
               try {
                 const res = await fetch(result.outputUrl);
                 const blob = await res.blob();
@@ -2164,6 +2171,7 @@ export default function App() {
                   result.outputUrl
                 );
                 if (saved.savedToDisk) {
+                  savedRenderOutputUrlsRef.current.add(result.outputUrl);
                   showTrackBanner(`Saved to disk: ${saved.fileName}`);
                 }
               } catch (saveErr) {
@@ -2172,6 +2180,8 @@ export default function App() {
                     ? saveErr.message
                     : `Failed to save ${result.outputFileName} to disk.`
                 );
+              } finally {
+                inFlightDiskSaveUrlsRef.current.delete(result.outputUrl);
               }
             }
           } catch (err) {
@@ -2239,6 +2249,7 @@ export default function App() {
 
   const handleToggleDiskAccess = useCallback(async () => {
     if (diskAccessEnabledRef.current) {
+      diskAccessEnabledRef.current = false;
       setDiskAccessEnabled(false);
       showTrackBanner('Disk access disabled (browser downloads)');
       return;
@@ -2284,8 +2295,69 @@ export default function App() {
         return;
       }
 
+      diskAccessEnabledRef.current = true;
       setDiskAccessEnabled(true);
-      showTrackBanner('Disk access enabled (saving to video source folders)');
+
+      const unsavedDoneItems = playlistItemsRef.current.filter(
+        (it) =>
+          it.progress.status === 'done' &&
+          Boolean(it.progress.outputUrl) &&
+          Boolean(it.progress.outputFileName) &&
+          !savedRenderOutputUrlsRef.current.has(it.progress.outputUrl!) &&
+          !inFlightDiskSaveUrlsRef.current.has(it.progress.outputUrl!)
+      );
+
+      if (unsavedDoneItems.length === 0 || !savePlaylistArtifactRef.current) {
+        showTrackBanner('Disk access enabled (saving to video source folders)');
+        return;
+      }
+
+      let savedCount = 0;
+      let lastFileName = '';
+      let firstError: string | null = null;
+      for (const item of unsavedDoneItems) {
+        if (!diskAccessEnabledRef.current) break;
+        const url = item.progress.outputUrl;
+        const fileName = item.progress.outputFileName;
+        if (!url || !fileName) continue;
+        if (
+          savedRenderOutputUrlsRef.current.has(url) ||
+          inFlightDiskSaveUrlsRef.current.has(url)
+        ) {
+          continue;
+        }
+        inFlightDiskSaveUrlsRef.current.add(url);
+        try {
+          const res = await fetch(url);
+          const blob = await res.blob();
+          const saved = await savePlaylistArtifactRef.current(item, fileName, blob, url);
+          if (saved.savedToDisk) {
+            savedRenderOutputUrlsRef.current.add(url);
+            savedCount += 1;
+            lastFileName = saved.fileName;
+          }
+        } catch (saveErr) {
+          if (!firstError) {
+            firstError =
+              saveErr instanceof Error
+                ? saveErr.message
+                : `Failed to save ${fileName} to disk.`;
+          }
+        } finally {
+          inFlightDiskSaveUrlsRef.current.delete(url);
+        }
+      }
+
+      if (firstError) {
+        setToastError(firstError);
+      }
+      if (savedCount === 1) {
+        showTrackBanner(`Disk access enabled — saved: ${lastFileName}`);
+      } else if (savedCount > 1) {
+        showTrackBanner(`Disk access enabled — saved ${savedCount} rendered videos to disk`);
+      } else {
+        showTrackBanner('Disk access enabled (saving to video source folders)');
+      }
     } catch (err) {
       setToastError(
         err instanceof Error

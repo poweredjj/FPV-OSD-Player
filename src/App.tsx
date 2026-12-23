@@ -2275,7 +2275,10 @@ export default function App() {
     const item = playlistItemsRef.current.find((it) => it.id === activeId);
     if (!item) return;
     showTrackBanner(`Quick render started: ${item.file.name}`);
-    void runPlaylistRenderItems([activeId], { autoDownload: true });
+    if (renderChimeEnabledRef.current) {
+      unlockChimeAudio();
+    }
+    void runPlaylistRenderItems([activeId], { autoDownload: true, chime: 'single' });
   }, [isBatchRendering, runPlaylistRenderItems, showTrackBanner]);
 
   const handleToggleDiskAccess = useCallback(async () => {

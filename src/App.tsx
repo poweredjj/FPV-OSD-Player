@@ -204,6 +204,14 @@ export default function App() {
   const diskAccessEnabledRef = useRef(false);
   diskAccessEnabledRef.current = diskAccessEnabled;
   const fallbackDiskDirRef = useRef<FsDirectoryHandle | null>(null);
+  const savePlaylistArtifactRef = useRef<
+    ((
+      item: PlaylistItem,
+      desiredFileName: string,
+      blob: Blob,
+      existingUrl?: string
+    ) => Promise<{ savedToDisk: boolean; fileName: string }>) | null
+  >(null);
   const [trackBannerName, setTrackBannerName] = useState<string | null>(null);
 
   const [resetVersion, setResetVersion] = useState(0);
@@ -2140,6 +2148,31 @@ export default function App() {
             if (opts?.autoDownload && result.outputUrl && result.outputFileName) {
               triggerDownload(result.outputUrl, result.outputFileName);
               showTrackBanner(`Quick render saved: ${result.outputFileName}`);
+            } else if (
+              diskAccessEnabledRef.current &&
+              result.outputUrl &&
+              result.outputFileName &&
+              savePlaylistArtifactRef.current
+            ) {
+              try {
+                const res = await fetch(result.outputUrl);
+                const blob = await res.blob();
+                const saved = await savePlaylistArtifactRef.current(
+                  current,
+                  result.outputFileName,
+                  blob,
+                  result.outputUrl
+                );
+                if (saved.savedToDisk) {
+                  showTrackBanner(`Saved to disk: ${saved.fileName}`);
+                }
+              } catch (saveErr) {
+                setToastError(
+                  saveErr instanceof Error
+                    ? saveErr.message
+                    : `Failed to save ${result.outputFileName} to disk.`
+                );
+              }
             }
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Render failed.';
@@ -2312,6 +2345,7 @@ export default function App() {
     },
     [triggerDownload]
   );
+  savePlaylistArtifactRef.current = savePlaylistArtifact;
 
   const handleDownloadPlaylistItem = useCallback(
     async (item: PlaylistItem) => {

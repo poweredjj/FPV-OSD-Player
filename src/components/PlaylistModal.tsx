@@ -557,6 +557,11 @@ export function PlaylistModal({
         </div>
 
         <div className="flex items-center gap-2.5">
+          <div className="text-[10px] leading-tight text-right text-slate-500 dark:text-slate-400 select-text shrink-0">
+            <div>New videos will be written to original paths.</div>
+            <div>No file will be overwritten.</div>
+          </div>
+
           <button
             type="button"
             role="switch"
@@ -1065,7 +1070,7 @@ export function PlaylistModal({
                           </button>
                         )}
 
-                        {isDone && (
+                        {isDone && !diskAccessEnabled && (
                           <button
                             type="button"
                             onClick={() => onDownloadItem(item)}
@@ -1262,19 +1267,21 @@ export function PlaylistModal({
             </button>
           )}
 
-          <button
-            type="button"
-            disabled={doneCount === 0}
-            onClick={onDownloadAllDone}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
-              doneCount > 0 && !isBatchRendering
-                ? 'border-emerald-600 bg-emerald-600 text-white font-semibold hover:bg-emerald-500'
-                : 'border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#1A2029] font-medium hover:bg-slate-100 dark:hover:bg-[#232A36]'
-            }`}
-          >
-            <Download className={`w-3.5 h-3.5 ${doneCount > 0 && !isBatchRendering ? 'text-white' : 'text-emerald-500'}`} />
-            <span>Download all rendered videos ({doneCount})</span>
-          </button>
+          {!diskAccessEnabled && (
+            <button
+              type="button"
+              disabled={doneCount === 0}
+              onClick={onDownloadAllDone}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                doneCount > 0 && !isBatchRendering
+                  ? 'border-emerald-600 bg-emerald-600 text-white font-semibold hover:bg-emerald-500'
+                  : 'border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#1A2029] font-medium hover:bg-slate-100 dark:hover:bg-[#232A36]'
+              }`}
+            >
+              <Download className={`w-3.5 h-3.5 ${doneCount > 0 && !isBatchRendering ? 'text-white' : 'text-emerald-500'}`} />
+              <span>Download all rendered videos ({doneCount})</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

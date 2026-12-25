@@ -353,6 +353,8 @@ export class WebCodecsVideoPlayer {
   private anchorMediaSec = 0;
   private anchorWallMs = 0;
   private pausedMediaSec = 0;
+  private isBuffering = false;
+  private bufferingMediaSec = 0;
   private lastEmittedTimeSec = -1;
   private lastUiTimeEmitMs = 0;
 
@@ -802,6 +804,9 @@ export class WebCodecsVideoPlayer {
       this.needsKeyframe = true;
       this.decoderFlushed = false;
       this.minPresentPtsUs = monotonicFloorUs;
+      if (this.isPlaying) {
+        this.enterBuffering(monotonicFloorUs / 1_000_000);
+      }
       return;
     }
 
@@ -817,6 +822,7 @@ export class WebCodecsVideoPlayer {
     if (nextSyncIdx === null) {
       this.decodeCursor = this.videoSamples.length;
       this.minPresentPtsUs = monotonicFloorUs;
+      this.isBuffering = false;
       return;
     }
 
@@ -826,14 +832,36 @@ export class WebCodecsVideoPlayer {
     this.lastSubmittedSampleIdx = nextSyncIdx - 1;
     this.minPresentPtsUs = Math.max(monotonicFloorUs, nextSyncCtsUs);
 
-    // Skip over dead unrecoverable gap immediately instead of freezing until the clock catches up.
-    if (this.isPlaying && nextSyncCtsUs > nowUs + 250_000) {
-      const nextSyncSec = Math.min(this.durationSec || nextSyncCtsUs / 1_000_000, nextSyncCtsUs / 1_000_000);
-      this.anchorMediaSec = nextSyncSec;
-      this.anchorWallMs = performance.now();
-      this.pausedMediaSec = nextSyncSec;
-      this.resyncAudioPlayback(nextSyncSec);
-      this.emitTimeNow(nextSyncSec);
+    // Pin the clock at the next decodable keyframe while decoding it so we don't skip past it.
+    if (this.isPlaying) {
+      const resumeSec = Math.min(
+        this.durationSec || nextSyncCtsUs / 1_000_000,
+        this.minPresentPtsUs / 1_000_000
+      );
+      this.pausedMediaSec = resumeSec;
+      this.enterBuffering(resumeSec);
+      this.emitTimeNow(resumeSec);
+    }
+  }
+
+  private enterBuffering(mediaSec: number): void {
+    const clamped = Math.max(0, Math.min(this.durationSec || mediaSec, mediaSec));
+    this.isBuffering = true;
+    this.bufferingMediaSec = clamped;
+    this.anchorMediaSec = clamped;
+    this.anchorWallMs = performance.now();
+    this.stopAudioPlayback();
+  }
+
+  private exitBuffering(resumeMediaSec: number): void {
+    if (!this.isBuffering) return;
+    const clamped = Math.max(0, Math.min(this.durationSec || resumeMediaSec, resumeMediaSec));
+    this.isBuffering = false;
+    this.bufferingMediaSec = clamped;
+    this.anchorMediaSec = clamped;
+    this.anchorWallMs = performance.now();
+    if (this.isPlaying) {
+      this.resyncAudioPlayback(clamped);
     }
   }
 
@@ -884,6 +912,9 @@ export class WebCodecsVideoPlayer {
   public getCurrentTimeSec(): number {
     if (!this.isPlaying) {
       return this.pausedMediaSec;
+    }
+    if (this.isBuffering) {
+      return this.bufferingMediaSec;
     }
     const elapsedSec = Math.max(0, (performance.now() - this.anchorWallMs) / 1000);
     return Math.min(this.durationSec, Math.max(0, this.anchorMediaSec + elapsedSec * this.playbackSpeed));
@@ -937,13 +968,20 @@ export class WebCodecsVideoPlayer {
       }
     }
 
-    this.prepareAudioForPlay(startSec);
+    if (this.isBuffering) {
+      if (this.hasPlayableAudio() && !this.muted && this.volume > 0 && this.playbackSpeed <= 4 && this.playbackSpeed >= 0.25) {
+        this.ensureAudioContext();
+      }
+    } else {
+      this.prepareAudioForPlay(startSec);
+    }
     this.startLoop();
   }
 
   public pause(): void {
     if (!this.isPlaying) return;
     this.pausedMediaSec = this.getCurrentTimeSec();
+    this.isBuffering = false;
     this.isPlaying = false;
     this.stopAudioPlayback();
     this.stopLoop();
@@ -960,7 +998,9 @@ export class WebCodecsVideoPlayer {
       this.anchorMediaSec = nowSec;
       this.anchorWallMs = performance.now();
       this.playbackSpeed = safeSpeed;
-      this.resyncAudioPlayback(nowSec);
+      if (!this.isBuffering) {
+        this.resyncAudioPlayback(nowSec);
+      }
     } else {
       this.playbackSpeed = safeSpeed;
     }
@@ -1012,7 +1052,9 @@ export class WebCodecsVideoPlayer {
       this.anchorWallMs = performance.now();
       this.pausedMediaSec = clamped;
       this.resetDecodePipelineForTime(clamped);
-      this.resyncAudioPlayback(clamped);
+      if (!this.isBuffering) {
+        this.resyncAudioPlayback(clamped);
+      }
       this.emitTimeNow(clamped);
       void this.pumpVideoDecoder();
       return;
@@ -1276,6 +1318,9 @@ export class WebCodecsVideoPlayer {
     this.needsKeyframe = true;
     this.decoderFlushed = false;
     this.minPresentPtsUs = Math.max(0, targetUs - 25_000);
+    if (this.isPlaying) {
+      this.enterBuffering(targetSec);
+    }
   }
 
   private startLoop(): void {
@@ -1314,26 +1359,49 @@ export class WebCodecsVideoPlayer {
         q[0].timestampUs > nowUs - 16_000;
 
       if (!waitingForReorder) {
-        while (q.length >= 2 && q[1].timestampUs <= nowUs) {
-          const skipped = q.shift()!;
-          skipped.frame.close();
-        }
-        if (q.length >= 1 && q[0].timestampUs <= nowUs + 8_000) {
-          const next = q.shift()!;
-          this.minPresentPtsUs = 0;
-          this.lastPresentedPtsUs = next.timestampUs;
-          this.lastRenderedFramePtsUs = next.timestampUs;
-          this.hasDisplayedInitialFrame = true;
-          try {
-            this.cb.onFrame(next.frame, next.timestampUs / 1000);
-          } finally {
-            next.frame.close();
+        if (this.isBuffering) {
+          if (q.length >= 1) {
+            const next = q.shift()!;
+            this.minPresentPtsUs = 0;
+            this.lastPresentedPtsUs = next.timestampUs;
+            this.lastRenderedFramePtsUs = next.timestampUs;
+            this.hasDisplayedInitialFrame = true;
+            this.exitBuffering(next.timestampUs / 1_000_000);
+            try {
+              this.cb.onFrame(next.frame, next.timestampUs / 1000);
+            } finally {
+              next.frame.close();
+            }
+          } else if (
+            this.decodeCursor >= this.videoSamples.length &&
+            decoderQueue === 0
+          ) {
+            this.exitBuffering(this.bufferingMediaSec);
+          }
+        } else {
+          while (q.length >= 2 && q[1].timestampUs <= nowUs) {
+            const skipped = q.shift()!;
+            skipped.frame.close();
+          }
+          if (q.length >= 1 && q[0].timestampUs <= nowUs + 8_000) {
+            const next = q.shift()!;
+            this.minPresentPtsUs = 0;
+            this.lastPresentedPtsUs = next.timestampUs;
+            this.lastRenderedFramePtsUs = next.timestampUs;
+            this.hasDisplayedInitialFrame = true;
+            try {
+              this.cb.onFrame(next.frame, next.timestampUs / 1000);
+            } finally {
+              next.frame.close();
+            }
           }
         }
       }
 
       void this.pumpVideoDecoder();
-      void this.pumpAudioDecoder(nowSec);
+      if (!this.isBuffering) {
+        void this.pumpAudioDecoder(nowSec);
+      }
 
       if (this.durationSec > 0) {
         const trimmed = isClipTrimmed(this.clipStartSec, this.clipEndSec, this.durationSec);
@@ -1344,7 +1412,9 @@ export class WebCodecsVideoPlayer {
             this.anchorWallMs = performance.now();
             this.pausedMediaSec = eff.startSec;
             this.resetDecodePipelineForTime(eff.startSec);
-            this.resyncAudioPlayback(eff.startSec);
+            if (!this.isBuffering) {
+              this.resyncAudioPlayback(eff.startSec);
+            }
             this.emitTimeNow(eff.startSec);
             void this.pumpVideoDecoder();
             this.rafId = requestAnimationFrame(tick);
@@ -1399,12 +1469,13 @@ export class WebCodecsVideoPlayer {
         const nowUs = this.getCurrentTimeSec() * 1_000_000;
         const nextSample = this.videoSamples[this.decodeCursor];
 
-        // Only jump to a newer keyframe if decoding genuinely stalled (>500ms behind clock)
-        // and the decoded queue is empty — avoiding spurious resets on B-frame DTS/CTS jitter.
+        // Only jump to a newer keyframe if decoding genuinely stalled (>1.2s behind clock)
+        // while NOT buffering after a seek/play/recovery — avoiding spurious GOP skips on large files.
         if (
-          nowUs - nextSample.ctsUs > 500_000 &&
+          !this.isBuffering &&
+          nowUs - nextSample.ctsUs > 1_200_000 &&
           this.decodedQueue.length === 0 &&
-          this.videoDecoder.decodeQueueSize <= 2
+          this.videoDecoder.decodeQueueSize <= 1
         ) {
           const newerSyncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, nowUs);
           if (newerSyncIdx > this.decodeCursor + 4) {

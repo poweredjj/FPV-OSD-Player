@@ -259,6 +259,22 @@ function findLastSyncBefore(
   return best;
 }
 
+function findFirstSyncAfter(syncIndices: number[], afterIdx: number): number | null {
+  let lo = 0;
+  let hi = syncIndices.length - 1;
+  let ans: number | null = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (syncIndices[mid] > afterIdx) {
+      ans = syncIndices[mid];
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return ans;
+}
+
 function findFirstSampleNearTime(samples: VideoSampleMeta[], targetUs: number): number {
   if (samples.length === 0) return 0;
   // Walk/scan near target cleanly (B-frame CTS can jitter slightly vs DTS)
@@ -311,6 +327,8 @@ export class WebCodecsVideoPlayer {
 
   private videoDecoder: VideoDecoder | null = null;
   private videoConfig: VideoDecoderConfig | null = null;
+  private softwareVideoConfig: VideoDecoderConfig | null = null;
+  private usingSoftwareFallback = false;
   private videoReader: RollingFileSampleReader;
 
   private audioDecoder: AudioDecoder | null = null;
@@ -339,6 +357,8 @@ export class WebCodecsVideoPlayer {
   private lastUiTimeEmitMs = 0;
 
   private decodeCursor = 0;
+  private currentGopSyncIdx = 0;
+  private lastSubmittedSampleIdx = -1;
   private decodeEpoch = 0;
   private needsKeyframe = true;
   private decoderFlushed = false;
@@ -554,6 +574,37 @@ export class WebCodecsVideoPlayer {
       }
 
       this.videoConfig = supportedConfig;
+      if (supportedConfig.hardwareAcceleration === 'prefer-software') {
+        this.softwareVideoConfig = supportedConfig;
+        this.usingSoftwareFallback = true;
+      } else {
+        const swCandidates: VideoDecoderConfig[] = [
+          {
+            codec: vTrack.codec,
+            codedWidth: this.width,
+            codedHeight: this.height,
+            description,
+            hardwareAcceleration: 'prefer-software',
+          },
+          {
+            codec: vTrack.codec,
+            description,
+            hardwareAcceleration: 'prefer-software',
+          },
+        ];
+        for (const cfg of swCandidates) {
+          try {
+            const check = await VideoDecoder.isConfigSupported(cfg);
+            if (check.supported) {
+              this.softwareVideoConfig = cfg;
+              break;
+            }
+          } catch {
+            // try next
+          }
+        }
+      }
+      if (this.destroyed) return;
       this.createVideoDecoder();
 
       // Optional non-blocking AAC or QuickTime PCM audio setup
@@ -645,19 +696,20 @@ export class WebCodecsVideoPlayer {
   }
 
   private createVideoDecoder(): void {
-    if (this.videoDecoder) {
+    const prevDecoder = this.videoDecoder;
+    this.videoDecoder = null;
+    if (prevDecoder) {
+      prevDecoder.ondequeue = null;
       try {
-        this.videoDecoder.close();
+        prevDecoder.close();
       } catch {
         // ignore
       }
     }
 
-    const epochSnapshot = () => this.decodeEpoch;
-
-    this.videoDecoder = new VideoDecoder({
+    const decoder = new VideoDecoder({
       output: (frame) => {
-        if (this.destroyed) {
+        if (this.destroyed || this.videoDecoder !== decoder) {
           frame.close();
           return;
         }
@@ -701,18 +753,22 @@ export class WebCodecsVideoPlayer {
         }
       },
       error: () => {
-        if (this.destroyed) return;
-        const curEpoch = epochSnapshot();
-        if (curEpoch !== this.decodeEpoch) return;
+        if (this.destroyed || this.videoDecoder !== decoder) return;
         this.recoverDecoderToNextSync();
       },
     });
 
+    this.videoDecoder = decoder;
     if (this.videoConfig) {
-      this.videoDecoder.configure(this.videoConfig);
+      decoder.configure(this.videoConfig);
     }
-    this.videoDecoder.ondequeue = () => {
-      if (this.isPlaying && !this.destroyed && (this.videoDecoder?.decodeQueueSize ?? 99) < 8) {
+    decoder.ondequeue = () => {
+      if (
+        this.isPlaying &&
+        !this.destroyed &&
+        this.videoDecoder === decoder &&
+        decoder.decodeQueueSize < 8
+      ) {
         void this.pumpVideoDecoder();
       }
     };
@@ -721,21 +777,64 @@ export class WebCodecsVideoPlayer {
   }
 
   private recoverDecoderToNextSync(): void {
-    if (!this.videoDecoder || !this.videoConfig || this.destroyed) return;
+    if (!this.videoConfig || this.destroyed) return;
     this.decodeEpoch++;
     this.clearDecodedQueue();
-    try {
-      this.videoDecoder.reset();
-      this.videoDecoder.configure(this.videoConfig);
-    } catch {
+
+    const nowUs = Math.max(0, Math.round(this.getCurrentTimeSec() * 1_000_000));
+    const monotonicFloorUs = Math.max(
+      this.minPresentPtsUs,
+      this.lastPresentedPtsUs >= 0 ? this.lastPresentedPtsUs + 1 : 0,
+      nowUs
+    );
+
+    // Hardware decoders often error out on FPV RF glitches (e.g. frame_num gaps with
+    // gaps_in_frame_num_allowed_flag=0) that software decoders conceal cleanly.
+    // Switch once to prefer-software while keeping presentation strictly monotonic.
+    if (!this.usingSoftwareFallback && this.softwareVideoConfig) {
+      this.usingSoftwareFallback = true;
+      this.videoConfig = this.softwareVideoConfig;
       this.createVideoDecoder();
+      const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, monotonicFloorUs);
+      this.decodeCursor = syncIdx;
+      this.currentGopSyncIdx = syncIdx;
+      this.lastSubmittedSampleIdx = syncIdx - 1;
+      this.needsKeyframe = true;
+      this.decoderFlushed = false;
+      this.minPresentPtsUs = monotonicFloorUs;
+      return;
     }
-    const targetUs = this.getCurrentTimeSec() * 1_000_000;
-    const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, targetUs);
-    this.decodeCursor = syncIdx;
+
+    // Never jump backward to an earlier keyframe — that causes an infinite loop on the same
+    // glitchy sample. Strictly advance forward to the next keyframe (or end of stream).
+    const failedBaseIdx = Math.max(this.currentGopSyncIdx, this.lastSubmittedSampleIdx);
+    const nextSyncIdx = findFirstSyncAfter(this.syncIndices, failedBaseIdx);
+
+    this.createVideoDecoder();
     this.needsKeyframe = true;
     this.decoderFlushed = false;
-    this.lastPresentedPtsUs = -1;
+
+    if (nextSyncIdx === null) {
+      this.decodeCursor = this.videoSamples.length;
+      this.minPresentPtsUs = monotonicFloorUs;
+      return;
+    }
+
+    const nextSyncCtsUs = this.videoSamples[nextSyncIdx].ctsUs;
+    this.decodeCursor = nextSyncIdx;
+    this.currentGopSyncIdx = nextSyncIdx;
+    this.lastSubmittedSampleIdx = nextSyncIdx - 1;
+    this.minPresentPtsUs = Math.max(monotonicFloorUs, nextSyncCtsUs);
+
+    // Skip over dead unrecoverable gap immediately instead of freezing until the clock catches up.
+    if (this.isPlaying && nextSyncCtsUs > nowUs + 250_000) {
+      const nextSyncSec = Math.min(this.durationSec || nextSyncCtsUs / 1_000_000, nextSyncCtsUs / 1_000_000);
+      this.anchorMediaSec = nextSyncSec;
+      this.anchorWallMs = performance.now();
+      this.pausedMediaSec = nextSyncSec;
+      this.resyncAudioPlayback(nextSyncSec);
+      this.emitTimeNow(nextSyncSec);
+    }
   }
 
   private clearDecodedQueue(): void {
@@ -774,6 +873,8 @@ export class WebCodecsVideoPlayer {
         this.createVideoDecoder();
       }
       this.decodeCursor = firstIdx;
+      this.currentGopSyncIdx = firstIdx;
+      this.lastSubmittedSampleIdx = firstIdx - 1;
       this.needsKeyframe = true;
       this.decoderFlushed = false;
       this.lastPresentedPtsUs = -1;
@@ -1170,6 +1271,8 @@ export class WebCodecsVideoPlayer {
     }
 
     this.decodeCursor = syncIdx;
+    this.currentGopSyncIdx = syncIdx;
+    this.lastSubmittedSampleIdx = syncIdx - 1;
     this.needsKeyframe = true;
     this.decoderFlushed = false;
     this.minPresentPtsUs = Math.max(0, targetUs - 25_000);
@@ -1315,9 +1418,13 @@ export class WebCodecsVideoPlayer {
             const syncCtsUs = this.videoSamples[newerSyncIdx].ctsUs;
             this.clearDecodedQueue();
             this.decodeCursor = newerSyncIdx;
+            this.currentGopSyncIdx = newerSyncIdx;
+            this.lastSubmittedSampleIdx = newerSyncIdx - 1;
             this.needsKeyframe = true;
-            this.minPresentPtsUs = syncCtsUs;
-            this.lastPresentedPtsUs = -1;
+            this.minPresentPtsUs = Math.max(
+              syncCtsUs,
+              this.lastPresentedPtsUs >= 0 ? this.lastPresentedPtsUs + 1 : 0
+            );
             continue;
           }
         }
@@ -1339,6 +1446,7 @@ export class WebCodecsVideoPlayer {
         }
 
         const epochAtRead = this.decodeEpoch;
+        const sampleIdx = this.decodeCursor;
         const bytes = await this.videoReader.readSample(s.offset, s.size, true);
         if (
           this.destroyed ||
@@ -1350,6 +1458,10 @@ export class WebCodecsVideoPlayer {
         }
 
         if (bytes.byteLength > 0) {
+          if (s.isSync) {
+            this.currentGopSyncIdx = sampleIdx;
+          }
+          this.lastSubmittedSampleIdx = sampleIdx;
           try {
             this.videoDecoder.decode(
               new EncodedVideoChunk({

@@ -24,6 +24,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['Z'], description: 'Previous video in playlist' },
       { keys: ['X'], description: 'Next video in playlist' },
       { keys: ['L'], description: 'Toggle playlist' },
+      { keys: ['↑', '↓'], description: 'Previous / next video (playlist open)' },
     ],
   },
   {

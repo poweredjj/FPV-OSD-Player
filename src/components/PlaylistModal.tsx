@@ -275,6 +275,53 @@ export function PlaylistModal({
     return () => document.removeEventListener('fullscreenchange', syncFullscreen);
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (items.length === 0) return;
+      e.preventDefault();
+      const curIdx = activeItemId ? items.findIndex((it) => it.id === activeItemId) : -1;
+      const nextIdx =
+        curIdx < 0
+          ? e.key === 'ArrowDown'
+            ? 0
+            : items.length - 1
+          : e.key === 'ArrowDown'
+            ? Math.min(items.length - 1, curIdx + 1)
+            : Math.max(0, curIdx - 1);
+      const nextItem = items[nextIdx];
+      if (nextItem && nextItem.id !== activeItemId) {
+        onSelectItem(nextItem.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeItemId, items, onSelectItem, open]);
+
+  useEffect(() => {
+    if (!open || !activeItemId || !asideRef.current) return;
+    const escaped =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(activeItemId)
+        : activeItemId.replace(/"/g, '\\"');
+    const el = asideRef.current.querySelector(`[data-playlist-item-id="${escaped}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeItemId, fullscreenEl, open]);
+
   if (!open) return null;
 
   const totalDurationSec = items.reduce(
@@ -818,6 +865,7 @@ export function PlaylistModal({
                   setDropTarget(null);
                   setHoveredFileItemId(null);
                 }}
+                data-playlist-item-id={item.id}
                 onClick={() => onSelectItem(item.id)}
                 className={`relative rounded-md border overflow-hidden cursor-pointer transition-all ${
                   isDraggingThis ? 'opacity-45' : ''

@@ -2684,6 +2684,27 @@ export default function App() {
   const hasPrevVideo = activePlaylistIndex > 0;
   const hasNextVideo = activePlaylistIndex >= 0 && activePlaylistIndex + 1 < playlistItems.length;
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key.toLowerCase() !== 'l') return;
+      e.preventDefault();
+      setPlaylistOpen((prev) => !prev);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const playlistTimelineStats = useMemo(() => {
     const count = playlistItems.length;
     if (count === 0) return null;

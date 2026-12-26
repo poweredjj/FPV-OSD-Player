@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   BellOff,
@@ -258,6 +259,22 @@ export function PlaylistModal({
     return () => window.removeEventListener('resize', onWindowResize);
   }, []);
 
+  const [fullscreenEl, setFullscreenEl] = useState<HTMLElement | null>(() =>
+    typeof document !== 'undefined' && document.fullscreenElement instanceof HTMLElement
+      ? document.fullscreenElement
+      : null
+  );
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setFullscreenEl(
+        document.fullscreenElement instanceof HTMLElement ? document.fullscreenElement : null
+      );
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
   if (!open) return null;
 
   const totalDurationSec = items.reduce(
@@ -438,7 +455,7 @@ export function PlaylistModal({
     }, 1600);
   };
 
-  return (
+  const modalNode = (
     <aside
       ref={asideRef}
       role="dialog"
@@ -1391,4 +1408,6 @@ export function PlaylistModal({
       </div>
     </aside>
   );
+
+  return fullscreenEl ? createPortal(modalNode, fullscreenEl) : modalNode;
 }

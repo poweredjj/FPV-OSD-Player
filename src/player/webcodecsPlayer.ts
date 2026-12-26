@@ -478,7 +478,6 @@ export class WebCodecsVideoPlayer {
           duration: number;
           timescale: number;
           is_sync: boolean;
-          description_index?: number;
         }>;
       };
       const rawSamples = rawTrak?.samples;
@@ -488,11 +487,9 @@ export class WebCodecsVideoPlayer {
       }
 
       const vTimescale = vTrack.timescale || rawSamples[0]?.timescale || 90000;
-      const baseScanLimit = Math.min(rawSamples.length, 64);
       let minCts = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < baseScanLimit; i++) {
-        const c = rawSamples[i].cts;
-        if (Number.isFinite(c) && c < minCts) minCts = c;
+      for (let i = 0; i < rawSamples.length; i++) {
+        if (rawSamples[i].cts < minCts) minCts = rawSamples[i].cts;
       }
       const baseCts =
         Number.isFinite(minCts) && (minCts < 0 || minCts < 0.5 * vTimescale) ? minCts : 0;
@@ -504,11 +501,8 @@ export class WebCodecsVideoPlayer {
       for (let i = 0; i < rawSamples.length; i++) {
         const s = rawSamples[i];
         const ts = s.timescale || vTimescale;
-        const safeDts = Number.isFinite(s.dts) ? s.dts : 0;
-        const safeCts = Number.isFinite(s.cts) ? s.cts : safeDts;
-        const ctsUs = Math.max(0, Math.round(((safeCts - baseCts) / ts) * 1_000_000));
-        const safeDur = Number.isFinite(s.duration) && s.duration > 0 ? s.duration : 0;
-        const durationUs = Math.max(1, Math.round((safeDur / ts) * 1_000_000));
+        const ctsUs = Math.max(0, Math.round(((s.cts - baseCts) / ts) * 1_000_000));
+        const durationUs = Math.max(1, Math.round((s.duration / ts) * 1_000_000));
         const isSync = Boolean(s.is_sync);
         if (isSync) syncIndices.push(i);
         if (ctsUs + durationUs > maxEndUs) maxEndUs = ctsUs + durationUs;
@@ -1417,8 +1411,8 @@ export class WebCodecsVideoPlayer {
         preRoll.frame.close();
       }
 
-      // If decoder still has B-frame chunks in flight, wait briefly for up to 3 frames
-      // so earlier B-frames settle before presenting a P/I frame.
+      // If decoder still has B-frame chunks in flight and the queue only holds 1-2 future frames,
+      // wait briefly so an earlier B-frame can enter the sorted queue before presenting a P/I frame.
       const decoderQueue = this.videoDecoder?.decodeQueueSize ?? 0;
       const waitingForReorder =
         q.length >= 1 &&
@@ -1589,10 +1583,7 @@ export class WebCodecsVideoPlayer {
         if (nextSample.ctsUs > nowUs + lookaheadUs) {
           break;
         }
-        if (
-          this.videoDecoder.decodeQueueSize >= 10 ||
-          this.decodedQueue.length >= 16
-        ) {
+        if (this.videoDecoder.decodeQueueSize >= 10 || this.decodedQueue.length >= 16) {
           break;
         }
 

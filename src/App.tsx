@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { CreditsModal } from './components/CreditsModal';
 import { InfoModal } from './components/InfoModal';
 import { KeyShortcutsModal } from './components/KeyShortcutsModal';
@@ -462,7 +462,7 @@ export default function App() {
     trackBannerTimerRef.current = window.setTimeout(() => {
       trackBannerTimerRef.current = null;
       setTrackBannerName(null);
-    }, 1000);
+    }, 2000);
   }, []);
 
   // Unified live <-> active playlist item updaters
@@ -2684,6 +2684,27 @@ export default function App() {
   const hasPrevVideo = activePlaylistIndex > 0;
   const hasNextVideo = activePlaylistIndex >= 0 && activePlaylistIndex + 1 < playlistItems.length;
 
+  const playlistTimelineStats = useMemo(() => {
+    const count = playlistItems.length;
+    if (count === 0) return null;
+    let totalDurationSec = 0;
+    let precedingDurationSec = 0;
+    for (let i = 0; i < count; i++) {
+      const dur = playlistItems[i].videoInfo?.durationSec;
+      const safeDur = typeof dur === 'number' && Number.isFinite(dur) && dur > 0 ? dur : 0;
+      totalDurationSec += safeDur;
+      if (activePlaylistIndex >= 0 && i < activePlaylistIndex) {
+        precedingDurationSec += safeDur;
+      }
+    }
+    return {
+      index: activePlaylistIndex >= 0 ? activePlaylistIndex + 1 : 0,
+      count,
+      precedingDurationSec,
+      totalDurationSec,
+    };
+  }, [activePlaylistIndex, playlistItems]);
+
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0D10] text-slate-900 dark:text-slate-100">
       <TopBar
@@ -2778,6 +2799,7 @@ export default function App() {
           isPlayerPlayingRef.current = playing;
         }}
         trackBannerName={trackBannerName}
+        playlistTimeline={playlistTimelineStats}
         clipStartSec={clipStartSec}
         clipEndSec={clipEndSec}
         onChangeClipRange={updateClipRange}

@@ -94,6 +94,12 @@ interface PlayerViewportProps {
   onVideoEnded?: () => void;
   onPlayStateChange?: (playing: boolean) => void;
   trackBannerName?: string | null;
+  playlistTimeline?: {
+    index: number;
+    count: number;
+    precedingDurationSec: number;
+    totalDurationSec: number;
+  } | null;
   clipStartSec?: number | null;
   clipEndSec?: number | null;
   onChangeClipRange?: (next: { startSec: number | null; endSec: number | null }) => void;
@@ -153,6 +159,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     onVideoEnded,
     onPlayStateChange,
     trackBannerName = null,
+    playlistTimeline = null,
     clipStartSec = null,
     clipEndSec = null,
     onChangeClipRange,
@@ -2035,7 +2042,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
               {/* Control Row */}
               <div className="flex items-center justify-between gap-4 text-white">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
                   {showPlaylistNav && (
                     <button
                       type="button"
@@ -2047,7 +2054,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                       }}
                       aria-label="Previous video"
                       title="Previous video"
-                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
                     >
                       <SkipBack className="w-4 h-4" />
                     </button>
@@ -2061,7 +2068,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                       togglePlay();
                     }}
                     aria-label={isPlaying ? 'Pause' : 'Play'}
-                    className="p-1.5 rounded-md hover:bg-white/15 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-md hover:bg-white/15 transition-colors cursor-pointer shrink-0"
                   >
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   </button>
@@ -2077,19 +2084,52 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                       }}
                       aria-label="Next video"
                       title="Next video"
-                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1.5 rounded-md hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
                     >
                       <SkipForward className="w-4 h-4" />
                     </button>
                   )}
 
-                  <span className="text-xs font-mono tabular-nums text-slate-200">
+                  <span className="text-xs font-mono tabular-nums text-slate-200 whitespace-nowrap shrink-0">
                     {formatTimecode(currentTime)} <span className="text-slate-400">/</span>{' '}
                     {formatTimecode(duration)}
+                    {playlistTimeline && playlistTimeline.index > 0 && (() => {
+                      const effectiveTotalSec = Math.max(
+                        playlistTimeline.totalDurationSec,
+                        playlistTimeline.precedingDurationSec + duration
+                      );
+                      const cumulativeCurrentSec = Math.min(
+                        effectiveTotalSec,
+                        playlistTimeline.precedingDurationSec + Math.max(0, currentTime)
+                      );
+                      return (
+                        <span className="text-slate-300/90 ml-1.5">
+                          ({formatTimecode(cumulativeCurrentSec)}{' '}
+                          <span className="text-slate-400">/</span>{' '}
+                          {formatTimecode(effectiveTotalSec)})
+                        </span>
+                      );
+                    })()}
                   </span>
+
+                  {videoFile?.name && (
+                    <div className="flex items-center gap-2 min-w-0 overflow-hidden text-xs text-slate-200/90">
+                      <span
+                        className="truncate min-w-0"
+                        title={videoFile.name}
+                      >
+                        {videoFile.name}
+                      </span>
+                      {playlistTimeline && playlistTimeline.index > 0 && (
+                        <span className="font-mono tabular-nums text-slate-300 shrink-0 whitespace-nowrap">
+                          {playlistTimeline.index}/{playlistTimeline.count}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                   {/* Playback Speed Selector */}
                   <select
                     aria-label="Playback speed"

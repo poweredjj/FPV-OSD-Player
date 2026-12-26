@@ -210,7 +210,7 @@ export function sanitizeMoovBufferForMp4Box(ab: ArrayBuffer): ArrayBuffer {
     const sampleCount = srcView.getUint32(stsz.dataStart + 8, false);
     const isPcmAudio =
       PCM_AUDIO_CODECS.has(firstEntryType) ||
-      (handlerType === 'soun' && sampleCount > 100_000);
+      (handlerType === 'soun' && sampleCount > 500_000);
 
     if (isPcmAudio && sampleCount > 0) {
       if (!copy) {

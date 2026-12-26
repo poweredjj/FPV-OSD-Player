@@ -229,6 +229,37 @@ function formatCelsiusUnit(raw: string): string {
   return `${trimmed}°C`;
 }
 
+function formatFlightTime(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+
+  const colonMatch = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(trimmed);
+  if (colonMatch) {
+    let totalSec = 0;
+    if (colonMatch[3] !== undefined) {
+      totalSec =
+        Number(colonMatch[1]) * 3600 +
+        Number(colonMatch[2]) * 60 +
+        Number(colonMatch[3]);
+    } else {
+      totalSec = Number(colonMatch[1]) * 60 + Number(colonMatch[2]);
+    }
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  const secMatch = /^(\d+(?:\.\d+)?)\s*(?:s|sec)?$/i.exec(trimmed);
+  if (secMatch) {
+    const totalSec = Math.max(0, Math.floor(Number(secMatch[1])));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  return trimmed;
+}
+
 export function buildSrtRenderTokens(
   cue: SrtCue,
   hiddenFields: string[],
@@ -282,7 +313,7 @@ export function buildSrtRenderTokens(
       continue;
     }
     if (keyLower === 'flighttime') {
-      tokens.push({ kind: 'flighttime', value: val });
+      tokens.push({ kind: 'flighttime', value: formatFlightTime(val) });
       continue;
     }
     if (keyLower === 'delay') {

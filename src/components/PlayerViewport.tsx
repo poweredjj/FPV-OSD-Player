@@ -692,6 +692,17 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     };
   }, [drawCurrentOverlay, isPlaying, useFallbackVideo, videoUrl]);
 
+  // Keep fallback <video> volume, mute, and speed synced without retriggering auto-play
+  useEffect(() => {
+    if (!useFallbackVideo) return;
+    const video = videoRef.current;
+    if (!video || !videoUrl) return;
+    video.volume = volume;
+    video.muted = muted;
+    video.playbackRate = playbackSpeed;
+    video.preservesPitch = false;
+  }, [muted, playbackSpeed, useFallbackVideo, videoUrl, volume]);
+
   // Auto-play fallback <video> if active AND autoPlayOnLoad is requested
   useEffect(() => {
     if (!useFallbackVideo) return;
@@ -699,11 +710,6 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     if (!video || !videoUrl) return;
 
     setPlaybackError(null);
-    video.volume = volume;
-    video.muted = muted;
-    video.playbackRate = playbackSpeed;
-    video.preservesPitch = false;
-
     if (!autoPlayOnLoad) return;
 
     const playAttempt = video.play();
@@ -714,7 +720,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         video.play().catch(() => {});
       });
     }
-  }, [autoPlayOnLoad, muted, playbackSpeed, useFallbackVideo, videoUrl, volume]);
+  }, [autoPlayOnLoad, useFallbackVideo, videoUrl]);
 
   const resetDesktopHideTimer = useCallback(() => {
     if (isFullscreenRef.current) return;

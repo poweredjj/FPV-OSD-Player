@@ -166,9 +166,10 @@ export function OsdOptionsModal({
   };
 
   const toggleSrtField = (field: string) => {
-    const exists = options.hiddenSrtFields.includes(field);
+    const lower = field.toLowerCase();
+    const exists = options.hiddenSrtFields.some((f) => f.toLowerCase() === lower);
     const nextHidden = exists
-      ? options.hiddenSrtFields.filter((f) => f !== field)
+      ? options.hiddenSrtFields.filter((f) => f.toLowerCase() !== lower)
       : [...options.hiddenSrtFields, field];
     update({ hiddenSrtFields: nextHidden });
   };
@@ -1056,7 +1057,9 @@ export function OsdOptionsModal({
               </div>
               <div className="flex flex-col gap-1.5">
                 {allSrtFields.map((field, idx) => {
-                  const visible = !options.hiddenSrtFields.includes(field);
+                  const visible = !options.hiddenSrtFields.some(
+                    (f) => f.toLowerCase() === field.toLowerCase()
+                  );
                   const isDraggingThis = draggedSrtIdx === idx;
                   const showDropBefore =
                     srtDropTarget?.index === idx && srtDropTarget.pos === 'before';
@@ -1162,7 +1165,7 @@ export function OsdOptionsModal({
                 osdOutlineThickness: 3,
                 osdOutlineColor: '#000000',
                 osdOutlineOpacity: 1,
-                hiddenSrtFields: [],
+                hiddenSrtFields: ['STYMode'],
                 srtFieldOrder: [],
                 srtPosition: 'bottom',
                 srtScale: 1,

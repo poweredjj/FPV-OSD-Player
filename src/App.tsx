@@ -688,7 +688,10 @@ export default function App() {
       }
 
       if (opts.showBanner) {
-        showTrackBanner(item.file.name);
+        const items = playlistItemsRef.current;
+        const idx = items.findIndex((it) => it.id === item.id);
+        const prefix = idx >= 0 && items.length > 0 ? `${idx + 1}/${items.length} · ` : '';
+        showTrackBanner(`${prefix}${item.file.name}`);
       }
     },
     [showTrackBanner]
@@ -1373,6 +1376,7 @@ export default function App() {
 
       releaseItemResources(target);
       const nextItems = prevItems.filter((it) => it.id !== id);
+      playlistItemsRef.current = nextItems;
       setPlaylistItems(nextItems);
 
       if (activePlaylistIdRef.current === id) {

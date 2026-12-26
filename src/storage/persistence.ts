@@ -15,6 +15,7 @@ const THEME_KEY = 'fpv-osd-theme';
 const FIRMWARE_KEY = 'fpv-osd-firmware';
 const OPTIONS_KEY = 'fpv-osd-options';
 const TOGGLES_MIGRATION_KEY = 'fpv-osd-toggles-off-v3';
+const STYMODE_HIDDEN_MIGRATION_KEY = 'fpv-osd-stymode-off-v1';
 const RENDER_KEY = 'fpv-osd-render';
 const ENCODER_H264_MIGRATION_KEY = 'fpv-osd-encoder-h264-v1';
 const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
@@ -101,7 +102,7 @@ export const DEFAULT_OSD_OPTIONS: OsdOptions = {
   osdOutlineColor: '#000000',
   osdOutlineOpacity: 1,
   srtEnabled: false,
-  hiddenSrtFields: [],
+  hiddenSrtFields: ['STYMode'],
   srtFieldOrder: [],
   srtPosition: 'bottom',
   srtScale: 1,
@@ -207,8 +208,12 @@ export function loadOsdOptions(): OsdOptions {
   try {
     const raw = localStorage.getItem(OPTIONS_KEY);
     const migrated = localStorage.getItem(TOGGLES_MIGRATION_KEY) === '1';
+    const styModeMigrated = localStorage.getItem(STYMODE_HIDDEN_MIGRATION_KEY) === '1';
     if (!migrated) {
       localStorage.setItem(TOGGLES_MIGRATION_KEY, '1');
+    }
+    if (!styModeMigrated) {
+      localStorage.setItem(STYMODE_HIDDEN_MIGRATION_KEY, '1');
     }
     if (!raw) return DEFAULT_OSD_OPTIONS;
 
@@ -247,7 +252,15 @@ export function loadOsdOptions(): OsdOptions {
           ? Math.max(0, Math.min(1, parsed.osdOutlineOpacity))
           : 1,
       srtEnabled: migrated && typeof parsed.srtEnabled === 'boolean' ? parsed.srtEnabled : false,
-      hiddenSrtFields: Array.isArray(parsed.hiddenSrtFields) ? parsed.hiddenSrtFields : [],
+      hiddenSrtFields: (() => {
+        const list = Array.isArray(parsed.hiddenSrtFields)
+          ? parsed.hiddenSrtFields.filter((f): f is string => typeof f === 'string')
+          : [];
+        if (!styModeMigrated && !list.some((f) => f.toLowerCase() === 'stymode')) {
+          return [...list, 'STYMode'];
+        }
+        return list;
+      })(),
       srtFieldOrder: Array.isArray(parsed.srtFieldOrder)
         ? parsed.srtFieldOrder.filter((f): f is string => typeof f === 'string')
         : [],
@@ -270,7 +283,7 @@ export function loadOsdOptions(): OsdOptions {
           : 0.72,
       masks: sanitizeMasks(parsed.masks),
     };
-    if (!migrated) {
+    if (!migrated || !styModeMigrated) {
       localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
     }
     return next;

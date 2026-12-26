@@ -86,7 +86,7 @@ class RollingFileSampleReader {
       }
     }
 
-    const windowSize = Math.max(size, sequentialHint ? 2 * 1024 * 1024 : 512 * 1024);
+    const windowSize = Math.max(size, sequentialHint ? 4 * 1024 * 1024 : 512 * 1024);
     const readEnd = Math.min(this.file.size, offset + windowSize);
     const readPromise = this.file
       .slice(offset, readEnd)
@@ -94,6 +94,10 @@ class RollingFileSampleReader {
       .then((ab) => {
         this.windowStart = offset;
         this.windowBytes = new Uint8Array(ab);
+      })
+      .catch(() => {
+        this.windowStart = 0;
+        this.windowBytes = null;
       });
 
     this.pendingRead = readPromise;
@@ -340,6 +344,7 @@ export class WebCodecsVideoPlayer {
   private activeAudioSources = new Set<AudioBufferSourceNode>();
   private audioCursor = 0;
   private audioEpoch = 0;
+  private audioMinScheduleUs = 0;
   private nextAudioCtxTime = 0;
   private pumpingAudio = false;
   private audioResyncPendingResume = false;
@@ -352,6 +357,7 @@ export class WebCodecsVideoPlayer {
 
   private anchorMediaSec = 0;
   private anchorWallMs = 0;
+  private lastLoopWallMs = 0;
   private pausedMediaSec = 0;
   private isBuffering = false;
   private bufferingMediaSec = 0;
@@ -360,7 +366,8 @@ export class WebCodecsVideoPlayer {
 
   private decodeCursor = 0;
   private currentGopSyncIdx = 0;
-  private lastSubmittedSampleIdx = -1;
+  private runStartSyncIdx = 0;
+  private lastDecodedGopSyncIdx = -1;
   private decodeEpoch = 0;
   private needsKeyframe = true;
   private decoderFlushed = false;
@@ -734,6 +741,12 @@ export class WebCodecsVideoPlayer {
           return;
         }
 
+        this.lastDecodedGopSyncIdx = findLastSyncBefore(
+          this.videoSamples,
+          this.syncIndices,
+          timestampUs
+        );
+
         const item: QueuedVideoFrame = { frame, timestampUs };
         const q = this.decodedQueue;
         if (q.length === 0 || timestampUs >= q[q.length - 1].timestampUs) {
@@ -779,16 +792,15 @@ export class WebCodecsVideoPlayer {
   }
 
   private recoverDecoderToNextSync(): void {
-    if (!this.videoConfig || this.destroyed) return;
+    if (!this.videoConfig || this.destroyed || !this.isPlaying) return;
     this.decodeEpoch++;
     this.clearDecodedQueue();
 
     const nowUs = Math.max(0, Math.round(this.getCurrentTimeSec() * 1_000_000));
-    const monotonicFloorUs = Math.max(
-      this.minPresentPtsUs,
-      this.lastPresentedPtsUs >= 0 ? this.lastPresentedPtsUs + 1 : 0,
-      nowUs
-    );
+    const monotonicFloorUs =
+      this.lastPresentedPtsUs >= 0
+        ? Math.max(this.minPresentPtsUs, this.lastPresentedPtsUs + 1)
+        : Math.max(this.minPresentPtsUs, nowUs);
 
     // Hardware decoders often error out on FPV RF glitches (e.g. frame_num gaps with
     // gaps_in_frame_num_allowed_flag=0) that software decoders conceal cleanly.
@@ -800,20 +812,20 @@ export class WebCodecsVideoPlayer {
       const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, monotonicFloorUs);
       this.decodeCursor = syncIdx;
       this.currentGopSyncIdx = syncIdx;
-      this.lastSubmittedSampleIdx = syncIdx - 1;
+      this.runStartSyncIdx = syncIdx;
+      this.lastDecodedGopSyncIdx = -1;
       this.needsKeyframe = true;
       this.decoderFlushed = false;
       this.minPresentPtsUs = monotonicFloorUs;
-      if (this.isPlaying) {
-        this.enterBuffering(monotonicFloorUs / 1_000_000);
-      }
+      this.enterBuffering(monotonicFloorUs / 1_000_000);
       return;
     }
 
-    // Never jump backward to an earlier keyframe — that causes an infinite loop on the same
-    // glitchy sample. Strictly advance forward to the next keyframe (or end of stream).
-    const failedBaseIdx = Math.max(this.currentGopSyncIdx, this.lastSubmittedSampleIdx);
-    const nextSyncIdx = findFirstSyncAfter(this.syncIndices, failedBaseIdx);
+    // Never jump backward to an earlier keyframe (prevents infinite glitch loops), and anchor
+    // on the last actually-decoded GOP rather than lookahead-submitted samples so a lookahead
+    // error never skips a healthy upcoming keyframe.
+    const failedBaseSyncIdx = Math.max(this.runStartSyncIdx, this.lastDecodedGopSyncIdx);
+    const nextSyncIdx = findFirstSyncAfter(this.syncIndices, failedBaseSyncIdx);
 
     this.createVideoDecoder();
     this.needsKeyframe = true;
@@ -829,19 +841,18 @@ export class WebCodecsVideoPlayer {
     const nextSyncCtsUs = this.videoSamples[nextSyncIdx].ctsUs;
     this.decodeCursor = nextSyncIdx;
     this.currentGopSyncIdx = nextSyncIdx;
-    this.lastSubmittedSampleIdx = nextSyncIdx - 1;
+    this.runStartSyncIdx = nextSyncIdx;
+    this.lastDecodedGopSyncIdx = -1;
     this.minPresentPtsUs = Math.max(monotonicFloorUs, nextSyncCtsUs);
 
     // Pin the clock at the next decodable keyframe while decoding it so we don't skip past it.
-    if (this.isPlaying) {
-      const resumeSec = Math.min(
-        this.durationSec || nextSyncCtsUs / 1_000_000,
-        this.minPresentPtsUs / 1_000_000
-      );
-      this.pausedMediaSec = resumeSec;
-      this.enterBuffering(resumeSec);
-      this.emitTimeNow(resumeSec);
-    }
+    const resumeSec = Math.min(
+      this.durationSec || nextSyncCtsUs / 1_000_000,
+      this.minPresentPtsUs / 1_000_000
+    );
+    this.pausedMediaSec = resumeSec;
+    this.enterBuffering(resumeSec);
+    this.emitTimeNow(resumeSec);
   }
 
   private enterBuffering(mediaSec: number): void {
@@ -850,6 +861,8 @@ export class WebCodecsVideoPlayer {
     this.bufferingMediaSec = clamped;
     this.anchorMediaSec = clamped;
     this.anchorWallMs = performance.now();
+    this.lastLoopWallMs = this.anchorWallMs;
+    this.audioMinScheduleUs = Math.max(0, Math.round(clamped * 1_000_000) - 50_000);
     this.stopAudioPlayback();
   }
 
@@ -860,6 +873,7 @@ export class WebCodecsVideoPlayer {
     this.bufferingMediaSec = clamped;
     this.anchorMediaSec = clamped;
     this.anchorWallMs = performance.now();
+    this.lastLoopWallMs = this.anchorWallMs;
     if (this.isPlaying) {
       this.resyncAudioPlayback(clamped);
     }
@@ -902,7 +916,8 @@ export class WebCodecsVideoPlayer {
       }
       this.decodeCursor = firstIdx;
       this.currentGopSyncIdx = firstIdx;
-      this.lastSubmittedSampleIdx = firstIdx - 1;
+      this.runStartSyncIdx = firstIdx;
+      this.lastDecodedGopSyncIdx = -1;
       this.needsKeyframe = true;
       this.decoderFlushed = false;
       this.lastPresentedPtsUs = -1;
@@ -1017,7 +1032,7 @@ export class WebCodecsVideoPlayer {
     }
     if (this.muted || this.volume === 0) {
       this.stopAudioPlayback();
-    } else if (this.isPlaying && this.playbackSpeed <= 4) {
+    } else if (this.isPlaying && !this.isBuffering && this.playbackSpeed <= 4 && this.playbackSpeed >= 0.25) {
       this.prepareAudioForPlay(this.getCurrentTimeSec());
     }
   }
@@ -1038,7 +1053,13 @@ export class WebCodecsVideoPlayer {
     }
     const wasSuspended = !this.audioCtx || this.audioCtx.state === 'suspended';
     this.ensureAudioContext();
-    if (wasSuspended && this.isPlaying && this.playbackSpeed <= 4) {
+    if (
+      wasSuspended &&
+      this.isPlaying &&
+      !this.isBuffering &&
+      this.playbackSpeed <= 4 &&
+      this.playbackSpeed >= 0.25
+    ) {
       this.resyncAudioPlayback(this.getCurrentTimeSec());
     }
   }
@@ -1169,7 +1190,7 @@ export class WebCodecsVideoPlayer {
     const endIdx =
       !exact && approxIdx - syncIdx > 10
         ? syncIdx
-        : Math.min(this.videoSamples.length - 1, Math.max(syncIdx, approxIdx + 4));
+        : Math.min(this.videoSamples.length - 1, Math.max(syncIdx, approxIdx + 8));
 
     const sampleDurUs = this.videoSamples[approxIdx]?.durationUs || 16_667;
     const matchTolUs = exact
@@ -1185,111 +1206,134 @@ export class WebCodecsVideoPlayer {
       best: QueuedVideoFrame | null;
       fallback: QueuedVideoFrame | null;
     } = { best: null, fallback: null };
-    let seekDone = false;
+    const configsToTry: VideoDecoderConfig[] = [this.videoConfig];
+    if (
+      !this.usingSoftwareFallback &&
+      this.softwareVideoConfig &&
+      this.softwareVideoConfig !== this.videoConfig
+    ) {
+      configsToTry.push(this.softwareVideoConfig);
+    }
 
-    const tempDecoder = new VideoDecoder({
-      output: (frame) => {
-        if (this.destroyed || seekDone || mySeq !== this.seekSeq) {
-          frame.close();
-          return;
-        }
-        const ts = frame.timestamp ?? 0;
-        if (ts <= targetUs + matchTolUs) {
-          if (!holder.best || ts >= holder.best.timestampUs) {
-            holder.best?.frame.close();
-            holder.best = { frame, timestampUs: ts };
-            if (holder.fallback) {
-              holder.fallback.frame.close();
-              holder.fallback = null;
-            }
-          } else {
-            frame.close();
-          }
-        } else if (!holder.best) {
-          if (!holder.fallback || ts < holder.fallback.timestampUs) {
-            holder.fallback?.frame.close();
-            holder.fallback = { frame, timestampUs: ts };
-          } else {
-            frame.close();
-          }
-        } else {
-          frame.close();
-        }
-      },
-      error: () => {
-        // ignore transient scrub decode errors
-      },
-    });
-
-    const waitTempSlot = () =>
-      new Promise<void>((resolve) => {
-        let settled = false;
-        let tid = 0;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(tid);
-          tempDecoder.ondequeue = null;
-          resolve();
-        };
-        tempDecoder.ondequeue = done;
-        tid = window.setTimeout(done, 12);
-      });
-
+    let rendered = false;
     try {
-      tempDecoder.configure(this.videoConfig);
-      for (let i = syncIdx; i <= endIdx; i++) {
-        if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
-          seekDone = true;
-          return;
-        }
-        while (tempDecoder.decodeQueueSize >= 12) {
-          await waitTempSlot();
-          if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
-            seekDone = true;
-            return;
+      for (const cfg of configsToTry) {
+        if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) break;
+        let errored = false;
+        let tempDone = false;
+
+        const tempDecoder = new VideoDecoder({
+          output: (frame) => {
+            if (this.destroyed || tempDone || mySeq !== this.seekSeq) {
+              frame.close();
+              return;
+            }
+            const ts = frame.timestamp ?? 0;
+            if (ts <= targetUs + matchTolUs) {
+              if (!holder.best || ts >= holder.best.timestampUs) {
+                holder.best?.frame.close();
+                holder.best = { frame, timestampUs: ts };
+                if (holder.fallback) {
+                  holder.fallback.frame.close();
+                  holder.fallback = null;
+                }
+              } else {
+                frame.close();
+              }
+            } else if (!holder.best) {
+              if (!holder.fallback || ts < holder.fallback.timestampUs) {
+                holder.fallback?.frame.close();
+                holder.fallback = { frame, timestampUs: ts };
+              } else {
+                frame.close();
+              }
+            } else {
+              frame.close();
+            }
+          },
+          error: () => {
+            errored = true;
+          },
+        });
+
+        const waitTempSlot = () =>
+          new Promise<void>((resolve) => {
+            let settled = false;
+            let tid = 0;
+            const done = () => {
+              if (settled) return;
+              settled = true;
+              window.clearTimeout(tid);
+              tempDecoder.ondequeue = null;
+              resolve();
+            };
+            tempDecoder.ondequeue = done;
+            tid = window.setTimeout(done, 12);
+          });
+
+        try {
+          tempDecoder.configure(cfg);
+          for (let i = syncIdx; i <= endIdx; i++) {
+            if (errored || this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
+              tempDone = true;
+              break;
+            }
+            while (tempDecoder.decodeQueueSize >= 12) {
+              await waitTempSlot();
+              if (errored || this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
+                tempDone = true;
+                break;
+              }
+            }
+            if (tempDone) break;
+            const s = this.videoSamples[i];
+            const bytes = await this.videoReader.readSample(s.offset, s.size, i > syncIdx);
+            if (errored || this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
+              tempDone = true;
+              break;
+            }
+            if (bytes.byteLength === 0) continue;
+            tempDecoder.decode(
+              new EncodedVideoChunk({
+                type: s.isSync ? 'key' : 'delta',
+                timestamp: s.ctsUs,
+                duration: s.durationUs,
+                data: bytes,
+              })
+            );
+          }
+
+          if (!tempDone && !errored) {
+            await tempDecoder.flush();
+          }
+          if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) return;
+
+          const chosen = holder.best ?? holder.fallback;
+          if (chosen) {
+            this.hasDisplayedInitialFrame = true;
+            this.lastRenderedFramePtsUs = chosen.timestampUs;
+            this.cb.onFrame(chosen.frame, chosen.timestampUs / 1000);
+            rendered = true;
+          }
+        } catch {
+          errored = true;
+        } finally {
+          tempDone = true;
+          tempDecoder.ondequeue = null;
+          holder.best?.frame.close();
+          holder.fallback?.frame.close();
+          holder.best = null;
+          holder.fallback = null;
+          try {
+            tempDecoder.close();
+          } catch {
+            // ignore
           }
         }
-        const s = this.videoSamples[i];
-        const bytes = await this.videoReader.readSample(s.offset, s.size, i > syncIdx);
-        if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) {
-          seekDone = true;
-          return;
-        }
-        if (bytes.byteLength === 0) continue;
-        tempDecoder.decode(
-          new EncodedVideoChunk({
-            type: s.isSync ? 'key' : 'delta',
-            timestamp: s.ctsUs,
-            duration: s.durationUs,
-            data: bytes,
-          })
-        );
-      }
 
-      await tempDecoder.flush();
-      if (this.destroyed || mySeq !== this.seekSeq || this.isPlaying) return;
-
-      const chosen = holder.best ?? holder.fallback;
-      if (chosen) {
-        this.hasDisplayedInitialFrame = true;
-        this.lastRenderedFramePtsUs = chosen.timestampUs;
-        this.cb.onFrame(chosen.frame, chosen.timestampUs / 1000);
+        if (rendered) break;
       }
-    } catch {
-      // ignore seek failure if superseded
     } finally {
-      seekDone = true;
-      tempDecoder.ondequeue = null;
-      holder.best?.frame.close();
-      holder.fallback?.frame.close();
-      holder.best = null;
-      holder.fallback = null;
-      try {
-        tempDecoder.close();
-      } catch {
-        // ignore
-      }
       if (!this.isPlaying) {
         this.decoderFlushed = true;
       }
@@ -1314,7 +1358,8 @@ export class WebCodecsVideoPlayer {
 
     this.decodeCursor = syncIdx;
     this.currentGopSyncIdx = syncIdx;
-    this.lastSubmittedSampleIdx = syncIdx - 1;
+    this.runStartSyncIdx = syncIdx;
+    this.lastDecodedGopSyncIdx = -1;
     this.needsKeyframe = true;
     this.decoderFlushed = false;
     this.minPresentPtsUs = Math.max(0, targetUs - 25_000);
@@ -1325,14 +1370,32 @@ export class WebCodecsVideoPlayer {
 
   private startLoop(): void {
     this.stopLoop();
+    this.lastLoopWallMs = performance.now();
     const tick = () => {
       if (this.destroyed || !this.isPlaying) return;
+
+      const wallNow = performance.now();
+      const wallGapMs = wallNow - this.lastLoopWallMs;
+      this.lastLoopWallMs = wallNow;
+
+      // Prevent huge clock jumps after tab backgrounding or main-thread freezes so playback
+      // resumes smoothly instead of dumping frames and skipping GOPs.
+      if (!this.isBuffering && wallGapMs > 500) {
+        const resumeSec =
+          this.lastPresentedPtsUs >= 0
+            ? Math.min(this.durationSec || 0, this.lastPresentedPtsUs / 1_000_000)
+            : this.lastEmittedTimeSec >= 0
+              ? this.lastEmittedTimeSec
+              : this.anchorMediaSec;
+        this.anchorMediaSec = resumeSec;
+        this.anchorWallMs = wallNow;
+        this.resyncAudioPlayback(resumeSec);
+      }
 
       const nowSec = this.getCurrentTimeSec();
       const nowUs = nowSec * 1_000_000;
 
       // Throttle React state updates (~20fps) while video & OSD paint at full display Hz
-      const wallNow = performance.now();
       if (wallNow - this.lastUiTimeEmitMs >= 45 || Math.abs(nowSec - this.lastEmittedTimeSec) >= 0.08) {
         this.emitTimeNow(nowSec);
       }
@@ -1393,6 +1456,20 @@ export class WebCodecsVideoPlayer {
               this.cb.onFrame(next.frame, next.timestampUs / 1000);
             } finally {
               next.frame.close();
+            }
+          } else if (
+            q.length === 0 &&
+            this.playbackSpeed <= 2 &&
+            this.decodeCursor < this.videoSamples.length
+          ) {
+            const refUs =
+              this.lastPresentedPtsUs >= 0
+                ? this.lastPresentedPtsUs
+                : this.videoSamples[this.decodeCursor].ctsUs;
+            if (nowUs - refUs > 350_000) {
+              // Pin clock at nowSec (preserving lookahead across VFR gaps) while disk read /
+              // decoder catches up so normal playback never skips GOPs.
+              this.enterBuffering(nowSec);
             }
           }
         }
@@ -1469,11 +1546,12 @@ export class WebCodecsVideoPlayer {
         const nowUs = this.getCurrentTimeSec() * 1_000_000;
         const nextSample = this.videoSamples[this.decodeCursor];
 
-        // Only jump to a newer keyframe if decoding genuinely stalled (>1.2s behind clock)
-        // while NOT buffering after a seek/play/recovery — avoiding spurious GOP skips on large files.
+        // Only jump forward to a newer keyframe during high-speed fast-forward (>2x).
+        // At normal speeds (<=2x), startLoop enters buffering so no GOP is silently skipped.
         if (
           !this.isBuffering &&
-          nowUs - nextSample.ctsUs > 1_200_000 &&
+          this.playbackSpeed > 2 &&
+          nowUs - nextSample.ctsUs > 1_500_000 &&
           this.decodedQueue.length === 0 &&
           this.videoDecoder.decodeQueueSize <= 1
         ) {
@@ -1490,7 +1568,8 @@ export class WebCodecsVideoPlayer {
             this.clearDecodedQueue();
             this.decodeCursor = newerSyncIdx;
             this.currentGopSyncIdx = newerSyncIdx;
-            this.lastSubmittedSampleIdx = newerSyncIdx - 1;
+            this.runStartSyncIdx = newerSyncIdx;
+            this.lastDecodedGopSyncIdx = -1;
             this.needsKeyframe = true;
             this.minPresentPtsUs = Math.max(
               syncCtsUs,
@@ -1510,8 +1589,11 @@ export class WebCodecsVideoPlayer {
 
         const s = this.videoSamples[this.decodeCursor];
         if (this.needsKeyframe && !s.isSync) {
-          const nextSync = this.syncIndices.find((idx) => idx >= this.decodeCursor);
-          if (nextSync === undefined) break;
+          const nextSync = findFirstSyncAfter(this.syncIndices, this.decodeCursor - 1);
+          if (nextSync === null) {
+            this.decodeCursor = this.videoSamples.length;
+            break;
+          }
           this.decodeCursor = nextSync;
           continue;
         }
@@ -1532,7 +1614,6 @@ export class WebCodecsVideoPlayer {
           if (s.isSync) {
             this.currentGopSyncIdx = sampleIdx;
           }
-          this.lastSubmittedSampleIdx = sampleIdx;
           try {
             this.videoDecoder.decode(
               new EncodedVideoChunk({
@@ -1573,7 +1654,15 @@ export class WebCodecsVideoPlayer {
         .resume()
         .then(() => {
           this.audioResyncPendingResume = false;
-          if (!this.destroyed && this.isPlaying && this.playbackSpeed <= 4) {
+          if (
+            !this.destroyed &&
+            this.isPlaying &&
+            !this.isBuffering &&
+            !this.muted &&
+            this.volume > 0 &&
+            this.playbackSpeed <= 4 &&
+            this.playbackSpeed >= 0.25
+          ) {
             this.resyncAudioPlayback(this.getCurrentTimeSec());
           }
         })
@@ -1602,11 +1691,16 @@ export class WebCodecsVideoPlayer {
     if (!this.audioCtx) return;
 
     this.audioCursor = findAudioSampleNearTime(this.audioSamples, mediaSec * 1_000_000);
+    this.audioMinScheduleUs = Math.max(0, Math.round(mediaSec * 1_000_000) - 50_000);
     this.nextAudioCtxTime = this.audioCtx.currentTime + 0.03;
 
     if (!this.audioConfig) {
       // Direct PCM playback does not use AudioDecoder
       return;
+    }
+
+    if (this.audioDecoder && this.audioDecoder.state === 'closed') {
+      this.audioDecoder = null;
     }
 
     if (!this.audioDecoder) {
@@ -1632,20 +1726,22 @@ export class WebCodecsVideoPlayer {
         this.audioDecoder.reset();
         this.audioDecoder.configure(this.audioConfig);
       } catch {
-        // ignore
+        this.audioDecoder = null;
       }
     }
   }
 
-  private scheduleAudioBuffer(buffer: AudioBuffer): void {
+  private scheduleAudioBuffer(buffer: AudioBuffer, chunkTimestampUs?: number): void {
     if (
       this.destroyed ||
       !this.isPlaying ||
+      this.isBuffering ||
       !this.audioCtx ||
       !this.gainNode ||
       this.muted ||
       this.volume <= 0 ||
-      this.playbackSpeed > 4
+      this.playbackSpeed > 4 ||
+      this.playbackSpeed < 0.25
     ) {
       return;
     }
@@ -1656,6 +1752,13 @@ export class WebCodecsVideoPlayer {
     src.connect(this.gainNode);
 
     const nowCtx = this.audioCtx.currentTime;
+    if (chunkTimestampUs !== undefined && Number.isFinite(chunkTimestampUs)) {
+      const expectedCtxTime =
+        nowCtx + (chunkTimestampUs / 1_000_000 - this.getCurrentTimeSec()) / this.playbackSpeed;
+      if (Math.abs(this.nextAudioCtxTime - expectedCtxTime) > 0.12) {
+        this.nextAudioCtxTime = Math.max(nowCtx + 0.015, expectedCtxTime);
+      }
+    }
     if (this.nextAudioCtxTime < nowCtx) {
       this.nextAudioCtxTime = nowCtx + 0.02;
     }
@@ -1679,12 +1782,20 @@ export class WebCodecsVideoPlayer {
     if (
       this.destroyed ||
       !this.isPlaying ||
+      this.isBuffering ||
       !this.audioCtx ||
       !this.gainNode ||
       this.muted ||
       this.volume <= 0 ||
-      this.playbackSpeed > 4
+      this.playbackSpeed > 4 ||
+      this.playbackSpeed < 0.25
     ) {
+      return;
+    }
+
+    const tsUs = audioData.timestamp ?? 0;
+    const durUs = audioData.duration ?? 0;
+    if (this.audioMinScheduleUs > 0 && tsUs + durUs < this.audioMinScheduleUs) {
       return;
     }
 
@@ -1698,7 +1809,7 @@ export class WebCodecsVideoPlayer {
       const channelData = buffer.getChannelData(ch);
       audioData.copyTo(channelData, { planeIndex: ch, format: 'f32-planar' });
     }
-    this.scheduleAudioBuffer(buffer);
+    this.scheduleAudioBuffer(buffer, tsUs);
   }
 
   private decodePcmBytesToAudioBuffer(
@@ -1776,6 +1887,7 @@ export class WebCodecsVideoPlayer {
       this.pumpingAudio ||
       this.destroyed ||
       !this.isPlaying ||
+      this.isBuffering ||
       !this.hasPlayableAudio() ||
       !this.audioCtx ||
       this.muted ||
@@ -1800,6 +1912,7 @@ export class WebCodecsVideoPlayer {
         while (
           !this.destroyed &&
           this.isPlaying &&
+          !this.isBuffering &&
           this.audioCursor < this.audioSamples.length &&
           this.activeAudioSources.size < 24
         ) {
@@ -1810,6 +1923,7 @@ export class WebCodecsVideoPlayer {
           if (
             this.destroyed ||
             !this.isPlaying ||
+            this.isBuffering ||
             !this.audioCtx ||
             epochAtRead !== this.audioEpoch
           ) {
@@ -1818,7 +1932,7 @@ export class WebCodecsVideoPlayer {
           if (bytes.byteLength > 0) {
             const buf = this.decodePcmBytesToAudioBuffer(bytes, pcmInfo);
             if (buf) {
-              this.scheduleAudioBuffer(buf);
+              this.scheduleAudioBuffer(buf, s.ctsUs);
             }
           }
           this.audioCursor++;

@@ -377,6 +377,9 @@ export class WebCodecsVideoPlayer {
   private pumpingVideo = false;
   private decodedQueue: QueuedVideoFrame[] = [];
   private hasDisplayedInitialFrame = false;
+  private bFrameReorderTarget = 0;
+  private lateReorderDrops = 0;
+  private pendingSoftwareSwitch = false;
 
   private rafId = 0;
   private seekSeq = 0;
@@ -487,8 +490,9 @@ export class WebCodecsVideoPlayer {
       }
 
       const vTimescale = vTrack.timescale || rawSamples[0]?.timescale || 90000;
+      const baseScanLimit = Math.min(rawSamples.length, 64);
       let minCts = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < rawSamples.length; i++) {
+      for (let i = 0; i < baseScanLimit; i++) {
         if (rawSamples[i].cts < minCts) minCts = rawSamples[i].cts;
       }
       const baseCts =
@@ -497,6 +501,9 @@ export class WebCodecsVideoPlayer {
       const videoSamples: VideoSampleMeta[] = new Array(rawSamples.length);
       const syncIndices: number[] = [];
       let maxEndUs = 0;
+      let maxReorderDepth = 0;
+      let runningMaxCtsUs = -1;
+      let reorderRun = 0;
 
       for (let i = 0; i < rawSamples.length; i++) {
         const s = rawSamples[i];
@@ -504,7 +511,19 @@ export class WebCodecsVideoPlayer {
         const ctsUs = Math.max(0, Math.round(((s.cts - baseCts) / ts) * 1_000_000));
         const durationUs = Math.max(1, Math.round((s.duration / ts) * 1_000_000));
         const isSync = Boolean(s.is_sync);
-        if (isSync) syncIndices.push(i);
+        if (isSync) {
+          syncIndices.push(i);
+          runningMaxCtsUs = ctsUs;
+          reorderRun = 0;
+        } else if (ctsUs >= runningMaxCtsUs) {
+          runningMaxCtsUs = ctsUs;
+          reorderRun = 0;
+        } else if (runningMaxCtsUs - ctsUs <= 1_000_000) {
+          reorderRun++;
+          if (reorderRun > maxReorderDepth) {
+            maxReorderDepth = reorderRun;
+          }
+        }
         if (ctsUs + durationUs > maxEndUs) maxEndUs = ctsUs + durationUs;
         videoSamples[i] = {
           index: i,
@@ -515,6 +534,9 @@ export class WebCodecsVideoPlayer {
           isSync,
         };
       }
+
+      this.bFrameReorderTarget =
+        maxReorderDepth > 0 ? Math.min(10, Math.max(5, maxReorderDepth + 2)) : 0;
 
       if (syncIndices.length === 0 && videoSamples.length > 0) {
         videoSamples[0].isSync = true;
@@ -737,6 +759,17 @@ export class WebCodecsVideoPlayer {
 
         // Reject frames whose PTS is at or behind an already-presented frame (prevents HEVC B-frame flicker)
         if (this.lastPresentedPtsUs >= 0 && timestampUs <= this.lastPresentedPtsUs) {
+          this.lateReorderDrops++;
+          if (this.lateReorderDrops >= 3) {
+            this.bFrameReorderTarget = Math.min(12, Math.max(this.bFrameReorderTarget + 1, 5));
+          }
+          if (
+            this.lateReorderDrops >= 12 &&
+            !this.usingSoftwareFallback &&
+            this.softwareVideoConfig
+          ) {
+            this.pendingSoftwareSwitch = true;
+          }
           frame.close();
           return;
         }
@@ -1400,6 +1433,30 @@ export class WebCodecsVideoPlayer {
         this.emitTimeNow(nowSec);
       }
 
+      if (this.pendingSoftwareSwitch && !this.usingSoftwareFallback && this.softwareVideoConfig) {
+        this.pendingSoftwareSwitch = false;
+        this.lateReorderDrops = 0;
+        const switchFloorUs =
+          this.lastPresentedPtsUs >= 0 ? this.lastPresentedPtsUs + 1 : Math.round(nowUs);
+        this.usingSoftwareFallback = true;
+        this.videoConfig = this.softwareVideoConfig;
+        this.decodeEpoch++;
+        this.clearDecodedQueue();
+        this.createVideoDecoder();
+        const syncIdx = findLastSyncBefore(this.videoSamples, this.syncIndices, switchFloorUs);
+        this.decodeCursor = syncIdx;
+        this.currentGopSyncIdx = syncIdx;
+        this.runStartSyncIdx = syncIdx;
+        this.lastDecodedGopSyncIdx = -1;
+        this.needsKeyframe = true;
+        this.decoderFlushed = false;
+        this.minPresentPtsUs = switchFloorUs;
+        this.enterBuffering(switchFloorUs / 1_000_000);
+        void this.pumpVideoDecoder();
+        this.rafId = requestAnimationFrame(tick);
+        return;
+      }
+
       // Drop already-passed intermediate frames and enforce monotonic PTS presentation
       const q = this.decodedQueue;
       while (
@@ -1411,15 +1468,19 @@ export class WebCodecsVideoPlayer {
         preRoll.frame.close();
       }
 
-      // If decoder still has B-frame chunks in flight and the queue only holds 1-2 future frames,
-      // wait briefly so an earlier B-frame can enter the sorted queue before presenting a P/I frame.
+      // If decoder still has B-frame chunks in flight and the queue has fewer frames than the
+      // detected B-frame reorder depth, wait so earlier B-frames settle before presenting a P/I frame.
       const decoderQueue = this.videoDecoder?.decodeQueueSize ?? 0;
+      const reorderTarget = this.bFrameReorderTarget;
+      const bufferingAgeMs = this.isBuffering ? wallNow - this.anchorWallMs : 0;
       const waitingForReorder =
+        reorderTarget > 0 &&
         q.length >= 1 &&
-        q.length < 3 &&
+        q.length < reorderTarget &&
         decoderQueue > 0 &&
         this.decodeCursor < this.videoSamples.length &&
-        q[0].timestampUs > nowUs - 16_000;
+        q[0].timestampUs > nowUs - 150_000 &&
+        (!this.isBuffering || bufferingAgeMs < 180);
 
       if (!waitingForReorder) {
         if (this.isBuffering) {
@@ -1583,7 +1644,12 @@ export class WebCodecsVideoPlayer {
         if (nextSample.ctsUs > nowUs + lookaheadUs) {
           break;
         }
-        if (this.videoDecoder.decodeQueueSize >= 10 || this.decodedQueue.length >= 16) {
+        const maxDecodedQueue = Math.max(16, this.bFrameReorderTarget + 8);
+        const maxDecoderQueue = Math.max(10, this.bFrameReorderTarget + 4);
+        if (
+          this.videoDecoder.decodeQueueSize >= maxDecoderQueue ||
+          this.decodedQueue.length >= maxDecodedQueue
+        ) {
           break;
         }
 

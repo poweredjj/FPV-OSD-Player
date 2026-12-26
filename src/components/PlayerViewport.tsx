@@ -585,7 +585,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
           onVideoEndedRef.current?.();
         },
         onFallbackRequired: () => {
-          wcPlayerRef.current = null;
+          player.destroy();
+          if (wcPlayerRef.current === player) {
+            wcPlayerRef.current = null;
+          }
           setUseFallbackVideo(true);
         },
       }

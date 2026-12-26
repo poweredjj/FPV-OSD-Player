@@ -2571,8 +2571,12 @@ export default function App() {
     );
     if (targets.length === 0) return;
 
+    if (renderChimeEnabledRef.current) {
+      unlockChimeAudio();
+    }
     setDownloadingAllCopies(true);
     let savedCount = 0;
+    let completedCount = 0;
     try {
       for (let i = 0; i < targets.length; i++) {
         const current = playlistItemsRef.current.find((it) => it.id === targets[i].id);
@@ -2593,6 +2597,7 @@ export default function App() {
           firmware: current.firmware,
         });
         const saved = await savePlaylistArtifact(current, fileName, blob);
+        completedCount += 1;
         if (saved.savedToDisk) {
           savedCount += 1;
         } else if (i + 1 < targets.length) {
@@ -2601,6 +2606,9 @@ export default function App() {
       }
       if (savedCount > 0) {
         showTrackBanner(`Saved ${savedCount} metadata copy file(s) to disk`);
+      }
+      if (completedCount > 0 && renderChimeEnabledRef.current) {
+        playRenderCompleteChime('batch');
       }
     } catch (err) {
       setToastError(

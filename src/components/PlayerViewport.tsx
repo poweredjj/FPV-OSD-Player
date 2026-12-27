@@ -497,7 +497,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         oc.width = 0;
         oc.height = 0;
       }
-      if (vid) {
+      if (vid && !vid.isConnected) {
         vid.pause();
         vid.removeAttribute('src');
         vid.load();
@@ -1729,6 +1729,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
               }`}
             >
               <video
+                key={videoUrl}
                 ref={videoRef}
                 src={videoUrl}
                 playsInline

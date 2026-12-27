@@ -776,8 +776,16 @@ export default function App() {
                 firmware: nextFirmware,
                 osdOptions: {
                   ...it.osdOptions,
-                  osdEnabled: nextOsd ? it.osdOptions.osdEnabled || !hadActiveTemplateOnCreation : false,
-                  srtEnabled: nextSrt ? it.osdOptions.srtEnabled || !hadActiveTemplateOnCreation : false,
+                  osdEnabled: nextOsd
+                    ? newlyResolvedOsd
+                      ? true
+                      : it.osdOptions.osdEnabled
+                    : false,
+                  srtEnabled: nextSrt
+                    ? newlyResolvedSrt
+                      ? true
+                      : it.osdOptions.srtEnabled
+                    : false,
                 },
                 targetHeight: targetH,
                 renderOptions: {
@@ -793,9 +801,7 @@ export default function App() {
             if (newlyResolvedOsd) {
               osdTimelineRef.current = newlyResolvedOsd;
               setOsdTimeline(newlyResolvedOsd);
-              const nextOsdEnabled =
-                osdOptionsRef.current.osdEnabled || !hadActiveTemplateOnCreation;
-              const updatedOpts = { ...osdOptionsRef.current, osdEnabled: nextOsdEnabled };
+              const updatedOpts = { ...osdOptionsRef.current, osdEnabled: true };
               osdOptionsRef.current = updatedOpts;
               setOsdOptions(updatedOpts);
               if (resolvedFirmware && resolvedFirmware !== firmwareRef.current) {
@@ -806,9 +812,7 @@ export default function App() {
             if (newlyResolvedSrt) {
               srtTimelineRef.current = newlyResolvedSrt;
               setSrtTimeline(newlyResolvedSrt);
-              const nextSrtEnabled =
-                osdOptionsRef.current.srtEnabled || !hadActiveTemplateOnCreation;
-              const updatedOpts = { ...osdOptionsRef.current, srtEnabled: nextSrtEnabled };
+              const updatedOpts = { ...osdOptionsRef.current, srtEnabled: true };
               osdOptionsRef.current = updatedOpts;
               setOsdOptions(updatedOpts);
             }
@@ -848,8 +852,6 @@ export default function App() {
     ): { item: PlaylistItem; hadActiveTemplate: boolean } => {
       const hadActiveVideo =
         Boolean(activePlaylistIdRef.current) && playlistItemsRef.current.length > 0;
-      const hadActiveWithOsd = hadActiveVideo && Boolean(osdTimelineRef.current);
-      const hadActiveWithSrt = hadActiveVideo && Boolean(srtTimelineRef.current);
 
       const templateOptions = cloneOsdOptions(osdOptionsRef.current);
       const templateFirmware =
@@ -865,16 +867,12 @@ export default function App() {
       }
 
       const nextOsdEnabled = companionOsd
-        ? hadActiveWithOsd
-          ? templateOptions.osdEnabled
-          : true
+        ? true
         : hadActiveVideo
           ? templateOptions.osdEnabled
           : false;
       const nextSrtEnabled = companionSrt
-        ? hadActiveWithSrt
-          ? templateOptions.srtEnabled
-          : true
+        ? true
         : hadActiveVideo
           ? templateOptions.srtEnabled
           : false;

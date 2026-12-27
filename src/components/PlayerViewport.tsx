@@ -782,14 +782,34 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     const shouldPlay = pendingResume ? pendingResume.wasPlaying : autoPlayOnLoad;
     if (!shouldPlay) return;
 
+    let unmuteCleanup: (() => void) | null = null;
     const playAttempt = video.play();
     if (playAttempt && typeof playAttempt.catch === 'function') {
       playAttempt.catch(() => {
+        if (videoRef.current !== video) return;
         video.muted = true;
-        setMuted(true);
         video.play().catch(() => {});
+
+        const restoreOnGesture = () => {
+          unmuteCleanup?.();
+          unmuteCleanup = null;
+          if (videoRef.current === video && !latestAudioRef.current.muted) {
+            video.muted = false;
+            video.volume = latestAudioRef.current.volume;
+          }
+        };
+        window.addEventListener('pointerdown', restoreOnGesture, { once: true });
+        window.addEventListener('keydown', restoreOnGesture, { once: true });
+        unmuteCleanup = () => {
+          window.removeEventListener('pointerdown', restoreOnGesture);
+          window.removeEventListener('keydown', restoreOnGesture);
+        };
       });
     }
+
+    return () => {
+      unmuteCleanup?.();
+    };
   }, [autoPlayOnLoad, useFallbackVideo, videoUrl]);
 
   const resetDesktopHideTimer = useCallback(() => {

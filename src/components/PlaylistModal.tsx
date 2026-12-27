@@ -16,6 +16,8 @@ import {
   Lock,
   SlidersHorizontal,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -343,6 +345,7 @@ export function PlaylistModal({
     const selectedH = it.targetHeight > 0 ? it.targetHeight : nativeH;
     return selectedH !== nativeH;
   });
+  const hasAudioItem = items.some((it) => Boolean(it.videoInfo?.hasAudio));
 
   const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement | null)?.closest('button')) return;
@@ -936,6 +939,9 @@ export function PlaylistModal({
                         <span className="whitespace-nowrap">AR: {item.aspectRatio}</span>
                         <span className="whitespace-nowrap">
                           {encoderTag} · {item.renderOptions.bitrateMbps}Mbps · {selectedHeight}p
+                          {item.videoInfo?.hasAudio && (item.renderOptions.muteAudio ?? true)
+                            ? ' · muted'
+                            : ''}
                         </span>
                         <span className="truncate max-w-[260px] text-slate-500 dark:text-slate-400">
                           {fontLabel}
@@ -1314,6 +1320,54 @@ export function PlaylistModal({
             ))}
           </select>
         </div>
+
+        <div
+          className={`space-y-1 flex-1 min-w-[200px] transition-opacity duration-150 ${
+            items.length === 0 || hasAudioItem ? 'opacity-100' : 'opacity-45'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+            <label
+              htmlFor="playlist-mute-audio-toggle"
+              className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+            >
+              Export audio
+            </label>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+              {items.length > 0 && !hasAudioItem
+                ? 'No audio tracks'
+                : (renderOptions.muteAudio ?? true)
+                  ? 'Audio stripped'
+                  : 'Keep original'}
+            </span>
+          </div>
+          <label
+            htmlFor="playlist-mute-audio-toggle"
+            className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 select-none ${
+              isBatchRendering ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-slate-100 dark:hover:bg-[#232A36]'
+            }`}
+          >
+            <input
+              id="playlist-mute-audio-toggle"
+              type="checkbox"
+              disabled={isBatchRendering}
+              checked={renderOptions.muteAudio ?? true}
+              onChange={(e) =>
+                onChangeRenderOptions({
+                  ...renderOptions,
+                  muteAudio: e.target.checked,
+                })
+              }
+              className="rounded border-slate-300 dark:border-white/20 text-amber-500 focus:ring-amber-500"
+            />
+            {(renderOptions.muteAudio ?? true) ? (
+              <VolumeX className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+            )}
+            <span className="whitespace-nowrap">Mute audio</span>
+          </label>
+        </div>
       </div>
 
       {/* Footer Actions */}
@@ -1328,7 +1382,7 @@ export function PlaylistModal({
             type="button"
             disabled={items.length === 0 || isBatchRendering}
             onClick={handleApplyAllClick}
-            title="Copy the active video's aspect ratio, OSD, SRT style, font, outlines, masks, and encoder settings to every video in the playlist"
+            title="Copy the active video's aspect ratio, OSD, SRT style, font, outlines, masks, encoder, and export audio settings to every video in the playlist"
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
               appliedAllFeedback
                 ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'

@@ -118,6 +118,7 @@ export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   encoder: 'webcodecs-h264',
   bitrateMbps: 25,
   scalingQuality: 'lanczos',
+  muteAudio: true,
 };
 
 export interface CachedCustomFontRecord {
@@ -325,6 +326,7 @@ export function loadRenderOptions(): RenderOptions {
       encoder,
       bitrateMbps: typeof parsed.bitrateMbps === 'number' ? parsed.bitrateMbps : 25,
       scalingQuality,
+      muteAudio: typeof parsed.muteAudio === 'boolean' ? parsed.muteAudio : true,
     };
     if (!migrated) {
       localStorage.setItem(RENDER_KEY, JSON.stringify(next));

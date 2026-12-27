@@ -1158,7 +1158,8 @@ async function exportViaWebCodecs(
 
   const target = new ArrayBufferTarget();
   const muxerCodec: 'avc' | 'hevc' = encoderChoice === 'webcodecs-hevc' ? 'hevc' : 'avc';
-  const hasPassthroughAudio = Boolean(audioCodec && audioSamples.length > 0);
+  const hasPassthroughAudio =
+    !(renderOptions.muteAudio ?? true) && Boolean(audioCodec && audioSamples.length > 0);
 
   const muxer = new Muxer({
     target,

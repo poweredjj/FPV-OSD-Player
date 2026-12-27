@@ -180,6 +180,7 @@ export interface RenderOptions {
   encoder: RenderEncoderOption;
   bitrateMbps: number;
   scalingQuality: ScalingQuality;
+  muteAudio: boolean;
 }
 
 export interface RenderProgress {

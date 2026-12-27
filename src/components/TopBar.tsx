@@ -305,20 +305,23 @@ export function TopBar({
                   {
                     id: 'webcodecs-single',
                     label: '1f',
+                    sublabel: 'no-flicker',
                     summary:
-                      'WebCodecs (1 frame): decodes one frame at a time to prevent GPU flicker. Smooth 60 fps on modern GPUs.',
+                      'WebCodecs (1 frame): keeps at most 1 frame in flight to avoid GPU flicker. Full 60 fps on modern GPUs; may stutter on heavy 4K or >1×.',
                   },
                   {
                     id: 'webcodecs-buffered',
                     label: 'buf',
+                    sublabel: 'preload',
                     summary:
-                      'WebCodecs (buffered): pre-decodes a frame queue for slower hardware, but may flicker on some HEVC/GPU drivers.',
+                      'WebCodecs (buffered): pre-decodes up to 16 frames for heavy files, B-frames, or >1× speed, but may flicker on some HEVC/GPU drivers.',
                   },
                   {
                     id: 'native',
                     label: 'native',
+                    sublabel: 'fallback',
                     summary:
-                      'Browser <video> player: uses the built-in decoder with no WebCodecs flicker. Reliable fallback if other modes jump.',
+                      'Browser <video> player: bypasses WebCodecs queue bugs (no flicker), though it may drop some frames and handles fewer broken FPV files.',
                   },
                 ] as const
               ).map((opt) => {
@@ -330,13 +333,22 @@ export function TopBar({
                       aria-pressed={active}
                       onClick={() => onChangePlaybackEngine(opt.id)}
                       aria-description={opt.summary}
-                      className={`inline-flex items-center px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`inline-flex flex-col items-center justify-center leading-[1.0] px-2 py-0.5 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
                           : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
                       }`}
                     >
-                      {opt.label}
+                      <span>{opt.label}</span>
+                      <span
+                        className={`text-[9px] font-normal ${
+                          active
+                            ? 'text-amber-700/80 dark:text-amber-300/80'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {opt.sublabel}
+                      </span>
                     </button>
                     <div
                       role="tooltip"

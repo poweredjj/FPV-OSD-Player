@@ -820,6 +820,14 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       setIsFullscreen(fs);
       clearHideTimer();
       if (fs) {
+        const blurActive = () => {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active !== document.body) {
+            active.blur();
+          }
+        };
+        blurActive();
+        requestAnimationFrame(blurActive);
         setHoveringControls(false);
         setControlsVisible(true);
         scheduleFullscreenHide(2000);
@@ -920,6 +928,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     const container = containerRef.current;
     if (!container) return;
     if (!document.fullscreenElement) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body) {
+        active.blur();
+      }
       container.requestFullscreen().catch(() => {});
     } else {
       document.exitFullscreen().catch(() => {});

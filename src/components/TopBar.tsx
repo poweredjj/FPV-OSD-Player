@@ -297,7 +297,7 @@ export function TopBar({
           <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
             <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
               <Cpu className="w-3 h-3 shrink-0" />
-              <span>engine</span>
+              <span>playback engine</span>
             </span>
             <div className="inline-flex flex-nowrap items-center gap-1">
               {(
@@ -305,36 +305,46 @@ export function TopBar({
                   {
                     id: 'webcodecs-single',
                     label: '1f',
-                    title: 'WebCodecs single-frame pacing (avoids GPU surface reuse flicker)',
+                    summary:
+                      'WebCodecs (1 frame): decodes one frame at a time to prevent GPU flicker. Smooth 60 fps on modern GPUs.',
                   },
                   {
                     id: 'webcodecs-buffered',
                     label: 'buf',
-                    title: 'WebCodecs buffered frame queue',
+                    summary:
+                      'WebCodecs (buffered): pre-decodes a frame queue for slower hardware, but may flicker on some HEVC/GPU drivers.',
                   },
                   {
                     id: 'native',
                     label: 'native',
-                    title: 'Browser native <video> playback engine',
+                    summary:
+                      'Browser <video> player: uses the built-in decoder with no WebCodecs flicker. Reliable fallback if other modes jump.',
                   },
                 ] as const
               ).map((opt) => {
                 const active = playbackEngine === opt.id;
                 return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onChangePlaybackEngine(opt.id)}
-                    title={opt.title}
-                    className={`inline-flex items-center px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
-                        : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
+                  <div key={opt.id} className="relative group">
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChangePlaybackEngine(opt.id)}
+                      aria-description={opt.summary}
+                      className={`inline-flex items-center px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
+                          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                    <div
+                      role="tooltip"
+                      className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-56 -translate-x-1/2 whitespace-normal rounded-md border border-slate-200 dark:border-white/15 bg-white dark:bg-[#181D25] px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 dark:text-slate-200 shadow-lg opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                    >
+                      {opt.summary}
+                    </div>
+                  </div>
                 );
               })}
             </div>

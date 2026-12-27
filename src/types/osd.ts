@@ -59,6 +59,8 @@ export type ThemeMode = 'dark' | 'light';
 
 export type PlayerAspectRatio = 'native' | '4:3' | '16:9';
 
+export type PlaybackEngine = 'webcodecs-single' | 'webcodecs-buffered' | 'native';
+
 export type PlaylistSortMode = 'automatic' | 'custom';
 
 export interface OsdMask {

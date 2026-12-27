@@ -36,6 +36,8 @@ interface QueuedVideoFrame {
   timestampUs: number;
 }
 
+export type WebCodecsQueueMode = 'single' | 'buffered';
+
 export interface WebCodecsPlayerCallbacks {
   onReady: (meta: {
     width: number;
@@ -153,6 +155,113 @@ function extractVideoDecoderDescription(mp4file: ISOFile, trackId: number): Uint
   } catch {
     return undefined;
   }
+}
+
+const ISO_CONTAINER_BOXES = new Set([
+  'moov',
+  'trak',
+  'mdia',
+  'minf',
+  'stbl',
+  'dinf',
+  'edts',
+  'mvex',
+  'udta',
+  'meta',
+]);
+
+function readFourCC(bytes: Uint8Array, offset: number): string {
+  return String.fromCharCode(
+    bytes[offset] ?? 0,
+    bytes[offset + 1] ?? 0,
+    bytes[offset + 2] ?? 0,
+    bytes[offset + 3] ?? 0
+  );
+}
+
+function findIsoChildBoxes(
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): Array<{ type: string; dataStart: number; end: number }> {
+  const out: Array<{ type: string; dataStart: number; end: number }> = [];
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pos = start;
+  while (pos + 8 <= end) {
+    let size = view.getUint32(pos, false);
+    const type = readFourCC(bytes, pos + 4);
+    let hdr = 8;
+    if (size === 1 && pos + 16 <= end) {
+      size = view.getUint32(pos + 8, false) * 2 ** 32 + view.getUint32(pos + 12, false);
+      hdr = 16;
+    } else if (size === 0) {
+      size = end - pos;
+    }
+    if (size < hdr || pos + size > end) break;
+    out.push({ type, dataStart: pos + hdr, end: pos + size });
+    pos += size;
+  }
+  return out;
+}
+
+function findIsoNestedBox(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+  target: string
+): { type: string; dataStart: number; end: number } | null {
+  for (const ch of findIsoChildBoxes(bytes, start, end)) {
+    if (ch.type === target) return ch;
+    if (ISO_CONTAINER_BOXES.has(ch.type)) {
+      const inner = ch.type === 'meta' ? ch.dataStart + 4 : ch.dataStart;
+      if (inner < ch.end) {
+        const found = findIsoNestedBox(bytes, inner, ch.end, target);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Extract raw avcC/hvcC/av1C/vpcC payload directly from moov bytes.
+ * mp4box v2.6.0 corrupts hvcC byte 13 (numTemporalLayers/lengthSizeMinusOne) on parse+write.
+ */
+function extractRawVideoDecoderDescription(
+  moovBytes: Uint8Array | null,
+  trackId: number
+): Uint8Array | undefined {
+  if (!moovBytes || moovBytes.byteLength < 16) return undefined;
+  try {
+    const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);
+    for (const trak of findIsoChildBoxes(moovBytes, 8, moovBytes.byteLength)) {
+      if (trak.type !== 'trak') continue;
+      const tkhd = findIsoNestedBox(moovBytes, trak.dataStart, trak.end, 'tkhd');
+      if (!tkhd || tkhd.dataStart + 16 > tkhd.end) continue;
+      const ver = moovBytes[tkhd.dataStart];
+      const id =
+        ver === 1 && tkhd.dataStart + 24 <= tkhd.end
+          ? view.getUint32(tkhd.dataStart + 20, false)
+          : view.getUint32(tkhd.dataStart + 12, false);
+      if (id !== trackId) continue;
+
+      const stsd = findIsoNestedBox(moovBytes, trak.dataStart, trak.end, 'stsd');
+      if (!stsd || stsd.dataStart + 16 > stsd.end) return undefined;
+      const entryStart = stsd.dataStart + 8;
+      const entrySize = view.getUint32(entryStart, false);
+      const entryEnd = Math.min(stsd.end, entryStart + Math.max(8, entrySize));
+      const extStart = entryStart + 86;
+      if (extStart + 8 > entryEnd) return undefined;
+      for (const sub of findIsoChildBoxes(moovBytes, extStart, entryEnd)) {
+        if (sub.type === 'avcC' || sub.type === 'hvcC' || sub.type === 'av1C' || sub.type === 'vpcC') {
+          return moovBytes.slice(sub.dataStart, sub.end);
+        }
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 const AAC_SAMPLE_RATES = [
@@ -377,6 +486,7 @@ export class WebCodecsVideoPlayer {
   private pumpingVideo = false;
   private decodedQueue: QueuedVideoFrame[] = [];
   private hasDisplayedInitialFrame = false;
+  private readonly queueMode: WebCodecsQueueMode;
 
   private rafId = 0;
   private seekSeq = 0;
@@ -385,7 +495,13 @@ export class WebCodecsVideoPlayer {
 
   constructor(
     file: File,
-    initialOpts: { speed: number; volume: number; muted: boolean; autoPlay?: boolean },
+    initialOpts: {
+      speed: number;
+      volume: number;
+      muted: boolean;
+      autoPlay?: boolean;
+      queueMode?: WebCodecsQueueMode;
+    },
     callbacks: WebCodecsPlayerCallbacks
   ) {
     this.file = file;
@@ -393,6 +509,7 @@ export class WebCodecsVideoPlayer {
     this.volume = initialOpts.volume;
     this.muted = initialOpts.muted;
     this.autoPlay = initialOpts.autoPlay ?? true;
+    this.queueMode = initialOpts.queueMode ?? 'single';
     this.cb = callbacks;
     this.videoReader = new RollingFileSampleReader(file);
     this.audioReader = new RollingFileSampleReader(file);
@@ -540,7 +657,9 @@ export class WebCodecsVideoPlayer {
         info && info.timescale > 0 && info.duration > 0 ? info.duration / info.timescale : 0;
       this.durationSec = Math.max(trackDurSec, movieDurSec, maxEndUs / 1_000_000);
 
-      const description = extractVideoDecoderDescription(mp4file, vTrack.id);
+      const description =
+        extractRawVideoDecoderDescription(rawMoovBytes, vTrack.id) ??
+        extractVideoDecoderDescription(mp4file, vTrack.id);
       const candidates: VideoDecoderConfig[] = [
         {
           codec: vTrack.codec,
@@ -738,6 +857,26 @@ export class WebCodecsVideoPlayer {
         // Reject frames whose PTS is at or behind an already-presented frame (prevents HEVC B-frame flicker)
         if (this.lastPresentedPtsUs >= 0 && timestampUs <= this.lastPresentedPtsUs) {
           frame.close();
+          if (this.queueMode === 'single' && this.decodedQueue.length === 0 && this.isPlaying) {
+            queueMicrotask(() => {
+              if (!this.destroyed && this.isPlaying) void this.pumpVideoDecoder();
+            });
+          }
+          return;
+        }
+
+        // In single-frame pacing, discard seek pre-roll frames immediately so the next chunk feeds without waiting for rAF
+        if (
+          this.queueMode === 'single' &&
+          this.minPresentPtsUs > 0 &&
+          timestampUs < this.minPresentPtsUs
+        ) {
+          frame.close();
+          if (this.decodedQueue.length === 0 && this.isPlaying) {
+            queueMicrotask(() => {
+              if (!this.destroyed && this.isPlaying) void this.pumpVideoDecoder();
+            });
+          }
           return;
         }
 
@@ -777,12 +916,13 @@ export class WebCodecsVideoPlayer {
     if (this.videoConfig) {
       decoder.configure(this.videoConfig);
     }
+    const maxDequeueRefill = this.queueMode === 'single' ? 1 : 8;
     decoder.ondequeue = () => {
       if (
         this.isPlaying &&
         !this.destroyed &&
         this.videoDecoder === decoder &&
-        decoder.decodeQueueSize < 8
+        decoder.decodeQueueSize < maxDequeueRefill
       ) {
         void this.pumpVideoDecoder();
       }
@@ -933,6 +1073,10 @@ export class WebCodecsVideoPlayer {
     }
     const elapsedSec = Math.max(0, (performance.now() - this.anchorWallMs) / 1000);
     return Math.min(this.durationSec, Math.max(0, this.anchorMediaSec + elapsedSec * this.playbackSpeed));
+  }
+
+  public getIsPlaying(): boolean {
+    return this.isPlaying;
   }
 
   public setClipRange(startSec: number | null, endSec: number | null): void {
@@ -1412,9 +1556,10 @@ export class WebCodecsVideoPlayer {
       }
 
       // If decoder still has B-frame chunks in flight and the queue only holds 1-2 future frames,
-      // wait briefly so an earlier B-frame can enter the sorted queue before presenting a P/I frame.
+      // wait briefly in buffered mode so an earlier B-frame can enter the sorted queue before presenting.
       const decoderQueue = this.videoDecoder?.decodeQueueSize ?? 0;
       const waitingForReorder =
+        this.queueMode === 'buffered' &&
         q.length >= 1 &&
         q.length < 3 &&
         decoderQueue > 0 &&
@@ -1583,7 +1728,9 @@ export class WebCodecsVideoPlayer {
         if (nextSample.ctsUs > nowUs + lookaheadUs) {
           break;
         }
-        if (this.videoDecoder.decodeQueueSize >= 10 || this.decodedQueue.length >= 16) {
+        const maxDecQ = this.queueMode === 'single' ? 1 : 10;
+        const maxOutQ = this.queueMode === 'single' ? 1 : 16;
+        if (this.videoDecoder.decodeQueueSize >= maxDecQ || this.decodedQueue.length >= maxOutQ) {
           break;
         }
 

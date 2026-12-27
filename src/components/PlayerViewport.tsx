@@ -46,6 +46,7 @@ import type {
   OsdMask,
   OsdOptions,
   OsdTimeline,
+  PlaybackEngine,
   PlayerAspectRatio,
   SrtCue,
   SrtTimeline,
@@ -87,6 +88,7 @@ interface PlayerViewportProps {
   ) => void;
   showPlaylistNav?: boolean;
   aspectRatio?: PlayerAspectRatio;
+  playbackEngine?: PlaybackEngine;
   hasPrevVideo?: boolean;
   hasNextVideo?: boolean;
   onPrevVideo?: () => void;
@@ -152,6 +154,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     onFilesDropped,
     showPlaylistNav = false,
     aspectRatio = 'native',
+    playbackEngine = 'webcodecs-single',
     hasPrevVideo = false,
     hasNextVideo = false,
     onPrevVideo,
@@ -187,9 +190,16 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
   const lastDrawnSrtRef = useRef<SrtCue | null>(null);
   const overlayDirtyRef = useRef(true);
 
-  const [useFallbackVideo, setUseFallbackVideo] = useState(false);
+  const [useFallbackVideo, setUseFallbackVideo] = useState(playbackEngine === 'native');
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragDepthRef = useRef(0);
+  const prevEngineRef = useRef<PlaybackEngine>(playbackEngine);
+  const prevVideoUrlRef = useRef<string | null>(videoUrl);
+  const engineSwitchResumeRef = useRef<{
+    timeSec: number;
+    wasPlaying: boolean;
+    forUrl: string;
+  } | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -495,8 +505,33 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     };
   }, [videoUrl, useFallbackVideo]);
 
-  // Primary WebCodecs playback engine for dropped/loaded MP4 files
+  // Primary WebCodecs playback engine for dropped/loaded MP4 files (or native <video> when selected)
   useEffect(() => {
+    const engineChanged = prevEngineRef.current !== playbackEngine;
+    const urlChanged = prevVideoUrlRef.current !== videoUrl;
+    prevEngineRef.current = playbackEngine;
+    prevVideoUrlRef.current = videoUrl;
+
+    if (urlChanged) {
+      engineSwitchResumeRef.current = null;
+    } else if (engineChanged && videoUrl) {
+      const prevTime = wcPlayerRef.current
+        ? wcPlayerRef.current.getCurrentTimeSec()
+        : videoRef.current
+          ? videoRef.current.currentTime
+          : latestMediaMsRef.current / 1000;
+      const wasPlaying = wcPlayerRef.current
+        ? wcPlayerRef.current.getIsPlaying()
+        : videoRef.current
+          ? !videoRef.current.paused && !videoRef.current.ended
+          : false;
+      engineSwitchResumeRef.current = {
+        timeSec: Number.isFinite(prevTime) && prevTime > 0 ? prevTime : 0,
+        wasPlaying,
+        forUrl: videoUrl,
+      };
+    }
+
     if (wcPlayerRef.current) {
       wcPlayerRef.current.destroy();
       wcPlayerRef.current = null;
@@ -505,11 +540,17 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     mediaDimsRef.current = { width: 0, height: 0 };
     latestMediaMsRef.current = 0;
     overlayDirtyRef.current = true;
-    setUseFallbackVideo(false);
     setPlaybackError(null);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
+
+    if (playbackEngine === 'native') {
+      setUseFallbackVideo(Boolean(videoUrl));
+      return;
+    }
+
+    setUseFallbackVideo(false);
 
     if (!videoFile || !videoUrl) {
       if (videoUrl && !videoFile) {
@@ -518,10 +559,20 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       return;
     }
 
+    const pendingResume =
+      engineSwitchResumeRef.current && engineSwitchResumeRef.current.forUrl === videoUrl
+        ? engineSwitchResumeRef.current
+        : null;
     const { speed, volume: initVol, muted: initMuted, autoPlay } = latestAudioRef.current;
     const player = new WebCodecsVideoPlayer(
       videoFile,
-      { speed, volume: initVol, muted: initMuted, autoPlay },
+      {
+        speed,
+        volume: initVol,
+        muted: initMuted,
+        autoPlay: pendingResume ? pendingResume.wasPlaying : autoPlay,
+        queueMode: playbackEngine === 'webcodecs-buffered' ? 'buffered' : 'single',
+      },
       {
         onReady: (meta) => {
           mediaDimsRef.current = { width: meta.width, height: meta.height };
@@ -532,6 +583,13 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             durationSec: meta.durationSec,
           });
           updateCanvasBoundsRef.current(meta.width, meta.height);
+          const r = engineSwitchResumeRef.current;
+          if (r && r.forUrl === videoUrl) {
+            engineSwitchResumeRef.current = null;
+            if (r.timeSec > 0) {
+              player.seek(Math.min(meta.durationSec || r.timeSec, r.timeSec), true);
+            }
+          }
         },
         onFrame: (frame, timestampMs) => {
           const vc = videoCanvasRef.current;
@@ -600,7 +658,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         wcPlayerRef.current = null;
       }
     };
-  }, [clearHideTimer, scheduleFullscreenHide, videoFile, videoUrl]);
+  }, [clearHideTimer, playbackEngine, scheduleFullscreenHide, videoFile, videoUrl]);
 
   useEffect(() => {
     wcPlayerRef.current?.setClipRange(clipStartSec, clipEndSec);
@@ -710,14 +768,19 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     video.preservesPitch = false;
   }, [muted, playbackSpeed, useFallbackVideo, videoUrl, volume]);
 
-  // Auto-play fallback <video> if active AND autoPlayOnLoad is requested
+  // Auto-play fallback <video> if active AND autoPlayOnLoad is requested (respecting engine switch state)
   useEffect(() => {
     if (!useFallbackVideo) return;
     const video = videoRef.current;
     if (!video || !videoUrl) return;
 
     setPlaybackError(null);
-    if (!autoPlayOnLoad) return;
+    const pendingResume =
+      engineSwitchResumeRef.current && engineSwitchResumeRef.current.forUrl === videoUrl
+        ? engineSwitchResumeRef.current
+        : null;
+    const shouldPlay = pendingResume ? pendingResume.wasPlaying : autoPlayOnLoad;
+    if (!shouldPlay) return;
 
     const playAttempt = video.play();
     if (playAttempt && typeof playAttempt.catch === 'function') {
@@ -1673,6 +1736,18 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                     durationSec: dur,
                   });
                   updateCanvasBounds(v.videoWidth || 0, v.videoHeight || 0);
+                  const r = engineSwitchResumeRef.current;
+                  if (r && r.forUrl === videoUrl) {
+                    engineSwitchResumeRef.current = null;
+                    if (r.timeSec > 0 && dur > 0) {
+                      const target = Math.min(dur, r.timeSec);
+                      v.currentTime = target;
+                      setCurrentTime(target);
+                      latestMediaMsRef.current = target * 1000;
+                      drawCurrentOverlay(target);
+                      return;
+                    }
+                  }
                   drawCurrentOverlay(0);
                 }}
                 onTimeUpdate={(e) => {

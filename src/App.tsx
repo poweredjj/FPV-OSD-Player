@@ -44,6 +44,7 @@ import {
   loadCachedCustomFont,
   loadFirmwareChoice,
   loadOsdOptions,
+  loadPlaybackEngine,
   loadPlaybackSpeed,
   loadPlaylistSortMode,
   loadRenderChimeEnabled,
@@ -54,6 +55,7 @@ import {
   saveCachedCustomFont,
   saveFirmwareChoice,
   saveOsdOptions,
+  savePlaybackEngine,
   savePlaybackSpeed,
   savePlaylistSortMode,
   saveRenderChimeEnabled,
@@ -63,6 +65,7 @@ import {
 import type {
   FirmwareType,
   LoadedFontAsset,
+  PlaybackEngine,
   OsdOptions,
   OsdTimeline,
   PlayerAspectRatio,
@@ -165,6 +168,7 @@ function releaseItemResources(item: PlaylistItem): void {
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [aspectRatio, setAspectRatio] = useState<PlayerAspectRatio>(() => loadAspectRatio());
+  const [playbackEngine, setPlaybackEngine] = useState<PlaybackEngine>(() => loadPlaybackEngine());
   const [clipStartSec, setClipStartSec] = useState<number | null>(null);
   const [clipEndSec, setClipEndSec] = useState<number | null>(null);
   const [firmware, setFirmware] = useState<FirmwareType>(() => loadFirmwareChoice());
@@ -281,6 +285,10 @@ export default function App() {
   useEffect(() => {
     saveAspectRatio(aspectRatio);
   }, [aspectRatio]);
+
+  useEffect(() => {
+    savePlaybackEngine(playbackEngine);
+  }, [playbackEngine]);
 
   useEffect(() => {
     savePlaylistSortMode(playlistSortMode);
@@ -2741,6 +2749,8 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         aspectRatio={aspectRatio}
         onChangeAspectRatio={updateAspectRatio}
+        playbackEngine={playbackEngine}
+        onChangePlaybackEngine={setPlaybackEngine}
         playlistCount={playlistItems.length}
         isBatchRendering={isBatchRendering}
         onOpenPlaylist={() => setPlaylistOpen((prev) => !prev)}
@@ -2819,6 +2829,7 @@ export default function App() {
         onFilesDropped={handleIncomingFiles}
         showPlaylistNav={playlistItems.length > 1}
         aspectRatio={aspectRatio}
+        playbackEngine={playbackEngine}
         hasPrevVideo={hasPrevVideo}
         hasNextVideo={hasNextVideo}
         onPrevVideo={handlePrevVideo}

@@ -1,4 +1,5 @@
 import {
+  Cpu,
   Drama,
   Eraser,
   FileCode2,
@@ -20,13 +21,15 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
-import type { PlayerAspectRatio, ThemeMode } from '../types/osd';
+import type { PlaybackEngine, PlayerAspectRatio, ThemeMode } from '../types/osd';
 
 interface TopBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   aspectRatio: PlayerAspectRatio;
   onChangeAspectRatio: (ratio: PlayerAspectRatio) => void;
+  playbackEngine: PlaybackEngine;
+  onChangePlaybackEngine: (engine: PlaybackEngine) => void;
   playlistCount: number;
   isBatchRendering: boolean;
   onOpenPlaylist: () => void;
@@ -79,6 +82,8 @@ export function TopBar({
   onToggleTheme,
   aspectRatio,
   onChangeAspectRatio,
+  playbackEngine,
+  onChangePlaybackEngine,
   playlistCount,
   isBatchRendering,
   onOpenPlaylist,
@@ -280,6 +285,55 @@ export function TopBar({
                     }`}
                   >
                     {ratio}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
+
+          {/* Playback Engine Selector */}
+          <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
+            <span className="inline-flex items-center justify-center gap-1 text-[10px] leading-none font-medium text-slate-500 dark:text-slate-400 px-1 whitespace-nowrap">
+              <Cpu className="w-3 h-3 shrink-0" />
+              <span>engine</span>
+            </span>
+            <div className="inline-flex flex-nowrap items-center gap-1">
+              {(
+                [
+                  {
+                    id: 'webcodecs-single',
+                    label: '1f',
+                    title: 'WebCodecs single-frame pacing (avoids GPU surface reuse flicker)',
+                  },
+                  {
+                    id: 'webcodecs-buffered',
+                    label: 'buf',
+                    title: 'WebCodecs buffered frame queue',
+                  },
+                  {
+                    id: 'native',
+                    label: 'native',
+                    title: 'Browser native <video> playback engine',
+                  },
+                ] as const
+              ).map((opt) => {
+                const active = playbackEngine === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangePlaybackEngine(opt.id)}
+                    title={opt.title}
+                    className={`inline-flex items-center px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold'
+                        : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]'
+                    }`}
+                  >
+                    {opt.label}
                   </button>
                 );
               })}

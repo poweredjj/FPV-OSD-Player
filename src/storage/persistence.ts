@@ -4,6 +4,7 @@ import type {
   FontResolution,
   OsdMask,
   OsdOptions,
+  PlaybackEngine,
   PlayerAspectRatio,
   PlaylistSortMode,
   RenderOptions,
@@ -20,6 +21,7 @@ const RENDER_KEY = 'fpv-osd-render';
 const ENCODER_H264_MIGRATION_KEY = 'fpv-osd-encoder-h264-v1';
 const PLAYER_AUDIO_KEY = 'fpv-osd-audio';
 const PLAYBACK_SPEED_KEY = 'fpv-osd-playback-speed';
+const PLAYBACK_ENGINE_KEY = 'fpv-osd-playback-engine';
 const ASPECT_RATIO_KEY = 'fpv-osd-aspect-ratio';
 const PLAYLIST_SORT_KEY = 'fpv-osd-playlist-sort';
 const RENDER_CHIME_KEY = 'fpv-osd-render-chime';
@@ -485,6 +487,26 @@ export function loadAspectRatio(): PlayerAspectRatio {
 export function saveAspectRatio(ratio: PlayerAspectRatio): void {
   try {
     localStorage.setItem(ASPECT_RATIO_KEY, ratio);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadPlaybackEngine(): PlaybackEngine {
+  try {
+    const val = localStorage.getItem(PLAYBACK_ENGINE_KEY);
+    if (val === 'webcodecs-buffered' || val === 'native' || val === 'webcodecs-single') {
+      return val;
+    }
+    return 'webcodecs-single';
+  } catch {
+    return 'webcodecs-single';
+  }
+}
+
+export function savePlaybackEngine(engine: PlaybackEngine): void {
+  try {
+    localStorage.setItem(PLAYBACK_ENGINE_KEY, engine);
   } catch {
     // ignore
   }

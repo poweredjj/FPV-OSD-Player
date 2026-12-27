@@ -75,7 +75,7 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
     );
     if (metadataBoxes.length === 0) return null;
 
-    const mp4file: ISOFile = createFile();
+    const mp4file: ISOFile = createFile(true, undefined, { allowInvalidBoxTypes: true });
     let movieInfo: Movie | null = null;
     let readyTimer: number | null = null;
     const readyPromise = new Promise<Movie | null>((resolve) => {

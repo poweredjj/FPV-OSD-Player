@@ -270,6 +270,46 @@ export function sanitizeMoovBufferForMp4Box(ab: ArrayBuffer): ArrayBuffer {
     }
   }
 
+  const isPrintableFourCC = (bytes: Uint8Array, offset: number): boolean => {
+    for (let k = 0; k < 4; k++) {
+      const b = bytes[offset + k];
+      if (b < 0x20 || b > 0x7e) return false;
+    }
+    return true;
+  };
+
+  const sanitizeInvalidBoxTypes = (start: number, end: number): void => {
+    const bytes = copy ?? src;
+    for (const child of findChildBoxes(bytes, start, end)) {
+      if (!isPrintableFourCC(bytes, child.offset + 4)) {
+        if (!copy) {
+          copy = new Uint8Array(ab.slice(0));
+          copyView = new DataView(copy.buffer);
+        }
+        // Rewrite QuickTime/vendor non-ASCII metadata box types (e.g. '©uid') to 'free'
+        // so mp4box skips them cleanly without aborting moov parsing or shifting offsets.
+        copy[child.offset + 4] = 0x66; // 'f'
+        copy[child.offset + 5] = 0x72; // 'r'
+        copy[child.offset + 6] = 0x65; // 'e'
+        copy[child.offset + 7] = 0x65; // 'e'
+      } else if (CONTAINER_BOX_TYPES.has(child.type) || child.type === 'ilst') {
+        const isFullBoxMeta =
+          child.type === 'meta' &&
+          child.dataStart + 4 <= child.end &&
+          bytes[child.dataStart] === 0 &&
+          bytes[child.dataStart + 1] === 0 &&
+          bytes[child.dataStart + 2] === 0 &&
+          bytes[child.dataStart + 3] === 0;
+        const innerStart = isFullBoxMeta ? child.dataStart + 4 : child.dataStart;
+        if (innerStart < child.end) {
+          sanitizeInvalidBoxTypes(innerStart, child.end);
+        }
+      }
+    }
+  };
+
+  sanitizeInvalidBoxTypes(8, src.length);
+
   return copy ? (copy.buffer as ArrayBuffer) : ab;
 }
 
@@ -920,7 +960,7 @@ function parseDirectMoovMetadata(
  */
 export async function inspectMp4File(file: File): Promise<Mp4InspectionResult> {
   const topBoxes = await readTopLevelBoxes(file);
-  const mp4file: ISOFile = createFile();
+  const mp4file: ISOFile = createFile(true, undefined, { allowInvalidBoxTypes: true });
 
   let movieInfo: Movie | null = null;
   let readyTimer: number | null = null;

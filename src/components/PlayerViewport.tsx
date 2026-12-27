@@ -1906,7 +1906,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
           {isLoading && !playbackError && (
             <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
               <div className="flex flex-col items-center gap-2 rounded-xl bg-black/65 px-5 py-4 text-slate-100 backdrop-blur-sm border border-white/10">
-                <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
+                <Loader2 className="w-8 h-8 animate-spin text-emerald-400" />
                 <span className="text-xs font-mono tracking-wide">loading...</span>
               </div>
             </div>

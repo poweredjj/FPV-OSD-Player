@@ -186,7 +186,7 @@ async function demuxFile(file: File): Promise<{
     };
   }
 
-  let mp4file: ISOFile | null = createFile();
+  let mp4file: ISOFile | null = createFile(true, undefined, { allowInvalidBoxTypes: true });
   let movieInfo: Movie | null = null;
   let readyTimer: ReturnType<typeof setTimeout> | null = null;
   const readyPromise = new Promise<Movie | null>((resolve) => {

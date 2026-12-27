@@ -42,23 +42,28 @@ export interface ExportCapabilities {
 }
 
 const H264_CANDIDATES = [
-  'avc1.640034', // High L5.2 (1440p/2160p @ 60fps+)
+  'avc1.640034', // High L5.2 (2160p @ 60fps)
+  'avc1.4D4034', // Main L5.2 (2160p @ 60fps)
+  'avc1.64003C', // High L6.0 (2160p @ 60fps+ high bitrate)
   'avc1.640033', // High L5.1
   'avc1.4D4033', // Main L5.1
   'avc1.640032', // High L5.0
   'avc1.4D4032', // Main L5.0
   'avc1.64002A', // High L4.2 (1080p60)
   'avc1.4D402A', // Main L4.2
+  'avc1.42E034', // Baseline L5.2
   'avc1.42E032', // Baseline L5.0
   'avc1.42E028', // Baseline L4.0
 ];
 
 const HEVC_CANDIDATES = [
-  'hvc1.1.6.L153.B0',
+  'hvc1.1.6.L156.B0', // Main L5.2 (2160p @ 60fps+ high bitrate)
+  'hev1.1.6.L156.B0',
+  'hvc1.1.6.L153.B0', // Main L5.1 (2160p @ 60fps)
   'hev1.1.6.L153.B0',
-  'hvc1.1.6.L150.B0',
+  'hvc1.1.6.L150.B0', // Main L5.0
   'hev1.1.6.L150.B0',
-  'hvc1.1.6.L120.B0',
+  'hvc1.1.6.L120.B0', // Main L4.0
   'hev1.1.6.L120.90',
 ];
 
@@ -445,48 +450,20 @@ async function resolveAndVerifyEncoderConfig(
   const clampedFps = Math.max(1, Math.min(60, fps));
   const accels: HardwareAcceleration[] = ['prefer-hardware', 'no-preference', 'prefer-software'];
   const latencies: LatencyMode[] = ['quality', 'realtime'];
-
-  const supportedConfigs: VideoEncoderConfig[] = [];
-
-  for (const hw of accels) {
-    for (const latencyMode of latencies) {
-      for (const codec of candidates) {
-        for (const bitrateMode of ['variable', undefined] as const) {
-          const cfg: VideoEncoderConfig = {
-            codec,
-            width: outWidth,
-            height: outHeight,
-            bitrate: bitrateBps,
-            framerate: clampedFps,
-            hardwareAcceleration: hw,
-            latencyMode,
-            ...(bitrateMode ? { bitrateMode } : {}),
-          };
-          try {
-            const check = await VideoEncoder.isConfigSupported(cfg);
-            if (check.supported) {
-              supportedConfigs.push(check.config ?? cfg);
-              break; // found valid bitrateMode for this tuple
-            }
-          } catch {
-            // continue
-          }
-        }
-      }
-    }
+  const bitrateModes: Array<VideoEncoderBitrateMode | undefined> = [
+    'variable',
+    undefined,
+    'constant',
+  ];
+  const bitrateTiers = [bitrateBps];
+  for (const step of [60_000_000, 40_000_000, 25_000_000]) {
+    if (step < bitrateBps) bitrateTiers.push(step);
   }
 
-  if (supportedConfigs.length === 0) {
-    throw new Error(
-      `${
-        encoderChoice === 'webcodecs-hevc' ? 'H.265 / HEVC' : 'H.264'
-      } encoding at ${outWidth}×${outHeight} is not supported by this browser or GPU driver.`
-    );
-  }
-
-  // Test up to top 8 distinct configs with a real VideoEncoder + dummy frame so GPU session
-  // initialization errors ("Encoder creation error.") trigger automatic fallback before rendering.
+  let anySupported = false;
+  let lastProbeError = '';
   const testCanvas = new OffscreenCanvas(outWidth, outHeight);
+
   try {
     const testCtx = testCanvas.getContext('2d', { alpha: false });
     if (testCtx) {
@@ -494,11 +471,13 @@ async function resolveAndVerifyEncoderConfig(
       testCtx.fillRect(0, 0, outWidth, outHeight);
     }
 
-    for (let i = 0; i < Math.min(supportedConfigs.length, 8); i++) {
-      const cfg = supportedConfigs[i];
+    const probeConfig = async (cfg: VideoEncoderConfig): Promise<boolean> => {
       let probeErr: unknown = null;
+      let gotChunk = false;
       const probe = new VideoEncoder({
-        output: () => {},
+        output: () => {
+          gotChunk = true;
+        },
         error: (err) => {
           probeErr = err;
         },
@@ -509,17 +488,61 @@ async function resolveAndVerifyEncoderConfig(
         probe.encode(dummyFrame, { keyFrame: true });
         dummyFrame.close();
         await probe.flush();
-        if (!probeErr && probe.state !== 'closed') {
-          probe.close();
-          return cfg;
+        if (!probeErr && gotChunk && probe.state !== 'closed') {
+          return true;
+        }
+        if (probeErr) {
+          lastProbeError = probeErr instanceof Error ? probeErr.message : String(probeErr);
         }
       } catch (err) {
-        probeErr = err;
+        lastProbeError = err instanceof Error ? err.message : String(err);
       } finally {
         try {
           if (probe.state !== 'closed') probe.close();
         } catch {
           // ignore
+        }
+      }
+      return false;
+    };
+
+    for (const tierBitrate of bitrateTiers) {
+      const seenKeys = new Set<string>();
+      for (const hw of accels) {
+        let probesInHw = 0;
+        for (const latencyMode of latencies) {
+          for (const codec of candidates) {
+            if (probesInHw >= 12) break;
+            for (const bitrateMode of bitrateModes) {
+              if (probesInHw >= 12) break;
+              const key = `${hw}|${latencyMode}|${bitrateMode ?? 'default'}|${codec}|${tierBitrate}`;
+              if (seenKeys.has(key)) continue;
+              seenKeys.add(key);
+
+              const cfg: VideoEncoderConfig = {
+                codec,
+                width: outWidth,
+                height: outHeight,
+                bitrate: tierBitrate,
+                framerate: clampedFps,
+                hardwareAcceleration: hw,
+                latencyMode,
+                ...(bitrateMode ? { bitrateMode } : {}),
+              };
+              try {
+                const check = await VideoEncoder.isConfigSupported(cfg);
+                if (!check.supported) continue;
+                anySupported = true;
+                probesInHw++;
+                const candidate = check.config ?? cfg;
+                if (await probeConfig(candidate)) {
+                  return candidate;
+                }
+              } catch {
+                // continue
+              }
+            }
+          }
         }
       }
     }
@@ -528,10 +551,19 @@ async function resolveAndVerifyEncoderConfig(
     testCanvas.height = 0;
   }
 
+  if (!anySupported) {
+    throw new Error(
+      `${
+        encoderChoice === 'webcodecs-hevc' ? 'H.265 / HEVC' : 'H.264'
+      } encoding at ${outWidth}×${outHeight} is not supported by this browser or GPU driver.`
+    );
+  }
+
+  const detail = lastProbeError ? ` (${lastProbeError})` : '';
   throw new Error(
     `Encoder initialization failed at ${outWidth}×${outHeight} (${Math.round(
       bitrateBps / 1_000_000
-    )} Mbps). Try a lower resolution or different encoder.`
+    )} Mbps)${detail}. Try a lower resolution or different encoder.`
   );
 }
 
@@ -558,7 +590,7 @@ async function demuxSourceFileSamples(
   const topBoxes = await readTopLevelBoxes(file);
   const metadataBoxes = topBoxes.filter((b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024);
 
-  const mp4file: ISOFile = createFile();
+  const mp4file: ISOFile = createFile(true, undefined, { allowInvalidBoxTypes: true });
   let movieInfo: Movie | null = null;
   let readyTimer: number | null = null;
   const readyPromise = new Promise<Movie | null>((resolve) => {
@@ -643,7 +675,7 @@ async function demuxSourceFileSamples(
   }
 
   // Fallback for fragmented MP4 (moof/mdat streaming via mp4box)
-  const fragFile: ISOFile = createFile();
+  const fragFile: ISOFile = createFile(true, undefined, { allowInvalidBoxTypes: true });
   const fragVideoSamples: DemuxedSampleRef[] = [];
   const fragAudioSamples: DemuxedSampleRef[] = [];
   let fragVidId = -1;

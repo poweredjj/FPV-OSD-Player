@@ -8,7 +8,11 @@ import {
 } from 'mp4box';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { renderOsdAndSrtOverlay } from '../osd/osdRenderer';
-import { readTopLevelBoxes, sanitizeMoovBufferForMp4Box } from '../parsers/mp4Parser';
+import {
+  extractRawVideoDecoderDescription,
+  readTopLevelBoxes,
+  sanitizeMoovBufferForMp4Box,
+} from '../parsers/mp4Parser';
 import { findOsdFrameAtTime } from '../parsers/osdParser';
 import { findSrtCueAtTime } from '../parsers/srtParser';
 import { getEffectiveClipRange, isClipTrimmed } from '../utils/clipRange';
@@ -572,6 +576,7 @@ async function demuxSourceFileSamples(
     }, 4000);
   });
 
+  let rawMoovBytes: Uint8Array | null = null;
   let info: Movie | null = null;
   try {
     if (metadataBoxes.length > 0) {
@@ -580,6 +585,9 @@ async function demuxSourceFileSamples(
         if (signal.aborted) throw new Error('Render cancelled.');
         const box = metadataBoxes[i];
         const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+        if (box.type === 'moov' && !rawMoovBytes) {
+          rawMoovBytes = new Uint8Array(ab);
+        }
         const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
         const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
         virtualCursor += safeAb.byteLength;
@@ -595,7 +603,8 @@ async function demuxSourceFileSamples(
       readyTimer = null;
     }
   }
-  const vTrack = info?.videoTracks?.[0];
+  const vTrack =
+    info?.videoTracks?.find((t) => !/jpe?g/i.test(t.codec ?? '')) ?? info?.videoTracks?.[0];
   if (!info || !vTrack) {
     throw new Error('No video track found in MP4 container.');
   }
@@ -617,7 +626,9 @@ async function demuxSourceFileSamples(
       srcHeight: vTrack.video?.height || 0,
       videoCodec: vTrack.codec,
       videoTimescale: vTrack.timescale || vTrak.samples[0]?.timescale || 90000,
-      decoderDescription: extractDecoderDescription(mp4file, vTrack.id),
+      decoderDescription:
+        extractRawVideoDecoderDescription(rawMoovBytes, vTrack.id) ??
+        extractDecoderDescription(mp4file, vTrack.id),
       audioCodec: aTrack?.codec,
       audioSampleRate,
       audioChannels,
@@ -640,7 +651,8 @@ async function demuxSourceFileSamples(
 
   const fragReady = new Promise<Movie>((resolve, reject) => {
     fragFile.onReady = (fInfo: Movie) => {
-      const vt = fInfo.videoTracks[0];
+      const vt =
+        fInfo.videoTracks.find((t) => !/jpe?g/i.test(t.codec ?? '')) ?? fInfo.videoTracks[0];
       if (!vt) {
         reject(new Error('No video track found in MP4 container.'));
         return;
@@ -680,7 +692,8 @@ async function demuxSourceFileSamples(
     throw new Error('Could not extract video frames from this container.');
   }
 
-  const fVidTrack = fInfo.videoTracks[0];
+  const fVidTrack =
+    fInfo.videoTracks.find((t) => t.id === fragVidId) ?? fInfo.videoTracks[0];
   const fAudTrack = fragAudId !== -1 ? fInfo.audioTracks.find((t) => t.id === fragAudId) : undefined;
   const fAudioRate = fAudTrack?.audio?.sample_rate || 48000;
   const fAudioCh = fAudTrack?.audio?.channel_count || 2;
@@ -691,7 +704,9 @@ async function demuxSourceFileSamples(
     srcHeight: fVidTrack?.video?.height || 0,
     videoCodec: fVidTrack?.codec || vTrack.codec,
     videoTimescale: fVidTrack?.timescale || fragVideoSamples[0]?.timescale || 90000,
-    decoderDescription: extractDecoderDescription(fragFile, fragVidId),
+    decoderDescription:
+      extractRawVideoDecoderDescription(rawMoovBytes, fragVidId) ??
+      extractDecoderDescription(fragFile, fragVidId),
     audioCodec: fAudTrack?.codec,
     audioSampleRate: fAudioRate,
     audioChannels: fAudioCh,
@@ -893,54 +908,68 @@ function createVideoFrameScaler(
           const uMode = gl.getUniformLocation(prog, 'uMode');
           const modeVal = quality === 'lanczos' ? 1 : 0;
 
+          let glFailed = false;
           return {
             drawFrame: (ctx, frame) => {
-              const fw = frame.displayWidth || srcWidth;
-              const fh = frame.displayHeight || srcHeight;
-              if (fh !== srcHeight) {
-                gl.bindTexture(gl.TEXTURE_2D, midTex);
-                gl.texImage2D(
-                  gl.TEXTURE_2D,
-                  0,
-                  gl.RGBA8,
-                  outWidth,
-                  fh,
-                  0,
-                  gl.RGBA,
-                  gl.UNSIGNED_BYTE,
-                  null
-                );
+              if (glFailed) {
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(frame, 0, 0, outWidth, outHeight);
+                return;
               }
+              try {
+                const fw = frame.displayWidth || srcWidth;
+                const fh = frame.displayHeight || srcHeight;
+                if (fh !== srcHeight) {
+                  gl.bindTexture(gl.TEXTURE_2D, midTex);
+                  gl.texImage2D(
+                    gl.TEXTURE_2D,
+                    0,
+                    gl.RGBA8,
+                    outWidth,
+                    fh,
+                    0,
+                    gl.RGBA,
+                    gl.UNSIGNED_BYTE,
+                    null
+                  );
+                }
 
-              gl.useProgram(prog);
-              gl.bindVertexArray(vao);
-              gl.uniform1i(uMode, modeVal);
+                gl.useProgram(prog);
+                gl.bindVertexArray(vao);
+                gl.uniform1i(uMode, modeVal);
 
-              // Upload VideoFrame top-left origin
-              gl.activeTexture(gl.TEXTURE0);
-              gl.bindTexture(gl.TEXTURE_2D, srcTex);
-              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+                // Upload VideoFrame top-left origin
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, srcTex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
 
-              // Pass 1: Horizontal (fw x fh -> outWidth x fh) into FBO
-              gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-              gl.viewport(0, 0, outWidth, fh);
-              gl.uniform1f(uFlipY, 0.0);
-              gl.uniform2f(uDir, 1.0, 0.0);
-              gl.uniform1f(uSrcDim, fw);
-              gl.uniform1f(uDstDim, outWidth);
-              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                // Pass 1: Horizontal (fw x fh -> outWidth x fh) into FBO
+                gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+                gl.viewport(0, 0, outWidth, fh);
+                gl.uniform1f(uFlipY, 0.0);
+                gl.uniform2f(uDir, 1.0, 0.0);
+                gl.uniform1f(uSrcDim, fw);
+                gl.uniform1f(uDstDim, outWidth);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-              // Pass 2: Vertical (outWidth x fh -> outWidth x outHeight) to screen canvas (flip Y)
-              gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-              gl.viewport(0, 0, outWidth, outHeight);
-              gl.bindTexture(gl.TEXTURE_2D, midTex);
-              gl.uniform1f(uFlipY, 1.0);
-              gl.uniform2f(uDir, 0.0, 1.0);
-              gl.uniform1f(uSrcDim, fh);
-              gl.uniform1f(uDstDim, outHeight);
-              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                // Pass 2: Vertical (outWidth x fh -> outWidth x outHeight) to screen canvas (flip Y)
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.viewport(0, 0, outWidth, outHeight);
+                gl.bindTexture(gl.TEXTURE_2D, midTex);
+                gl.uniform1f(uFlipY, 1.0);
+                gl.uniform2f(uDir, 0.0, 1.0);
+                gl.uniform1f(uSrcDim, fh);
+                gl.uniform1f(uDstDim, outHeight);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-              ctx.drawImage(glCanvas, 0, 0, outWidth, outHeight);
+                ctx.drawImage(glCanvas, 0, 0, outWidth, outHeight);
+              } catch {
+                glFailed = true;
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(frame, 0, 0, outWidth, outHeight);
+              }
             },
             dispose: () => {
               gl.deleteTexture(srcTex);
@@ -1129,22 +1158,89 @@ async function exportViaWebCodecs(
       description: decoderDescription,
       hardwareAcceleration: 'no-preference',
     },
+    {
+      codec: videoCodec,
+      codedWidth: srcWidth,
+      codedHeight: srcHeight,
+      description: decoderDescription,
+      hardwareAcceleration: 'prefer-software',
+    },
+    {
+      codec: videoCodec,
+      description: decoderDescription,
+      hardwareAcceleration: 'prefer-software',
+    },
   ];
 
-  let decoderConfig: VideoDecoderConfig | null = null;
+  const supportedDecoderConfigs: VideoDecoderConfig[] = [];
   for (const cfg of decoderConfigs) {
     try {
       const sup = await VideoDecoder.isConfigSupported(cfg);
       if (sup.supported) {
-        decoderConfig = cfg;
-        break;
+        supportedDecoderConfigs.push(cfg);
       }
     } catch {
       // continue
     }
   }
-  if (!decoderConfig) {
+  if (supportedDecoderConfigs.length === 0) {
     throw new Error(`Browser WebCodecs cannot decode input codec "${videoCodec}".`);
+  }
+
+  // Probe the first keyframe so GPUs that advertise Main 10 HEVC hardware support
+  // but fail at decode time automatically fall back to no-preference / software decoding.
+  let decoderConfig: VideoDecoderConfig = supportedDecoderConfigs[0];
+  const probeSample = videoSamples[decodeStartIdx];
+  if (probeSample && supportedDecoderConfigs.length > 1) {
+    const probeData = samplesContainInlineData
+      ? probeSample.data
+      : new Uint8Array(
+          await file.slice(probeSample.offset, probeSample.offset + probeSample.size).arrayBuffer()
+        );
+    if (probeData && probeData.byteLength > 0) {
+      const probeTs = sampleTimestampUs(probeSample);
+      const probeDur = Math.max(
+        1,
+        Math.round((probeSample.duration / (probeSample.timescale || vTimescale)) * 1_000_000)
+      );
+      for (const cfg of supportedDecoderConfigs) {
+        let probeErr: unknown = null;
+        let gotFrame = false;
+        const probeDec = new VideoDecoder({
+          output: (f) => {
+            gotFrame = true;
+            f.close();
+          },
+          error: (err) => {
+            probeErr = err;
+          },
+        });
+        try {
+          probeDec.configure(cfg);
+          probeDec.decode(
+            new EncodedVideoChunk({
+              type: 'key',
+              timestamp: probeTs,
+              duration: probeDur,
+              data: probeData,
+            })
+          );
+          await probeDec.flush();
+          if (!probeErr && gotFrame && probeDec.state !== 'closed') {
+            decoderConfig = cfg;
+            break;
+          }
+        } catch (err) {
+          probeErr = err;
+        } finally {
+          try {
+            if (probeDec.state !== 'closed') probeDec.close();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
   }
 
   const targetBitrateBps = Math.round(renderOptions.bitrateMbps * 1_000_000);

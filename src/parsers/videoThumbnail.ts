@@ -1,5 +1,9 @@
 import { createFile, DataStream, Endianness, MP4BoxBuffer, type ISOFile, type Movie } from 'mp4box';
-import { readTopLevelBoxes, sanitizeMoovBufferForMp4Box } from './mp4Parser';
+import {
+  extractRawVideoDecoderDescription,
+  readTopLevelBoxes,
+  sanitizeMoovBufferForMp4Box,
+} from './mp4Parser';
 
 function extractCodecDescription(mp4file: ISOFile, trackId: number): Uint8Array | undefined {
   try {
@@ -89,12 +93,16 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
       }, 2500);
     });
 
+    let rawMoovBytes: Uint8Array | null = null;
     let info: Movie | null = null;
     try {
       let virtualCursor = 0;
       for (let i = 0; i < metadataBoxes.length; i++) {
         const box = metadataBoxes[i];
         const ab = await file.slice(box.offset, box.offset + box.size).arrayBuffer();
+        if (box.type === 'moov' && !rawMoovBytes) {
+          rawMoovBytes = new Uint8Array(ab);
+        }
         const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
         const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
         virtualCursor += safeAb.byteLength;
@@ -109,7 +117,8 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
         readyTimer = null;
       }
     }
-    const vTrack = info?.videoTracks?.[0];
+    const vTrack =
+      info?.videoTracks?.find((t) => !/jpe?g/i.test(t.codec ?? '')) ?? info?.videoTracks?.[0];
     if (!vTrack) return null;
 
     const rawTrak = mp4file.getTrackById(vTrack.id) as unknown as {
@@ -146,7 +155,9 @@ async function extractThumbnailViaWebCodecs(file: File): Promise<string | null> 
 
     const width = vTrack.video?.width || vTrack.track_width || 1920;
     const height = vTrack.video?.height || vTrack.track_height || 1080;
-    const description = extractCodecDescription(mp4file, vTrack.id);
+    const description =
+      extractRawVideoDecoderDescription(rawMoovBytes, vTrack.id) ??
+      extractCodecDescription(mp4file, vTrack.id);
 
     let supportedCfg: VideoDecoderConfig | null = null;
     for (const cfg of [

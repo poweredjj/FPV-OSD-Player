@@ -173,6 +173,55 @@ function findNestedBox(
 }
 
 /**
+ * Extracts raw `avcC`/`hvcC`/`av1C`/`vpcC` payload bytes directly from a `moov` box.
+ * Bypasses `mp4box` v2.6.0 `hvcC.write()` which corrupts byte 13 (`15 << 24` overflows uint16)
+ * and `numTemporalLayers` (`& 13` instead of `& 56`).
+ */
+export function extractRawVideoDecoderDescription(
+  moovBytes: Uint8Array | null,
+  trackId: number
+): Uint8Array | undefined {
+  if (!moovBytes || moovBytes.byteLength < 16 || readFourCC(moovBytes, 4) !== 'moov') {
+    return undefined;
+  }
+  try {
+    const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);
+    for (const trak of findChildBoxes(moovBytes, 8, moovBytes.byteLength)) {
+      if (trak.type !== 'trak') continue;
+      const tkhd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'tkhd');
+      if (!tkhd || tkhd.dataStart + 16 > tkhd.end) continue;
+      const ver = moovBytes[tkhd.dataStart];
+      const id =
+        ver === 1 && tkhd.dataStart + 24 <= tkhd.end
+          ? view.getUint32(tkhd.dataStart + 20, false)
+          : view.getUint32(tkhd.dataStart + 12, false);
+      if (id !== trackId) continue;
+
+      const stsd = findNestedBox(moovBytes, trak.dataStart, trak.end, 'stsd');
+      if (!stsd || stsd.dataStart + 16 > stsd.end) return undefined;
+      const entryStart = stsd.dataStart + 8;
+      const entrySize = view.getUint32(entryStart, false);
+      const entryEnd = Math.min(stsd.end, entryStart + Math.max(8, entrySize));
+      const extStart = entryStart + 86;
+      if (extStart + 8 > entryEnd) return undefined;
+      for (const sub of findChildBoxes(moovBytes, extStart, entryEnd)) {
+        if (
+          sub.type === 'avcC' ||
+          sub.type === 'hvcC' ||
+          sub.type === 'av1C' ||
+          sub.type === 'vpcC'
+        ) {
+          return moovBytes.slice(sub.dataStart, sub.end);
+        }
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/**
  * Clones a `moov` box buffer and zeroes `stsz`/`stz2` sample_count on uncompressed PCM or
  * high-sample-count audio tracks so `mp4box` does not allocate millions of per-sample JS objects
  * (which otherwise consumes >2 GB RAM per ISOFile and freezes the tab for many seconds).
@@ -683,9 +732,15 @@ function parseDirectMoovMetadata(
               const profileSpace = (b1 >> 6) & 0x03;
               const tierFlag = (b1 >> 5) & 0x01;
               const profileIdc = b1 & 0x1f;
+              const rawCompat = view.getUint32(sub.dataStart + 2, false);
+              let revCompat = 0;
+              for (let k = 0; k < 32; k++) {
+                revCompat = (revCompat << 1) | ((rawCompat >>> k) & 1);
+              }
+              const compatHex = (revCompat >>> 0).toString(16).toUpperCase();
               const levelIdc = moovBytes[sub.dataStart + 12] ?? 120;
               const spacePrefix = ['', 'A', 'B', 'C'][profileSpace] ?? '';
-              detailedVideoCodec = `${firstEntryType}.${spacePrefix}${profileIdc}.6.${
+              detailedVideoCodec = `${firstEntryType}.${spacePrefix}${profileIdc}.${compatHex}.${
                 tierFlag ? 'H' : 'L'
               }${levelIdc}.B0`;
             }

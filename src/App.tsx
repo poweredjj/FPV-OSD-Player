@@ -709,6 +709,8 @@ export default function App() {
     (itemId: string, file: File, sessionToken: number, hadActiveTemplateOnCreation: boolean) => {
       inspectionChainRef.current = inspectionChainRef.current.then(async () => {
         if (playerSessionRef.current !== sessionToken) return;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 120));
+        if (playerSessionRef.current !== sessionToken) return;
         let detectedFps = 0;
         try {
           const inspected = await inspectMp4File(file);

@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
+  Loader2,
   Maximize2,
   Minimize2,
   Pause,
@@ -210,6 +211,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
   const [controlsVisible, setControlsVisible] = useState(true);
   const [hoveringControls, setHoveringControls] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [draftMask, setDraftMask] = useState<OsdMask | null>(null);
   const maskDragRef = useRef<MaskDragState | null>(null);
@@ -546,6 +548,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     setDuration(0);
 
     if (playbackEngine === 'native') {
+      setIsLoading(Boolean(videoUrl));
       setUseFallbackVideo(Boolean(videoUrl));
       return;
     }
@@ -554,10 +557,16 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
     if (!videoFile || !videoUrl) {
       if (videoUrl && !videoFile) {
+        setIsLoading(true);
         setUseFallbackVideo(true);
+      } else {
+        setIsLoading(false);
       }
       return;
     }
+
+    setIsLoading(true);
+    let gotFirstFrame = false;
 
     const pendingResume =
       engineSwitchResumeRef.current && engineSwitchResumeRef.current.forUrl === videoUrl
@@ -592,6 +601,10 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
           }
         },
         onFrame: (frame, timestampMs) => {
+          if (!gotFirstFrame) {
+            gotFirstFrame = true;
+            setIsLoading(false);
+          }
           const vc = videoCanvasRef.current;
           if (vc) {
             const fw = frame.displayWidth || mediaDimsRef.current.width || 1920;
@@ -633,6 +646,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         },
         onEnded: () => {
           setIsPlaying(false);
+          setIsLoading(false);
           onPlayStateChangeRef.current?.(false);
           if (isFullscreenRef.current) {
             setControlsVisible(true);
@@ -644,6 +658,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         },
         onFallbackRequired: () => {
           wcPlayerRef.current = null;
+          setIsLoading(true);
           setUseFallbackVideo(true);
         },
       }
@@ -1840,7 +1855,20 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                   }
                   onVideoEndedRef.current?.();
                 }}
+                onWaiting={() => {
+                  setIsLoading(true);
+                }}
+                onLoadedData={() => {
+                  setIsLoading(false);
+                }}
+                onCanPlay={() => {
+                  setIsLoading(false);
+                }}
+                onPlaying={() => {
+                  setIsLoading(false);
+                }}
                 onError={() => {
+                  setIsLoading(false);
                   setPlaybackError(
                     'Browser video element could not decode this MP4 codec natively (e.g. HEVC in an unsupported browser).'
                   );
@@ -1874,6 +1902,15 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
             }}
             className="absolute pointer-events-none"
           />
+
+          {isLoading && !playbackError && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-black/65 px-5 py-4 text-slate-100 backdrop-blur-sm border border-white/10">
+                <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
+                <span className="text-xs font-mono tracking-wide">loading...</span>
+              </div>
+            </div>
+          )}
 
           {/* Interactive OSD Mask Overlay (hidden during clean fullscreen playback) */}
           {(addingMask || (showMasks && (!isFullscreen || showBottomBar) && osdOptions.masks.length > 0)) &&

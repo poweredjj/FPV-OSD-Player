@@ -1084,7 +1084,7 @@ async function extractArtlynkSeiOsdFromVideoTrack(
       const rel = offset - windowStart;
       return windowBytes.subarray(rel, rel + size);
     }
-    const readEnd = Math.min(file.size, offset + Math.max(size, 2 * 1024 * 1024));
+    const readEnd = Math.min(file.size, offset + Math.max(size, 4 * 1024 * 1024));
     const ab = await file.slice(offset, readEnd).arrayBuffer();
     windowStart = offset;
     windowBytes = new Uint8Array(ab);
@@ -1168,10 +1168,13 @@ async function extractArtlynkSeiOsdFromVideoTrack(
     return null;
   }
 
-  // Phase 2: Sequential scan of remaining video samples via bounded 2MB rolling slice window
+  // Phase 2: Sequential scan of remaining video samples via bounded 4MB rolling slice window
   for (let i = probeCount; i < samples.length; i++) {
     const f = await parseSampleForSei(samples[i], true);
     if (f) frames.push(f);
+    if ((i & 255) === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
   windowBytes = null;
 

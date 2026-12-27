@@ -1,18 +1,6 @@
-import {
-  createFile,
-  DataStream,
-  Endianness,
-  MP4BoxBuffer,
-  type ISOFile,
-  type Movie,
-} from 'mp4box';
-import {
-  parsePcmAudioTrackFromMoov,
-  readTopLevelBoxes,
-  sanitizeMoovBufferForMp4Box,
-  type PcmAudioTrackInfo,
-} from '../parsers/mp4Parser';
+import type { PcmAudioTrackInfo } from '../parsers/mp4Parser';
 import { getEffectiveClipRange, isClipTrimmed } from '../utils/clipRange';
+import type { DemuxWorkerResponse } from './mp4DemuxWorker';
 
 interface VideoSampleMeta {
   index: number;
@@ -88,7 +76,7 @@ class RollingFileSampleReader {
       }
     }
 
-    const windowSize = Math.max(size, sequentialHint ? 4 * 1024 * 1024 : 512 * 1024);
+    const windowSize = Math.max(size, sequentialHint ? 8 * 1024 * 1024 : 512 * 1024);
     const readEnd = Math.min(this.file.size, offset + windowSize);
     const readPromise = this.file
       .slice(offset, readEnd)
@@ -125,230 +113,6 @@ class RollingFileSampleReader {
   }
 }
 
-function extractVideoDecoderDescription(mp4file: ISOFile, trackId: number): Uint8Array | undefined {
-  try {
-    const trak = mp4file.getTrackById(trackId) as unknown as {
-      mdia?: {
-        minf?: {
-          stbl?: {
-            stsd?: {
-              entries?: Array<{
-                avcC?: { write: (s: DataStream) => void };
-                hvcC?: { write: (s: DataStream) => void };
-                av1C?: { write: (s: DataStream) => void };
-                vpcC?: { write: (s: DataStream) => void };
-              }>;
-            };
-          };
-        };
-      };
-    };
-    const entry = trak?.mdia?.minf?.stbl?.stsd?.entries?.[0];
-    const cfgBox = entry?.avcC ?? entry?.hvcC ?? entry?.av1C ?? entry?.vpcC;
-    if (!cfgBox) return undefined;
-
-    const stream = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
-    cfgBox.write(stream);
-    const totalLen = stream.getPosition();
-    if (totalLen <= 8) return undefined;
-    return new Uint8Array(stream.buffer.slice(8, totalLen));
-  } catch {
-    return undefined;
-  }
-}
-
-const ISO_CONTAINER_BOXES = new Set([
-  'moov',
-  'trak',
-  'mdia',
-  'minf',
-  'stbl',
-  'dinf',
-  'edts',
-  'mvex',
-  'udta',
-  'meta',
-]);
-
-function readFourCC(bytes: Uint8Array, offset: number): string {
-  return String.fromCharCode(
-    bytes[offset] ?? 0,
-    bytes[offset + 1] ?? 0,
-    bytes[offset + 2] ?? 0,
-    bytes[offset + 3] ?? 0
-  );
-}
-
-function findIsoChildBoxes(
-  bytes: Uint8Array,
-  start: number,
-  end: number
-): Array<{ type: string; dataStart: number; end: number }> {
-  const out: Array<{ type: string; dataStart: number; end: number }> = [];
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let pos = start;
-  while (pos + 8 <= end) {
-    let size = view.getUint32(pos, false);
-    const type = readFourCC(bytes, pos + 4);
-    let hdr = 8;
-    if (size === 1 && pos + 16 <= end) {
-      size = view.getUint32(pos + 8, false) * 2 ** 32 + view.getUint32(pos + 12, false);
-      hdr = 16;
-    } else if (size === 0) {
-      size = end - pos;
-    }
-    if (size < hdr || pos + size > end) break;
-    out.push({ type, dataStart: pos + hdr, end: pos + size });
-    pos += size;
-  }
-  return out;
-}
-
-function findIsoNestedBox(
-  bytes: Uint8Array,
-  start: number,
-  end: number,
-  target: string
-): { type: string; dataStart: number; end: number } | null {
-  for (const ch of findIsoChildBoxes(bytes, start, end)) {
-    if (ch.type === target) return ch;
-    if (ISO_CONTAINER_BOXES.has(ch.type)) {
-      const inner = ch.type === 'meta' ? ch.dataStart + 4 : ch.dataStart;
-      if (inner < ch.end) {
-        const found = findIsoNestedBox(bytes, inner, ch.end, target);
-        if (found) return found;
-      }
-    }
-  }
-  return null;
-}
-
-/**
- * Extract raw avcC/hvcC/av1C/vpcC payload directly from moov bytes.
- * mp4box v2.6.0 corrupts hvcC byte 13 (numTemporalLayers/lengthSizeMinusOne) on parse+write.
- */
-function extractRawVideoDecoderDescription(
-  moovBytes: Uint8Array | null,
-  trackId: number
-): Uint8Array | undefined {
-  if (!moovBytes || moovBytes.byteLength < 16) return undefined;
-  try {
-    const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength);
-    for (const trak of findIsoChildBoxes(moovBytes, 8, moovBytes.byteLength)) {
-      if (trak.type !== 'trak') continue;
-      const tkhd = findIsoNestedBox(moovBytes, trak.dataStart, trak.end, 'tkhd');
-      if (!tkhd || tkhd.dataStart + 16 > tkhd.end) continue;
-      const ver = moovBytes[tkhd.dataStart];
-      const id =
-        ver === 1 && tkhd.dataStart + 24 <= tkhd.end
-          ? view.getUint32(tkhd.dataStart + 20, false)
-          : view.getUint32(tkhd.dataStart + 12, false);
-      if (id !== trackId) continue;
-
-      const stsd = findIsoNestedBox(moovBytes, trak.dataStart, trak.end, 'stsd');
-      if (!stsd || stsd.dataStart + 16 > stsd.end) return undefined;
-      const entryStart = stsd.dataStart + 8;
-      const entrySize = view.getUint32(entryStart, false);
-      const entryEnd = Math.min(stsd.end, entryStart + Math.max(8, entrySize));
-      const extStart = entryStart + 86;
-      if (extStart + 8 > entryEnd) return undefined;
-      for (const sub of findIsoChildBoxes(moovBytes, extStart, entryEnd)) {
-        if (sub.type === 'avcC' || sub.type === 'hvcC' || sub.type === 'av1C' || sub.type === 'vpcC') {
-          return moovBytes.slice(sub.dataStart, sub.end);
-        }
-      }
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-const AAC_SAMPLE_RATES = [
-  96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
-];
-
-function buildFallbackAacConfig(sampleRate: number, channels: number): Uint8Array {
-  let idx = AAC_SAMPLE_RATES.indexOf(sampleRate);
-  if (idx < 0) idx = 3; // 48kHz fallback
-  const ch = Math.max(1, Math.min(7, channels || 2));
-  const val = (2 << 11) | (idx << 7) | (ch << 3);
-  return new Uint8Array([(val >> 8) & 0xff, val & 0xff]);
-}
-
-function parseDescriptorLen(bytes: Uint8Array, pos: number): { len: number; nextPos: number } {
-  let len = 0;
-  let count = 0;
-  let p = pos;
-  while (p < bytes.length && count < 4) {
-    const b = bytes[p++];
-    len = (len << 7) | (b & 0x7f);
-    count++;
-    if ((b & 0x80) === 0) break;
-  }
-  return { len, nextPos: p };
-}
-
-function extractAudioSpecificConfig(
-  mp4file: ISOFile,
-  trackId: number,
-  sampleRate: number,
-  channels: number
-): Uint8Array {
-  try {
-    const trak = mp4file.getTrackById(trackId) as unknown as {
-      mdia?: {
-        minf?: {
-          stbl?: {
-            stsd?: {
-              entries?: Array<{
-                esds?: { write: (s: DataStream) => void };
-              }>;
-            };
-          };
-        };
-      };
-    };
-    const esds = trak?.mdia?.minf?.stbl?.stsd?.entries?.[0]?.esds;
-    if (esds) {
-      const stream = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
-      esds.write(stream);
-      const totalLen = stream.getPosition();
-      if (totalLen > 12) {
-        // FullBox header (size:4 + 'esds':4 + version/flags:4 = 12)
-        const bytes = new Uint8Array(stream.buffer.slice(12, totalLen));
-        let pos = 0;
-        while (pos + 2 < bytes.length) {
-          const tag = bytes[pos++];
-          const { len, nextPos } = parseDescriptorLen(bytes, pos);
-          pos = nextPos;
-          if (tag === 0x05 && len > 0 && pos + len <= bytes.length) {
-            return bytes.slice(pos, pos + len);
-          }
-          if (tag === 0x03) {
-            if (pos + 3 > bytes.length) break;
-            const flags = bytes[pos + 2];
-            pos += 3;
-            if (flags & 0x80) pos += 2;
-            if (flags & 0x40 && pos < bytes.length) {
-              pos += 1 + bytes[pos];
-            }
-            if (flags & 0x20) pos += 2;
-            continue;
-          }
-          if (tag === 0x04) {
-            pos += 13;
-            continue;
-          }
-          pos += len;
-        }
-      }
-    }
-  } catch {
-    // use fallback
-  }
-  return buildFallbackAacConfig(sampleRate, channels);
-}
 
 function findLastSyncBefore(
   samples: VideoSampleMeta[],
@@ -425,6 +189,7 @@ export class WebCodecsVideoPlayer {
 
   private destroyed = false;
   private ready = false;
+  private demuxWorker: Worker | null = null;
 
   private videoSamples: VideoSampleMeta[] = [];
   private framePtsUs: number[] = [];
@@ -517,6 +282,78 @@ export class WebCodecsVideoPlayer {
     void this.init();
   }
 
+  private demuxInWorker(): Promise<DemuxWorkerResponse> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (res: DemuxWorkerResponse) => {
+        if (settled) return;
+        settled = true;
+        if (this.demuxWorker) {
+          this.demuxWorker.terminate();
+          this.demuxWorker = null;
+        }
+        resolve(res);
+      };
+
+      try {
+        const worker = new Worker(new URL('./mp4DemuxWorker.ts', import.meta.url), {
+          type: 'module',
+        });
+        this.demuxWorker = worker;
+        worker.onmessage = (event: MessageEvent<DemuxWorkerResponse>) => {
+          finish(event.data);
+        };
+        worker.onerror = (event) => {
+          finish({
+            ok: false,
+            reason: event.message || 'MP4 demux worker failed.',
+          });
+        };
+        worker.postMessage({ file: this.file });
+      } catch (err) {
+        finish({
+          ok: false,
+          reason: err instanceof Error ? err.message : 'Could not start MP4 demux worker.',
+        });
+      }
+    });
+  }
+
+  private async probeSoftwareFallbackConfig(
+    codec: string,
+    description: Uint8Array | undefined
+  ): Promise<void> {
+    if (this.destroyed || this.softwareVideoConfig) return;
+    const swCandidates: VideoDecoderConfig[] = [
+      {
+        codec,
+        codedWidth: this.width,
+        codedHeight: this.height,
+        description,
+        hardwareAcceleration: 'prefer-software',
+      },
+      {
+        codec,
+        description,
+        hardwareAcceleration: 'prefer-software',
+      },
+    ];
+    for (const cfg of swCandidates) {
+      if (this.destroyed) return;
+      try {
+        const check = await VideoDecoder.isConfigSupported(cfg);
+        if (check.supported) {
+          if (!this.destroyed) {
+            this.softwareVideoConfig = cfg;
+          }
+          return;
+        }
+      } catch {
+        // try next
+      }
+    }
+  }
+
   private async init(): Promise<void> {
     if (typeof VideoDecoder === 'undefined') {
       this.cb.onFallbackRequired('WebCodecs VideoDecoder is not supported in this browser.');
@@ -524,159 +361,52 @@ export class WebCodecsVideoPlayer {
     }
 
     try {
-      const topBoxes = await readTopLevelBoxes(this.file);
+      const demux = await this.demuxInWorker();
       if (this.destroyed) return;
 
-      const metadataBoxes = topBoxes.filter(
-        (b) => b.type !== 'mdat' && b.size <= 64 * 1024 * 1024
-      );
-      if (metadataBoxes.length === 0) {
-        this.cb.onFallbackRequired('Could not locate MP4 container metadata boxes.');
+      if (!demux.ok) {
+        this.cb.onFallbackRequired(demux.reason);
         return;
       }
 
-      let mp4file: ISOFile | null = createFile();
-      let movieInfo: Movie | null = null;
-      let readyTimer: number | null = null;
-      const readyPromise = new Promise<Movie | null>((resolve) => {
-        mp4file!.onReady = (info: Movie) => {
-          movieInfo = info;
-          if (readyTimer !== null) {
-            window.clearTimeout(readyTimer);
-            readyTimer = null;
-          }
-          resolve(info);
-        };
-        readyTimer = window.setTimeout(() => {
-          readyTimer = null;
-          resolve(movieInfo);
-        }, 3500);
-      });
-
-      let rawMoovBytes: Uint8Array | null = null;
-      let info: Movie | null = null;
-      try {
-        let virtualCursor = 0;
-        for (let i = 0; i < metadataBoxes.length; i++) {
-          const box = metadataBoxes[i];
-          const ab = await this.file.slice(box.offset, box.offset + box.size).arrayBuffer();
-          if (this.destroyed) return;
-          if (box.type === 'moov' && !rawMoovBytes) {
-            rawMoovBytes = new Uint8Array(ab);
-          }
-          const safeAb = box.type === 'moov' ? sanitizeMoovBufferForMp4Box(ab) : ab;
-          const buf = MP4BoxBuffer.fromArrayBuffer(safeAb, virtualCursor);
-          virtualCursor += safeAb.byteLength;
-          mp4file.appendBuffer(buf, i === metadataBoxes.length - 1);
-        }
-        mp4file.flush();
-
-        info = await readyPromise;
-      } finally {
-        if (readyTimer !== null) {
-          window.clearTimeout(readyTimer);
-          readyTimer = null;
-        }
-      }
-      if (this.destroyed) return;
-
-      const vTrack = info?.videoTracks?.[0];
-      if (!vTrack) {
-        this.cb.onFallbackRequired('No video track found in MP4 metadata.');
-        return;
-      }
-
-      const rawTrak = mp4file.getTrackById(vTrack.id) as unknown as {
-        samples?: Array<{
-          offset: number;
-          size: number;
-          cts: number;
-          dts: number;
-          duration: number;
-          timescale: number;
-          is_sync: boolean;
-        }>;
-      };
-      const rawSamples = rawTrak?.samples;
-      if (!rawSamples || rawSamples.length === 0) {
-        this.cb.onFallbackRequired('MP4 uses fragmented or unindexed video samples.');
-        return;
-      }
-
-      const vTimescale = vTrack.timescale || rawSamples[0]?.timescale || 90000;
-      let minCts = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < rawSamples.length; i++) {
-        if (rawSamples[i].cts < minCts) minCts = rawSamples[i].cts;
-      }
-      const baseCts =
-        Number.isFinite(minCts) && (minCts < 0 || minCts < 0.5 * vTimescale) ? minCts : 0;
-
-      const videoSamples: VideoSampleMeta[] = new Array(rawSamples.length);
-      const syncIndices: number[] = [];
-      let maxEndUs = 0;
-
-      for (let i = 0; i < rawSamples.length; i++) {
-        const s = rawSamples[i];
-        const ts = s.timescale || vTimescale;
-        const ctsUs = Math.max(0, Math.round(((s.cts - baseCts) / ts) * 1_000_000));
-        const durationUs = Math.max(1, Math.round((s.duration / ts) * 1_000_000));
-        const isSync = Boolean(s.is_sync);
-        if (isSync) syncIndices.push(i);
-        if (ctsUs + durationUs > maxEndUs) maxEndUs = ctsUs + durationUs;
+      const vCount = demux.vOffsets.length;
+      const videoSamples: VideoSampleMeta[] = new Array(vCount);
+      for (let i = 0; i < vCount; i++) {
         videoSamples[i] = {
           index: i,
-          offset: s.offset,
-          size: s.size,
-          ctsUs,
-          durationUs,
-          isSync,
+          offset: demux.vOffsets[i],
+          size: demux.vSizes[i],
+          ctsUs: demux.vCtsUs[i],
+          durationUs: demux.vDurationUs[i],
+          isSync: demux.vIsSync[i] === 1,
         };
       }
-
-      if (syncIndices.length === 0 && videoSamples.length > 0) {
-        videoSamples[0].isSync = true;
-        syncIndices.push(0);
-      }
-
       this.videoSamples = videoSamples;
-      this.syncIndices = syncIndices;
-      const sortedPts = videoSamples.map((s) => s.ctsUs).sort((a, b) => a - b);
-      const uniquePts: number[] = [];
-      for (let i = 0; i < sortedPts.length; i++) {
-        if (i === 0 || sortedPts[i] !== sortedPts[i - 1]) {
-          uniquePts.push(sortedPts[i]);
-        }
-      }
-      this.framePtsUs = uniquePts;
+      this.syncIndices = Array.from(demux.syncIndices);
+      this.framePtsUs = Array.from(demux.framePtsUs);
 
-      this.width = vTrack.video?.width || vTrack.track_width || 1920;
-      this.height = vTrack.video?.height || vTrack.track_height || 1080;
-      const trackDurSec =
-        vTrack.timescale > 0 && vTrack.duration > 0 ? vTrack.duration / vTrack.timescale : 0;
-      const movieDurSec =
-        info && info.timescale > 0 && info.duration > 0 ? info.duration / info.timescale : 0;
-      this.durationSec = Math.max(trackDurSec, movieDurSec, maxEndUs / 1_000_000);
+      this.width = demux.width;
+      this.height = demux.height;
+      this.durationSec = demux.durationSec;
 
-      const description =
-        extractRawVideoDecoderDescription(rawMoovBytes, vTrack.id) ??
-        extractVideoDecoderDescription(mp4file, vTrack.id);
+      const description = demux.videoDescription;
       const candidates: VideoDecoderConfig[] = [
         {
-          codec: vTrack.codec,
+          codec: demux.videoCodec,
           codedWidth: this.width,
           codedHeight: this.height,
           description,
           hardwareAcceleration: 'prefer-hardware',
         },
         {
-          codec: vTrack.codec,
+          codec: demux.videoCodec,
           codedWidth: this.width,
           codedHeight: this.height,
           description,
           hardwareAcceleration: 'no-preference',
         },
         {
-          codec: vTrack.codec,
+          codec: demux.videoCodec,
           description,
           hardwareAcceleration: 'no-preference',
         },
@@ -697,7 +427,7 @@ export class WebCodecsVideoPlayer {
 
       if (this.destroyed) return;
       if (!supportedConfig) {
-        this.cb.onFallbackRequired(`WebCodecs cannot decode "${vTrack.codec}".`);
+        this.cb.onFallbackRequired(`WebCodecs cannot decode "${demux.videoCodec}".`);
         return;
       }
 
@@ -705,102 +435,67 @@ export class WebCodecsVideoPlayer {
       if (supportedConfig.hardwareAcceleration === 'prefer-software') {
         this.softwareVideoConfig = supportedConfig;
         this.usingSoftwareFallback = true;
-      } else {
-        const swCandidates: VideoDecoderConfig[] = [
-          {
-            codec: vTrack.codec,
-            codedWidth: this.width,
-            codedHeight: this.height,
-            description,
-            hardwareAcceleration: 'prefer-software',
-          },
-          {
-            codec: vTrack.codec,
-            description,
-            hardwareAcceleration: 'prefer-software',
-          },
-        ];
-        for (const cfg of swCandidates) {
-          try {
-            const check = await VideoDecoder.isConfigSupported(cfg);
-            if (check.supported) {
-              this.softwareVideoConfig = cfg;
-              break;
-            }
-          } catch {
-            // try next
-          }
-        }
       }
-      if (this.destroyed) return;
       this.createVideoDecoder();
 
       // Optional non-blocking AAC or QuickTime PCM audio setup
-      const aTrack = info?.audioTracks?.[0];
-      if (aTrack) {
-        this.hasAudio = true;
-        if (
-          aTrack.codec?.toLowerCase().startsWith('mp4a') &&
-          typeof AudioDecoder !== 'undefined'
-        ) {
-          const rawAudioTrak = mp4file.getTrackById(aTrack.id) as unknown as {
-            samples?: Array<{
-              offset: number;
-              size: number;
-              cts: number;
-              duration: number;
-              timescale: number;
-            }>;
-          };
-          const rawAudioSamples = rawAudioTrak?.samples;
-          if (rawAudioSamples && rawAudioSamples.length > 0) {
-            const sampleRate = aTrack.audio?.sample_rate || 48000;
-            const numberOfChannels = aTrack.audio?.channel_count || 2;
-            const asc = extractAudioSpecificConfig(mp4file, aTrack.id, sampleRate, numberOfChannels);
-            const aCfg: AudioDecoderConfig = {
-              codec: aTrack.codec,
-              sampleRate,
-              numberOfChannels,
-              description: asc,
-            };
-            try {
-              const aCheck = await AudioDecoder.isConfigSupported(aCfg);
-              if (aCheck.supported && !this.destroyed) {
-                this.audioConfig = aCfg;
-                const aTs = aTrack.timescale || sampleRate;
-                this.audioSamples = rawAudioSamples.map((s, index) => ({
-                  index,
-                  offset: s.offset,
-                  size: s.size,
-                  ctsUs: Math.max(0, Math.round((s.cts / (s.timescale || aTs)) * 1_000_000)),
-                  durationUs: Math.max(1, Math.round((s.duration / (s.timescale || aTs)) * 1_000_000)),
-                }));
-              }
-            } catch {
-              // ignore unsupported audio decoder; video plays cleanly without audio
+      this.hasAudio = demux.hasAudio;
+      if (
+        demux.aacConfig &&
+        demux.aOffsets &&
+        demux.aSizes &&
+        demux.aCtsUs &&
+        demux.aDurationUs &&
+        typeof AudioDecoder !== 'undefined'
+      ) {
+        const aCfg: AudioDecoderConfig = {
+          codec: demux.aacConfig.codec,
+          sampleRate: demux.aacConfig.sampleRate,
+          numberOfChannels: demux.aacConfig.numberOfChannels,
+          description: demux.aacConfig.description,
+        };
+        try {
+          const aCheck = await AudioDecoder.isConfigSupported(aCfg);
+          if (aCheck.supported && !this.destroyed) {
+            this.audioConfig = aCfg;
+            const aCount = demux.aOffsets.length;
+            const audioSamples: AudioSampleMeta[] = new Array(aCount);
+            for (let i = 0; i < aCount; i++) {
+              audioSamples[i] = {
+                index: i,
+                offset: demux.aOffsets[i],
+                size: demux.aSizes[i],
+                ctsUs: demux.aCtsUs[i],
+                durationUs: demux.aDurationUs[i],
+              };
             }
+            this.audioSamples = audioSamples;
           }
+        } catch {
+          // ignore unsupported audio decoder; video plays cleanly without audio
         }
-      }
-
-      if (!this.audioConfig && rawMoovBytes && !this.destroyed) {
-        const pcmInfo = parsePcmAudioTrackFromMoov(rawMoovBytes);
-        if (pcmInfo && pcmInfo.chunks.length > 0) {
-          this.pcmAudioInfo = pcmInfo;
-          this.hasAudio = true;
-          this.audioSamples = pcmInfo.chunks.map((c, index) => ({
-            index,
-            offset: c.offset,
-            size: c.size,
-            ctsUs: c.ctsUs,
-            durationUs: c.durationUs,
-          }));
+      } else if (
+        demux.pcmAudioInfo &&
+        demux.aOffsets &&
+        demux.aSizes &&
+        demux.aCtsUs &&
+        demux.aDurationUs
+      ) {
+        this.pcmAudioInfo = demux.pcmAudioInfo;
+        this.hasAudio = true;
+        const pCount = demux.aOffsets.length;
+        const audioSamples: AudioSampleMeta[] = new Array(pCount);
+        for (let i = 0; i < pCount; i++) {
+          audioSamples[i] = {
+            index: i,
+            offset: demux.aOffsets[i],
+            size: demux.aSizes[i],
+            ctsUs: demux.aCtsUs[i],
+            durationUs: demux.aDurationUs[i],
+          };
         }
+        this.audioSamples = audioSamples;
       }
-
-      // Release large temporary parser objects immediately before playback begins
-      rawMoovBytes = null;
-      mp4file = null;
 
       if (this.destroyed) return;
       this.ready = true;
@@ -811,10 +506,19 @@ export class WebCodecsVideoPlayer {
         hasAudio: this.hasAudio,
       });
 
-      // Render initial frame 0 and only auto-play when requested
-      await this.decodeSingleInitialFrame();
       if (this.autoPlay && !this.destroyed) {
         this.play();
+      } else if (
+        !this.destroyed &&
+        !this.isSeeking &&
+        !this.pendingSeek &&
+        this.pausedMediaSec <= 0.01
+      ) {
+        await this.decodeSingleInitialFrame();
+      }
+
+      if (!this.destroyed && !this.softwareVideoConfig) {
+        void this.probeSoftwareFallbackConfig(demux.videoCodec, description);
       }
     } catch (err) {
       if (!this.destroyed) {
@@ -2149,6 +1853,10 @@ export class WebCodecsVideoPlayer {
     this.isPlaying = false;
     this.decodeEpoch++;
     this.pendingSeek = null;
+    if (this.demuxWorker) {
+      this.demuxWorker.terminate();
+      this.demuxWorker = null;
+    }
     this.stopLoop();
     this.stopAudioPlayback();
     this.clearDecodedQueue();

@@ -464,38 +464,47 @@ export function TopBar({
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5 shrink-0" aria-hidden="true" />
 
-          <button
-            type="button"
-            onClick={onOpenInfo}
-            disabled={!hasVideo}
-            className={`${btnNeutral} py-1`}
-          >
-            <Info className="w-3.5 h-3.5 shrink-0" />
-            <span className="flex flex-col items-start leading-[1.05] text-[11px]">
-              <span>video</span>
-              <span>info</span>
-            </span>
-          </button>
+          <div className="inline-flex flex-col gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenInfo}
+              disabled={!hasVideo}
+              className={`${groupBtnNeutral} py-0.5 text-[11px] justify-start`}
+            >
+              <Info className="w-3 h-3 shrink-0" />
+              <span>video info</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onResetAll}
-            title="Clear all loaded files and reset all saved app & font settings"
-            className={btnNeutral}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>reset</span>
-          </button>
+            <button
+              type="button"
+              onClick={onResetAll}
+              title="Clear all loaded files and reset all saved app & font settings"
+              className={`${groupBtnNeutral} py-0.5 text-[11px] justify-start`}
+            >
+              <Trash2 className="w-3 h-3 shrink-0" />
+              <span>reset</span>
+            </button>
+          </div>
 
-          <button type="button" onClick={onOpenShortcuts} className={btnNeutral}>
-            <Keyboard className="w-3.5 h-3.5" />
-            <span>shortcuts</span>
-          </button>
+          <div className="inline-flex flex-col gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              className={`${groupBtnNeutral} py-0.5 text-[11px] justify-start`}
+            >
+              <Keyboard className="w-3 h-3 shrink-0" />
+              <span>shortcuts</span>
+            </button>
 
-          <button type="button" onClick={onOpenCredits} className={btnNeutral}>
-            <HeartHandshake className="w-3.5 h-3.5" />
-            <span>credits</span>
-          </button>
+            <button
+              type="button"
+              onClick={onOpenCredits}
+              className={`${groupBtnNeutral} py-0.5 text-[11px] justify-start`}
+            >
+              <HeartHandshake className="w-3 h-3 shrink-0" />
+              <span>credits</span>
+            </button>
+          </div>
 
           <button
             type="button"

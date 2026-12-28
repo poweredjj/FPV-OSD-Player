@@ -121,19 +121,30 @@ export function TopBar({
         <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 mr-1.5">
           FPV OSD Player
         </span>
-          <button
-            type="button"
-            onClick={onOpenPlaylist}
-            title="Open floating playlist & render window"
-            className={btnNeutral}
-          >
-            {isBatchRendering ? (
-              <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin shrink-0" />
-            ) : (
-              <ListVideo className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            )}
-            <span>playlist{playlistCount > 0 ? ` (${playlistCount})` : ''}</span>
-          </button>
+          <div className="inline-flex flex-col gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenPlaylist}
+              title="Open floating playlist & render window"
+              className={`${groupBtnNeutral} py-0.5 text-[11px] justify-start`}
+            >
+              {isBatchRendering ? (
+                <Loader2 className="w-3 h-3 text-amber-500 animate-spin shrink-0" />
+              ) : (
+                <ListVideo className="w-3 h-3 text-amber-500 shrink-0" />
+              )}
+              <span>playlist{playlistCount > 0 ? ` (${playlistCount})` : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenOptions}
+              className={`${groupBtnNeutral} py-0.5 text-[11px] justify-start`}
+            >
+              <SlidersHorizontal className="w-3 h-3 shrink-0" />
+              <span>OSD options</span>
+            </button>
+          </div>
 
           {/* Load File Group */}
           <div className="inline-flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#14181F] shrink-0 whitespace-nowrap">
@@ -166,14 +177,6 @@ export function TopBar({
               </button>
             </div>
           </div>
-
-          <button type="button" onClick={onOpenOptions} className={`${btnNeutral} py-1`}>
-            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span className="flex flex-col items-start leading-[1.05] text-[11px]">
-              <span>OSD</span>
-              <span>options</span>
-            </span>
-          </button>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
 

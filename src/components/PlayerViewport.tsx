@@ -201,6 +201,11 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     wasPlaying: boolean;
     forUrl: string;
   } | null>(null);
+  const lastEngineStateRef = useRef<{
+    timeSec: number;
+    wasPlaying: boolean;
+    forUrl: string;
+  } | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -516,22 +521,32 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
 
     if (urlChanged) {
       engineSwitchResumeRef.current = null;
+      lastEngineStateRef.current = null;
     } else if (engineChanged && videoUrl) {
+      const snap =
+        lastEngineStateRef.current && lastEngineStateRef.current.forUrl === videoUrl
+          ? lastEngineStateRef.current
+          : null;
       const prevTime = wcPlayerRef.current
         ? wcPlayerRef.current.getCurrentTimeSec()
-        : videoRef.current
-          ? videoRef.current.currentTime
-          : latestMediaMsRef.current / 1000;
+        : snap
+          ? snap.timeSec
+          : videoRef.current
+            ? videoRef.current.currentTime
+            : latestMediaMsRef.current / 1000;
       const wasPlaying = wcPlayerRef.current
         ? wcPlayerRef.current.getIsPlaying()
-        : videoRef.current
-          ? !videoRef.current.paused && !videoRef.current.ended
-          : false;
+        : snap
+          ? snap.wasPlaying
+          : videoRef.current
+            ? !videoRef.current.paused && !videoRef.current.ended
+            : false;
       engineSwitchResumeRef.current = {
         timeSec: Number.isFinite(prevTime) && prevTime > 0 ? prevTime : 0,
         wasPlaying,
         forUrl: videoUrl,
       };
+      lastEngineStateRef.current = null;
     }
 
     if (wcPlayerRef.current) {
@@ -668,6 +683,13 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     wcPlayerRef.current = player;
 
     return () => {
+      // Snapshot playback state before destroy() clears wcPlayerRef so the next effect run
+      // (e.g. switching to "native" or another WebCodecs mode) resumes seamlessly.
+      lastEngineStateRef.current = {
+        timeSec: player.getCurrentTimeSec(),
+        wasPlaying: player.getIsPlaying(),
+        forUrl: videoUrl,
+      };
       player.destroy();
       if (wcPlayerRef.current === player) {
         wcPlayerRef.current = null;
@@ -1803,13 +1825,33 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                       setCurrentTime(target);
                       latestMediaMsRef.current = target * 1000;
                       drawCurrentOverlay(target);
-                      return;
+                    } else {
+                      drawCurrentOverlay(0);
                     }
+                    if (r.wasPlaying && v.paused) {
+                      v.volume = latestAudioRef.current.volume;
+                      v.muted = latestAudioRef.current.muted;
+                      const playRes = v.play();
+                      if (playRes && typeof playRes.catch === 'function') {
+                        playRes.catch(() => {
+                          if (videoRef.current === v) {
+                            v.muted = true;
+                            v.play().catch(() => {});
+                          }
+                        });
+                      }
+                    }
+                    return;
                   }
                   drawCurrentOverlay(0);
                 }}
                 onTimeUpdate={(e) => {
                   const v = e.currentTarget;
+                  lastEngineStateRef.current = {
+                    timeSec: v.currentTime,
+                    wasPlaying: !v.paused && !v.ended,
+                    forUrl: videoUrl,
+                  };
                   if (!isScrubbingRef.current) {
                     setCurrentTime(v.currentTime);
                   }
@@ -1819,19 +1861,40 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
                   }
                 }}
                 onSeeked={(e) => {
-                  latestMediaMsRef.current = e.currentTarget.currentTime * 1000;
-                  drawCurrentOverlay(e.currentTarget.currentTime);
+                  const v = e.currentTarget;
+                  lastEngineStateRef.current = {
+                    timeSec: v.currentTime,
+                    wasPlaying: !v.paused && !v.ended,
+                    forUrl: videoUrl,
+                  };
+                  latestMediaMsRef.current = v.currentTime * 1000;
+                  drawCurrentOverlay(v.currentTime);
                 }}
                 onPlay={(e) => {
-                  e.currentTarget.playbackRate = playbackSpeed;
-                  e.currentTarget.preservesPitch = false;
+                  const v = e.currentTarget;
+                  v.playbackRate = playbackSpeed;
+                  v.preservesPitch = false;
+                  lastEngineStateRef.current = {
+                    timeSec: v.currentTime,
+                    wasPlaying: true,
+                    forUrl: videoUrl,
+                  };
                   setIsPlaying(true);
                   onPlayStateChangeRef.current?.(true);
                   if (isFullscreenRef.current) {
                     scheduleFullscreenHide(2000);
                   }
                 }}
-                onPause={() => {
+                onPause={(e) => {
+                  const v = e.currentTarget;
+                  // Ignore synthetic pause fired while React detaches the element during engine switch
+                  if (v.isConnected) {
+                    lastEngineStateRef.current = {
+                      timeSec: v.currentTime,
+                      wasPlaying: false,
+                      forUrl: videoUrl,
+                    };
+                  }
                   setIsPlaying(false);
                   onPlayStateChangeRef.current?.(false);
                   if (!isFullscreenRef.current) {

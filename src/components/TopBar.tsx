@@ -118,9 +118,24 @@ export function TopBar({
   return (
     <header className="w-full shrink-0 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#11151B]/95 backdrop-blur-sm px-3 py-2 z-20">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 mr-1.5">
-          FPV OSD Player
-        </span>
+        <div className="inline-flex flex-col items-start gap-1 shrink-0 mr-1.5">
+          <span className="text-sm font-bold tracking-tight leading-none text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
+            FPV OSD Player
+          </span>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className={`${groupBtnNeutral} py-0.5 px-1.5 text-[11px]`}
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-3 h-3 text-amber-400" />
+            ) : (
+              <Moon className="w-3 h-3 text-slate-700" />
+            )}
+          </button>
+        </div>
           <div className="inline-flex flex-col gap-1 shrink-0">
             <button
               type="button"
@@ -502,20 +517,6 @@ export function TopBar({
               <span>credits</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className={`${btnNeutral} px-2`}
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-3.5 h-3.5 text-amber-400" />
-            ) : (
-              <Moon className="w-3.5 h-3.5 text-slate-700" />
-            )}
-          </button>
       </div>
     </header>
   );

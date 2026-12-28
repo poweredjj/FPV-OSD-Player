@@ -184,81 +184,83 @@ export function TopBar({
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
 
           {/* OSD & SRT Visibility Toggles */}
-          <button
-            type="button"
-            role="switch"
-            disabled={!hasOsd}
-            aria-checked={hasOsd && osdEnabled}
-            onClick={onToggleOsd}
-            title={
-              hasOsd
-                ? 'Toggle OSD overlay visibility during playback and render'
-                : 'Load an OSD file or MP4 with embedded OSD to enable'
-            }
-            className="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
-          >
-            <span
-              className={`leading-none ${
-                hasOsd && osdEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
-              }`}
-            >
-              osd
-            </span>
-            <span
-              aria-hidden="true"
-              className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
-                hasOsd && osdEnabled
-                  ? 'bg-orange-500 border-orange-400'
-                  : 'bg-neutral-950 border-orange-500/35'
-              }`}
+          <div className="inline-flex flex-col gap-1 shrink-0">
+            <button
+              type="button"
+              role="switch"
+              disabled={!hasOsd}
+              aria-checked={hasOsd && osdEnabled}
+              onClick={onToggleOsd}
+              title={
+                hasOsd
+                  ? 'Toggle OSD overlay visibility during playback and render'
+                  : 'Load an OSD file or MP4 with embedded OSD to enable'
+              }
+              className="inline-flex items-center justify-between gap-1.5 px-1.5 py-0.5 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
             >
               <span
-                className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
+                className={`w-5 text-left leading-none ${
+                  hasOsd && osdEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
+                }`}
+              >
+                osd
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
                   hasOsd && osdEnabled
-                    ? 'translate-x-[15px] bg-neutral-950'
-                    : 'translate-x-[2px] bg-neutral-400'
+                    ? 'bg-orange-500 border-orange-400'
+                    : 'bg-neutral-950 border-orange-500/35'
                 }`}
-              />
-            </span>
-          </button>
+              >
+                <span
+                  className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
+                    hasOsd && osdEnabled
+                      ? 'translate-x-[15px] bg-neutral-950'
+                      : 'translate-x-[2px] bg-neutral-400'
+                  }`}
+                />
+              </span>
+            </button>
 
-          <button
-            type="button"
-            role="switch"
-            disabled={!hasSrt}
-            aria-checked={hasSrt && srtEnabled}
-            onClick={onToggleSrt}
-            title={
-              hasSrt
-                ? 'Toggle SRT telemetry visibility during playback and render'
-                : 'Load an SRT file or MP4 with embedded SRT to enable'
-            }
-            className="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
-          >
-            <span
-              className={`leading-none ${
-                hasSrt && srtEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
-              }`}
-            >
-              srt
-            </span>
-            <span
-              aria-hidden="true"
-              className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
-                hasSrt && srtEnabled
-                  ? 'bg-orange-500 border-orange-400'
-                  : 'bg-neutral-950 border-orange-500/35'
-              }`}
+            <button
+              type="button"
+              role="switch"
+              disabled={!hasSrt}
+              aria-checked={hasSrt && srtEnabled}
+              onClick={onToggleSrt}
+              title={
+                hasSrt
+                  ? 'Toggle SRT telemetry visibility during playback and render'
+                  : 'Load an SRT file or MP4 with embedded SRT to enable'
+              }
+              className="inline-flex items-center justify-between gap-1.5 px-1.5 py-0.5 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A2029] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#232A36]"
             >
               <span
-                className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
-                  hasSrt && srtEnabled
-                    ? 'translate-x-[15px] bg-neutral-950'
-                    : 'translate-x-[2px] bg-neutral-400'
+                className={`w-5 text-left leading-none ${
+                  hasSrt && srtEnabled ? 'font-semibold text-orange-600 dark:text-orange-400' : ''
                 }`}
-              />
-            </span>
-          </button>
+              >
+                srt
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-3.5 w-7 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+                  hasSrt && srtEnabled
+                    ? 'bg-orange-500 border-orange-400'
+                    : 'bg-neutral-950 border-orange-500/35'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-2.5 w-2.5 rounded-full transition-transform duration-150 ${
+                    hasSrt && srtEnabled
+                      ? 'translate-x-[15px] bg-neutral-950'
+                      : 'translate-x-[2px] bg-neutral-400'
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-white/10 shrink-0" aria-hidden="true" />
 

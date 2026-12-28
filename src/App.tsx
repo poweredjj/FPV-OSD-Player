@@ -2747,6 +2747,8 @@ export default function App() {
   const hasPrevVideo = activePlaylistIndex > 0;
   const hasNextVideo = activePlaylistIndex >= 0 && activePlaylistIndex + 1 < playlistItems.length;
 
+  const hasVideoInfo = Boolean(videoInfo);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2760,13 +2762,25 @@ export default function App() {
       ) {
         return;
       }
-      if (e.key.toLowerCase() !== 'l') return;
-      e.preventDefault();
-      setPlaylistOpen((prev) => !prev);
+      if (e.key === 'F1') {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+      const keyLower = e.key.toLowerCase();
+      if (keyLower === 'l') {
+        e.preventDefault();
+        setPlaylistOpen((prev) => !prev);
+        return;
+      }
+      if (keyLower === 'i' && !e.shiftKey && hasVideoInfo) {
+        e.preventDefault();
+        setInfoOpen((prev) => !prev);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [hasVideoInfo]);
 
   const playlistTimelineStats = useMemo(() => {
     const count = playlistItems.length;

@@ -52,6 +52,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['Shift', 'P'], description: 'Save original frame without OSD (PNG)' },
       { keys: ['M'], description: 'Mute / Unmute audio' },
       { keys: ['F'], description: 'Toggle fullscreen' },
+      { keys: ['I'], description: 'Toggle video info' },
+      { keys: ['F1'], description: 'Toggle keyboard shortcuts' },
     ],
   },
 ];

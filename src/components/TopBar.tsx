@@ -117,16 +117,10 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="w-full shrink-0 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#11151B]/95 backdrop-blur-sm px-3 py-2 z-20">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Left: Brand */}
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
-            FPV OSD Player
-          </span>
-        </div>
-
-        {/* Center / Actions */}
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 mr-1.5">
+          FPV OSD Player
+        </span>
           <button
             type="button"
             onClick={onOpenPlaylist}
@@ -519,7 +513,6 @@ export function TopBar({
               <Moon className="w-3.5 h-3.5 text-slate-700" />
             )}
           </button>
-        </div>
       </div>
     </header>
   );

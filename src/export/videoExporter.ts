@@ -147,6 +147,7 @@ export interface ExportVideoJobParams {
   osdOptions: OsdOptions;
   renderOptions: RenderOptions;
   targetHeight: number;
+  allowStreamCopy?: boolean;
   signal: AbortSignal;
   onProgress: (state: RenderProgress) => void;
 }
@@ -212,17 +213,29 @@ function buildOutputFileName(
   targetHeight: number,
   nativeHeight: number,
   encoderChoice: RenderEncoderOption,
-  isTrimmed: boolean
+  isTrimmed: boolean,
+  isStreamCopy = false
 ): string {
   const stem = originalName.replace(/\.[^.]+$/, '');
   const ext = encoderChoice === 'quicktime-mov' ? 'mov' : 'mp4';
-  const resSuffix =
-    targetHeight > 0 && targetHeight !== nativeHeight ? `_osd_${targetHeight}p` : '_osd';
+  const resSuffix = isStreamCopy
+    ? '_copy'
+    : targetHeight > 0 && targetHeight !== nativeHeight
+      ? `_osd_${targetHeight}p`
+      : '_osd';
   const clipSuffix = isTrimmed ? '_clip' : '';
   return `${stem}${resSuffix}${clipSuffix}.${ext}`;
 }
 
 export async function exportVideoWithOsd(params: ExportVideoJobParams): Promise<RenderProgress> {
+  const hasOsd = Boolean(params.osdOptions.osdEnabled && params.osdTimeline);
+  const hasSrt = Boolean(params.osdOptions.srtEnabled && params.srtTimeline);
+
+  if (params.allowStreamCopy && !hasOsd && !hasSrt) {
+    const copied = await exportStreamCopy(params);
+    if (copied) return copied;
+  }
+
   if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') {
     throw new Error('This browser does not support WebCodecs video encoding.');
   }
@@ -234,6 +247,345 @@ export async function exportVideoWithOsd(params: ExportVideoJobParams): Promise<
       : 'webcodecs-h264';
 
   return exportViaWebCodecs(params, chosen);
+}
+
+function mapSourceCodecToMuxerCodec(
+  codec: string
+): 'avc' | 'hevc' | 'vp9' | 'av1' | null {
+  const c = codec.toLowerCase();
+  if (c.startsWith('avc1') || c.startsWith('avc3')) return 'avc';
+  if (c.startsWith('hvc1') || c.startsWith('hev1')) return 'hevc';
+  if (c.startsWith('vp09')) return 'vp9';
+  if (c.startsWith('av01')) return 'av1';
+  return null;
+}
+
+/**
+ * Performs a fast lossless stream copy aligned to nearest keyframes around the clip markers
+ * when Quick Render is invoked with neither OSD nor SRT overlays enabled.
+ * Returns `null` if the source codec/container cannot be losslessly remuxed cleanly.
+ */
+async function exportStreamCopy(params: ExportVideoJobParams): Promise<RenderProgress | null> {
+  const { file, videoInfo, renderOptions, signal, onProgress } = params;
+  const encoderLabel = 'Stream copy (lossless)';
+  const startWall = performance.now();
+
+  onProgress({
+    status: 'preparing',
+    progress: 0,
+    currentFrame: 0,
+    totalFrames: 0,
+    fpsSpeed: 0,
+    encoderUsed: encoderLabel,
+    outputUrl: null,
+    outputFileName: null,
+    outputSizeBytes: 0,
+    errorMessage: null,
+  });
+
+  let demuxed: DemuxedSourceResult;
+  try {
+    demuxed = await demuxSourceFileSamples(file, signal);
+  } catch (err) {
+    if (signal.aborted) throw err;
+    return null;
+  }
+
+  const muxerCodec = mapSourceCodecToMuxerCodec(demuxed.videoCodec);
+  if (!muxerCodec) return null;
+  if ((muxerCodec === 'avc' || muxerCodec === 'hevc') && !demuxed.decoderDescription) {
+    return null;
+  }
+
+  const {
+    videoCodec,
+    videoTimescale: vTimescale,
+    decoderDescription,
+    audioCodec,
+    audioSampleRate,
+    audioChannels,
+    audioTimescale: audioTs,
+    audioSpecificConfig,
+    videoSamples,
+    audioSamples,
+    samplesContainInlineData,
+  } = demuxed;
+
+  if (videoSamples.length === 0) return null;
+
+  const srcWidth = demuxed.srcWidth || videoInfo.width || 1920;
+  const srcHeight = demuxed.srcHeight || videoInfo.height || 1080;
+  const fps = Math.max(1, Math.round(videoInfo.fps || 60));
+
+  let minDts = Number.POSITIVE_INFINITY;
+  let minCts = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < Math.min(videoSamples.length, 32); i++) {
+    if (videoSamples[i].dts < minDts) minDts = videoSamples[i].dts;
+    if (videoSamples[i].cts < minCts) minCts = videoSamples[i].cts;
+  }
+  const baseTime = Math.min(
+    Number.isFinite(minDts) ? minDts : 0,
+    Number.isFinite(minCts) ? minCts : 0
+  );
+
+  const sampleCtsUs = (s: DemuxedSampleRef) =>
+    Math.round(((s.cts - baseTime) / (s.timescale || vTimescale)) * 1_000_000);
+  const sampleDtsUs = (s: DemuxedSampleRef) =>
+    Math.round(((s.dts - baseTime) / (s.timescale || vTimescale)) * 1_000_000);
+
+  const trimmed = isClipTrimmed(params.clipStartSec, params.clipEndSec, videoInfo.durationSec);
+  const effClip = getEffectiveClipRange(
+    params.clipStartSec,
+    params.clipEndSec,
+    videoInfo.durationSec
+  );
+
+  let copyStartIdx = 0;
+  let copyEndIdx = videoSamples.length - 1;
+
+  if (trimmed) {
+    const clipStartUs = Math.round(effClip.startSec * 1_000_000);
+    const clipEndUs = Math.round(effClip.endSec * 1_000_000);
+
+    let lastSyncBeforeStart = 0;
+    for (let i = 0; i < videoSamples.length; i++) {
+      if (videoSamples[i].is_sync && sampleCtsUs(videoSamples[i]) <= clipStartUs) {
+        lastSyncBeforeStart = i;
+      }
+    }
+    copyStartIdx = lastSyncBeforeStart;
+
+    let firstSyncAtOrAfterEnd = -1;
+    for (let i = copyStartIdx + 1; i < videoSamples.length; i++) {
+      if (videoSamples[i].is_sync && sampleCtsUs(videoSamples[i]) >= clipEndUs - 1) {
+        firstSyncAtOrAfterEnd = i;
+        break;
+      }
+    }
+    copyEndIdx =
+      firstSyncAtOrAfterEnd > copyStartIdx
+        ? firstSyncAtOrAfterEnd - 1
+        : videoSamples.length - 1;
+  }
+
+  const totalFrames = Math.max(1, copyEndIdx - copyStartIdx + 1);
+  const startDtsUs = sampleDtsUs(videoSamples[copyStartIdx]);
+  const startCtsUs = sampleCtsUs(videoSamples[copyStartIdx]);
+  const rebaseUs = Math.min(startDtsUs, startCtsUs);
+
+  // mp4-muxer writes unsigned 32-bit ctts entries, so shift PTS forward if any sample has CTS < DTS
+  let minCtoUs = 0;
+  for (let i = copyStartIdx; i <= copyEndIdx; i++) {
+    const cto = sampleCtsUs(videoSamples[i]) - sampleDtsUs(videoSamples[i]);
+    if (cto < minCtoUs) minCtoUs = cto;
+  }
+  const ctoShiftUs = minCtoUs < 0 ? -minCtoUs : 0;
+
+  const isQuickTime = renderOptions.encoder === 'quicktime-mov';
+  const hasPassthroughAudio =
+    !(renderOptions.muteAudio ?? true) &&
+    Boolean(audioCodec && audioCodec.toLowerCase().startsWith('mp4a') && audioSamples.length > 0);
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: {
+      codec: muxerCodec,
+      width: srcWidth,
+      height: srcHeight,
+      frameRate: fps,
+    },
+    audio: hasPassthroughAudio
+      ? {
+          codec: 'aac',
+          numberOfChannels: audioChannels,
+          sampleRate: audioSampleRate,
+        }
+      : undefined,
+    fastStart: 'in-memory',
+  });
+
+  const videoReader = new RollingExportSampleReader(file);
+  let copiedFrames = 0;
+  let lastProgressAt = 0;
+  let lastDtsUs = -1;
+  let metaSent = false;
+
+  try {
+    for (let i = copyStartIdx; i <= copyEndIdx; i++) {
+      if (signal.aborted) throw new Error('Render cancelled.');
+      const s = videoSamples[i];
+      const data = samplesContainInlineData
+        ? s.data
+        : await videoReader.readSample(s.offset, s.size);
+      if (samplesContainInlineData) {
+        s.data = undefined;
+      }
+      if (!data || data.byteLength === 0) continue;
+
+      const rawDtsUs = Math.max(0, sampleDtsUs(s) - rebaseUs);
+      const rawPtsUs = Math.max(0, sampleCtsUs(s) - rebaseUs + ctoShiftUs);
+      const durUs = Math.max(1, Math.round((s.duration / (s.timescale || vTimescale)) * 1_000_000));
+
+      const outDtsUs = rawDtsUs <= lastDtsUs ? lastDtsUs + 1 : rawDtsUs;
+      lastDtsUs = outDtsUs;
+      const outPtsUs = Math.max(outDtsUs, rawPtsUs);
+      const ctoUs = outPtsUs - outDtsUs;
+
+      const meta =
+        !metaSent && decoderDescription
+          ? {
+              decoderConfig: {
+                codec: videoCodec,
+                codedWidth: srcWidth,
+                codedHeight: srcHeight,
+                description: decoderDescription,
+              },
+            }
+          : undefined;
+      if (meta) metaSent = true;
+
+      muxer.addVideoChunkRaw(
+        data,
+        s.is_sync ? 'key' : 'delta',
+        outPtsUs,
+        durUs,
+        meta,
+        ctoUs > 0 ? ctoUs : undefined
+      );
+      copiedFrames++;
+
+      const now = performance.now();
+      if (now - lastProgressAt >= 80 || i === copyEndIdx) {
+        lastProgressAt = now;
+        const elapsedSec = Math.max(0.05, (now - startWall) / 1000);
+        const progress = Math.min(96, Math.round((copiedFrames / totalFrames) * 96));
+        onProgress({
+          status: 'rendering',
+          progress,
+          currentFrame: copiedFrames,
+          totalFrames,
+          fpsSpeed: Math.round((copiedFrames / elapsedSec) * 10) / 10,
+          encoderUsed: encoderLabel,
+          outputUrl: null,
+          outputFileName: null,
+          outputSizeBytes: 0,
+          errorMessage: null,
+        });
+      }
+    }
+  } finally {
+    videoReader.clear();
+  }
+
+  if (copiedFrames === 0) {
+    return null;
+  }
+
+  if (hasPassthroughAudio && audioCodec) {
+    onProgress({
+      status: 'muxing',
+      progress: 98,
+      currentFrame: copiedFrames,
+      totalFrames,
+      fpsSpeed: 0,
+      encoderUsed: encoderLabel,
+      outputUrl: null,
+      outputFileName: null,
+      outputSizeBytes: 0,
+      errorMessage: null,
+    });
+
+    const copyStartUs = Math.max(0, startCtsUs);
+    const lastCopiedSample = videoSamples[copyEndIdx];
+    const copyEndUs =
+      Math.max(0, sampleCtsUs(lastCopiedSample)) +
+      Math.max(
+        1,
+        Math.round(
+          (lastCopiedSample.duration / (lastCopiedSample.timescale || vTimescale)) * 1_000_000
+        )
+      ) +
+      50_000;
+
+    const audioReader = new RollingExportSampleReader(file);
+    let audioMetaSent = false;
+    let lastAudioTsUs = -1;
+
+    try {
+      for (let i = 0; i < audioSamples.length; i++) {
+        if (signal.aborted) throw new Error('Render cancelled.');
+        const s = audioSamples[i];
+        const tsUs = Math.max(0, Math.round((s.cts / (s.timescale || audioTs)) * 1_000_000));
+        const durUs = Math.max(1, Math.round((s.duration / (s.timescale || audioTs)) * 1_000_000));
+        if (trimmed && (tsUs + durUs <= copyStartUs || tsUs > copyEndUs)) {
+          continue;
+        }
+        const audioData = samplesContainInlineData
+          ? s.data
+          : await audioReader.readSample(s.offset, s.size);
+        if (samplesContainInlineData) {
+          s.data = undefined;
+        }
+        if (!audioData || audioData.byteLength === 0) continue;
+
+        let outAudioTsUs = trimmed ? Math.max(0, tsUs - copyStartUs) : tsUs;
+        if (outAudioTsUs <= lastAudioTsUs) outAudioTsUs = lastAudioTsUs + 1;
+        lastAudioTsUs = outAudioTsUs;
+
+        const audioMeta =
+          !audioMetaSent && audioSpecificConfig
+            ? {
+                decoderConfig: {
+                  codec: audioCodec,
+                  sampleRate: audioSampleRate,
+                  numberOfChannels: audioChannels,
+                  description: audioSpecificConfig,
+                },
+              }
+            : undefined;
+        if (audioMeta) audioMetaSent = true;
+
+        muxer.addAudioChunkRaw(audioData, 'key', outAudioTsUs, durUs, audioMeta);
+      }
+    } finally {
+      audioReader.clear();
+      audioSamples.length = 0;
+    }
+  }
+
+  videoSamples.length = 0;
+  muxer.finalize();
+
+  const rawBuffer = isQuickTime ? patchFtypToQuickTime(target.buffer) : target.buffer;
+  const mimeType = isQuickTime ? 'video/quicktime' : 'video/mp4';
+  const blob = new Blob([rawBuffer], { type: mimeType });
+  const outputUrl = URL.createObjectURL(blob);
+  const outputFileName = buildOutputFileName(
+    file.name,
+    srcHeight,
+    srcHeight,
+    renderOptions.encoder,
+    trimmed,
+    true
+  );
+
+  const result: RenderProgress = {
+    status: 'done',
+    progress: 100,
+    currentFrame: copiedFrames,
+    totalFrames: copiedFrames,
+    fpsSpeed:
+      Math.round((copiedFrames / Math.max(0.1, (performance.now() - startWall) / 1000)) * 10) /
+      10,
+    encoderUsed: encoderLabel,
+    outputUrl,
+    outputFileName,
+    outputSizeBytes: blob.size,
+    errorMessage: null,
+  };
+  onProgress(result);
+  return result;
 }
 
 /**
@@ -294,7 +646,7 @@ class RollingExportSampleReader {
       return this.windowBytes.subarray(rel, rel + size);
     }
 
-    const windowSize = Math.max(size, 4 * 1024 * 1024);
+    const windowSize = Math.max(size, 8 * 1024 * 1024);
     const readEnd = Math.min(this.file.size, offset + windowSize);
     const ab = await this.file.slice(offset, readEnd).arrayBuffer();
     this.windowStart = offset;
@@ -449,7 +801,7 @@ async function resolveAndVerifyEncoderConfig(
   const candidates = encoderChoice === 'webcodecs-hevc' ? HEVC_CANDIDATES : H264_CANDIDATES;
   const clampedFps = Math.max(1, Math.min(60, fps));
   const accels: HardwareAcceleration[] = ['prefer-hardware', 'no-preference', 'prefer-software'];
-  const latencies: LatencyMode[] = ['quality', 'realtime'];
+  const latencies: LatencyMode[] = ['realtime', 'quality'];
   const bitrateModes: Array<VideoEncoderBitrateMode | undefined> = [
     'variable',
     undefined,
@@ -1313,6 +1665,7 @@ async function exportViaWebCodecs(
   let videoEncoder: VideoEncoder | null = null;
   let videoDecoder: VideoDecoder | null = null;
   const videoReader = new RollingExportSampleReader(file);
+  const decodedBuffer: Array<{ frame: VideoFrame; timestampUs: number }> = [];
 
   let encodeError: Error | null = null;
   let encodedFrames = 0;
@@ -1338,13 +1691,93 @@ async function exportViaWebCodecs(
     let overlayHasContent = false;
     let lastProgressAt = 0;
 
+    // Track monotonic DTS timestamps fed to the encoder and guard against GPU drivers that
+    // emit B-frames despite `latencyMode: 'realtime'` (which otherwise swaps H.264 frames).
+    const submittedPtsQueue: number[] = [];
+    let lastChunkPtsSeen = -1;
+    let detectedBFrames = false;
+    let bFrameCtoShiftUs = 0;
+    let lastMuxDtsUs = -1;
+    const ENCODER_REORDER_PROBE_LIMIT = 12;
+    const pendingEncodedChunks: Array<{
+      data: Uint8Array;
+      type: 'key' | 'delta';
+      timestamp: number;
+      duration: number;
+      metadata: EncodedVideoChunkMetadata | undefined;
+      dtsCandidate: number;
+    }> = [];
+
+    const flushPendingEncodedChunk = (
+      item: (typeof pendingEncodedChunks)[number]
+    ) => {
+      const shiftedPtsUs = item.timestamp + bFrameCtoShiftUs;
+      let dtsUs = detectedBFrames ? item.dtsCandidate : item.timestamp;
+      if (dtsUs <= lastMuxDtsUs) dtsUs = lastMuxDtsUs + 1;
+      lastMuxDtsUs = dtsUs;
+      const outPtsUs = detectedBFrames ? Math.max(dtsUs, shiftedPtsUs) : dtsUs;
+      const ctoUs = detectedBFrames ? outPtsUs - dtsUs : 0;
+      muxer.addVideoChunkRaw(
+        item.data,
+        item.type,
+        outPtsUs,
+        item.duration,
+        item.metadata,
+        ctoUs > 0 ? ctoUs : undefined
+      );
+      encodedFrames++;
+    };
+
+    const drainAllPendingEncodedChunks = () => {
+      if (pendingEncodedChunks.length === 0) return;
+      if (detectedBFrames) {
+        let maxLagUs = 0;
+        for (const it of pendingEncodedChunks) {
+          const lag = it.dtsCandidate - it.timestamp;
+          if (lag > maxLagUs) maxLagUs = lag;
+        }
+        bFrameCtoShiftUs = Math.max(defaultFrameDurUs * 4, maxLagUs + defaultFrameDurUs);
+      }
+      while (pendingEncodedChunks.length > 0) {
+        flushPendingEncodedChunk(pendingEncodedChunks.shift()!);
+      }
+    };
+
+    let encoderProbeSettled = false;
+
     videoEncoder = new VideoEncoder({
       output: (chunk, metadata) => {
         if (metadata?.decoderConfig) {
           hasEncoderMetadata = true;
         }
-        muxer.addVideoChunk(chunk, metadata);
-        encodedFrames++;
+        const dtsCandidate =
+          submittedPtsQueue.length > 0 ? submittedPtsQueue.shift()! : chunk.timestamp;
+        if (chunk.timestamp < lastChunkPtsSeen) {
+          detectedBFrames = true;
+        }
+        lastChunkPtsSeen = Math.max(lastChunkPtsSeen, chunk.timestamp);
+
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        const item = {
+          data,
+          type: chunk.type,
+          timestamp: Math.max(0, chunk.timestamp),
+          duration: Math.max(1, chunk.duration ?? defaultFrameDurUs),
+          metadata,
+          dtsCandidate: Math.max(0, dtsCandidate),
+        };
+
+        if (!encoderProbeSettled) {
+          pendingEncodedChunks.push(item);
+          if (pendingEncodedChunks.length >= ENCODER_REORDER_PROBE_LIMIT) {
+            encoderProbeSettled = true;
+            drainAllPendingEncodedChunks();
+          }
+          return;
+        }
+
+        flushPendingEncodedChunk(item);
       },
       error: (err) => {
         encodeError = err instanceof Error ? err : new Error(String(err));
@@ -1355,12 +1788,14 @@ async function exportViaWebCodecs(
 
     let decodedFrames = 0;
     let firstKeptTimestampUs: number | null = null;
+    let lastFedTsUs = -1;
     const keyFrameInterval = Math.max(30, fps * 2);
 
-    videoDecoder = new VideoDecoder({
-    output: (frame) => {
+    const REORDER_WINDOW = 8;
+
+    const encodeFrameEntry = (entry: { frame: VideoFrame; timestampUs: number }) => {
+      const { frame, timestampUs: origTimestampUs } = entry;
       try {
-        const origTimestampUs = Math.max(0, frame.timestamp ?? 0);
         if (
           trimmed &&
           (origTimestampUs < clipStartUs - halfFrameUs ||
@@ -1372,9 +1807,13 @@ async function exportViaWebCodecs(
         if (trimmed && firstKeptTimestampUs === null) {
           firstKeptTimestampUs = origTimestampUs;
         }
-        const outTimestampUs = trimmed
+        let outTimestampUs = trimmed
           ? Math.max(0, origTimestampUs - (firstKeptTimestampUs ?? clipStartUs))
           : origTimestampUs;
+        if (outTimestampUs <= lastFedTsUs) {
+          outTimestampUs = lastFedTsUs + defaultFrameDurUs;
+        }
+        lastFedTsUs = outTimestampUs;
 
         frameScaler!.drawFrame(ctx, frame);
         const timeMs = origTimestampUs / 1000;
@@ -1427,6 +1866,7 @@ async function exportViaWebCodecs(
         frame.close();
 
         const isKeyFrame = decodedFrames % keyFrameInterval === 0;
+        submittedPtsQueue.push(outTimestampUs);
         videoEncoder!.encode(composited, { keyFrame: isKeyFrame });
         composited.close();
         decodedFrames++;
@@ -1450,33 +1890,63 @@ async function exportViaWebCodecs(
           });
         }
       } catch (err) {
-        frame.close();
+        try {
+          frame.close();
+        } catch {
+          // ignore already closed
+        }
         encodeError = err instanceof Error ? err : new Error(String(err));
       }
-    },
-    error: (err) => {
-      encodeError = err instanceof Error ? err : new Error(String(err));
-    },
-  });
+    };
 
-  videoDecoder.configure(decoderConfig);
+    const flushDecodedBuffer = (keepCount: number) => {
+      while (decodedBuffer.length > keepCount) {
+        if (encodeError) break;
+        const next = decodedBuffer.shift()!;
+        encodeFrameEntry(next);
+      }
+    };
 
-  const waitForQueueSlot = () =>
-    new Promise<void>((resolve) => {
-      let settled = false;
-      let timerId = 0;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timerId);
-        if (videoDecoder) videoDecoder.ondequeue = null;
-        if (videoEncoder) videoEncoder.ondequeue = null;
-        resolve();
-      };
-      videoDecoder!.ondequeue = done;
-      videoEncoder!.ondequeue = done;
-      timerId = window.setTimeout(done, 16);
+    videoDecoder = new VideoDecoder({
+      output: (frame) => {
+        const timestampUs = Math.max(0, frame.timestamp ?? 0);
+        const item = { frame, timestampUs };
+        if (decodedBuffer.length === 0 || timestampUs >= decodedBuffer[decodedBuffer.length - 1].timestampUs) {
+          decodedBuffer.push(item);
+        } else {
+          let idx = decodedBuffer.length;
+          while (idx > 0 && decodedBuffer[idx - 1].timestampUs > timestampUs) {
+            idx--;
+          }
+          decodedBuffer.splice(idx, 0, item);
+        }
+        if (decodedBuffer.length >= REORDER_WINDOW) {
+          flushDecodedBuffer(REORDER_WINDOW - 1);
+        }
+      },
+      error: (err) => {
+        encodeError = err instanceof Error ? err : new Error(String(err));
+      },
     });
+
+    videoDecoder.configure(decoderConfig);
+
+    const waitForQueueSlot = () =>
+      new Promise<void>((resolve) => {
+        let settled = false;
+        let timerId = 0;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timerId);
+          if (videoDecoder) videoDecoder.ondequeue = null;
+          if (videoEncoder) videoEncoder.ondequeue = null;
+          resolve();
+        };
+        videoDecoder!.ondequeue = done;
+        videoEncoder!.ondequeue = done;
+        timerId = window.setTimeout(done, 16);
+      });
 
     for (let i = decodeStartIdx; i <= decodeEndIdx; i++) {
       if (signal.aborted) {
@@ -1484,7 +1954,7 @@ async function exportViaWebCodecs(
       }
       if (encodeError) throw encodeError;
 
-      while (videoDecoder.decodeQueueSize > 24 || videoEncoder.encodeQueueSize > 24) {
+      while (videoDecoder.decodeQueueSize > 12 || videoEncoder.encodeQueueSize > 16) {
         await waitForQueueSlot();
         if (signal.aborted) break;
       }
@@ -1515,9 +1985,22 @@ async function exportViaWebCodecs(
     await videoDecoder.flush();
     videoDecoder.close();
 
+    // Drain any frames remaining inside the PTS reorder buffer
+    flushDecodedBuffer(0);
+
     await videoEncoder.flush();
     videoEncoder.close();
+
+    encoderProbeSettled = true;
+    drainAllPendingEncodedChunks();
   } finally {
+    while (decodedBuffer.length > 0) {
+      try {
+        decodedBuffer.pop()!.frame.close();
+      } catch {
+        // ignore
+      }
+    }
     frameScaler?.dispose();
     videoReader.clear();
     if (videoDecoder && videoDecoder.state !== 'closed') {

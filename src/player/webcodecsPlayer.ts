@@ -1,6 +1,7 @@
 import type { PcmAudioTrackInfo } from '../parsers/mp4Parser';
 import { getEffectiveClipRange, isClipTrimmed } from '../utils/clipRange';
 import type { DemuxWorkerResponse } from './mp4DemuxWorker';
+import { getPrebufferedClip } from './playlistPrebufferCache';
 
 interface VideoSampleMeta {
   index: number;
@@ -105,6 +106,12 @@ class RollingFileSampleReader {
       return new Uint8Array(0);
     }
     return this.windowBytes.subarray(rel, rel + size);
+  }
+
+  seedWindow(offset: number, bytes: Uint8Array): void {
+    if (bytes.byteLength === 0 || offset < 0) return;
+    this.windowStart = offset;
+    this.windowBytes = bytes;
   }
 
   clear(): void {
@@ -361,12 +368,17 @@ export class WebCodecsVideoPlayer {
     }
 
     try {
-      const demux = await this.demuxInWorker();
+      const prebuf = getPrebufferedClip(this.file);
+      const demux: DemuxWorkerResponse = prebuf?.demux ?? (await this.demuxInWorker());
       if (this.destroyed) return;
 
       if (!demux.ok) {
         this.cb.onFallbackRequired(demux.reason);
         return;
+      }
+
+      if (prebuf?.startChunkBytes && prebuf.startChunkBytes.byteLength > 0) {
+        this.videoReader.seedWindow(prebuf.startChunkOffset, prebuf.startChunkBytes);
       }
 
       const vCount = demux.vOffsets.length;
@@ -1320,6 +1332,26 @@ export class WebCodecsVideoPlayer {
               // decoder catches up so normal playback never skips GOPs.
               this.enterBuffering(nowSec);
             }
+          } else if (
+            q.length === 0 &&
+            this.playbackSpeed > 2 &&
+            this.decodeCursor < this.videoSamples.length
+          ) {
+            const refUs =
+              this.lastPresentedPtsUs >= 0
+                ? this.lastPresentedPtsUs
+                : this.videoSamples[this.decodeCursor].ctsUs;
+            if (nowUs - refUs > 2_000_000) {
+              // Keep high-speed clock tethered near decoded video so slow 4K HEVC decoding
+              // never sprints to durationSec and ends the track prematurely.
+              const clampedSec = Math.max(
+                0,
+                Math.min(this.durationSec - 0.1, (refUs + 2_000_000) / 1_000_000)
+              );
+              this.anchorMediaSec = clampedSec;
+              this.anchorWallMs = wallNow;
+              this.emitTimeNow(clampedSec);
+            }
           }
         }
       }
@@ -1347,6 +1379,31 @@ export class WebCodecsVideoPlayer {
             return;
           }
         } else if (nowSec >= this.durationSec) {
+          const lastSample =
+            this.videoSamples.length > 0
+              ? this.videoSamples[this.videoSamples.length - 1]
+              : null;
+          const lastSampleEndUs = lastSample
+            ? lastSample.ctsUs + Math.max(0, lastSample.durationUs)
+            : this.durationSec * 1_000_000;
+          const effectiveEndUs = Math.min(this.durationSec * 1_000_000, lastSampleEndUs);
+          const streamReachedEnd =
+            this.videoSamples.length === 0 ||
+            (this.decodeCursor >= this.videoSamples.length &&
+              decoderQueue === 0 &&
+              q.length === 0) ||
+            (this.lastPresentedPtsUs >= 0 &&
+              this.lastPresentedPtsUs >= effectiveEndUs - 150_000);
+
+          if (!streamReachedEnd) {
+            const holdSec = Math.max(0, this.durationSec - 0.05);
+            this.anchorMediaSec = holdSec;
+            this.anchorWallMs = wallNow;
+            this.emitTimeNow(holdSec);
+            this.rafId = requestAnimationFrame(tick);
+            return;
+          }
+
           this.pausedMediaSec = this.durationSec;
           this.isPlaying = false;
           this.stopAudioPlayback();

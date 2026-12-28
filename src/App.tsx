@@ -37,6 +37,10 @@ import {
 import { parseSrtText } from './parsers/srtParser';
 import { extractFirstVideoFrameThumbnail } from './parsers/videoThumbnail';
 import {
+  enqueuePlaylistPrebuffer,
+  releasePrebufferedThumbnail,
+} from './player/playlistPrebufferCache';
+import {
   clearCachedCustomFont,
   DEFAULT_OSD_OPTIONS,
   DEFAULT_RENDER_OPTIONS,
@@ -157,6 +161,7 @@ function setBoundedCompanion<T>(map: Map<string, T>, key: string, value: T): voi
 }
 
 function releaseItemResources(item: PlaylistItem): void {
+  releasePrebufferedThumbnail(item.file);
   if (item.progress.outputUrl) {
     URL.revokeObjectURL(item.progress.outputUrl);
   }
@@ -823,22 +828,39 @@ export default function App() {
           // ignore inspection error for background item
         }
 
-        try {
-          const thumb = await extractFirstVideoFrameThumbnail(file, detectedFps);
-          if (playerSessionRef.current !== sessionToken) return;
-          setPlaylistItems((prev) =>
-            prev.map((it) =>
-              it.id === itemId
-                ? { ...it, thumbnailUrl: thumb ?? it.thumbnailUrl, inspecting: false }
-                : it
-            )
-          );
-        } catch {
-          if (playerSessionRef.current !== sessionToken) return;
-          setPlaylistItems((prev) =>
-            prev.map((it) => (it.id === itemId ? { ...it, inspecting: false } : it))
-          );
-        }
+        enqueuePlaylistPrebuffer(file, {
+          includeThumbnail: true,
+          includeStartChunk: true,
+          onComplete: async (res) => {
+            if (playerSessionRef.current !== sessionToken) return;
+            if (res.thumbnailUrl) {
+              setPlaylistItems((prev) =>
+                prev.map((it) =>
+                  it.id === itemId
+                    ? { ...it, thumbnailUrl: res.thumbnailUrl, inspecting: false }
+                    : it
+                )
+              );
+              return;
+            }
+            try {
+              const thumb = await extractFirstVideoFrameThumbnail(file, detectedFps);
+              if (playerSessionRef.current !== sessionToken) return;
+              setPlaylistItems((prev) =>
+                prev.map((it) =>
+                  it.id === itemId
+                    ? { ...it, thumbnailUrl: thumb ?? it.thumbnailUrl, inspecting: false }
+                    : it
+                )
+              );
+            } catch {
+              if (playerSessionRef.current !== sessionToken) return;
+              setPlaylistItems((prev) =>
+                prev.map((it) => (it.id === itemId ? { ...it, inspecting: false } : it))
+              );
+            }
+          },
+        });
       });
     },
     []
@@ -2057,7 +2079,10 @@ export default function App() {
   }, []);
 
   const runPlaylistRenderItems = useCallback(
-    async (itemIds: string[], opts?: { autoDownload?: boolean; chime?: 'single' | 'batch' }) => {
+    async (
+      itemIds: string[],
+      opts?: { autoDownload?: boolean; chime?: 'single' | 'batch'; allowStreamCopy?: boolean }
+    ) => {
       if (isBatchRendering || itemIds.length === 0) return;
       const controller = new AbortController();
       batchAbortRef.current = controller;
@@ -2167,6 +2192,7 @@ export default function App() {
               aspectRatio: current.aspectRatio,
               clipStartSec: current.clipStartSec,
               clipEndSec: current.clipEndSec,
+              allowStreamCopy: Boolean(opts?.allowStreamCopy),
               signal: controller.signal,
               onProgress: (p) => {
                 setPlaylistItems((prev) =>
@@ -2179,7 +2205,10 @@ export default function App() {
             }
             if (opts?.autoDownload && result.outputUrl && result.outputFileName) {
               triggerDownload(result.outputUrl, result.outputFileName);
-              showTrackBanner(`Quick render saved: ${result.outputFileName}`);
+              const isCopy = result.encoderUsed.toLowerCase().includes('stream copy');
+              showTrackBanner(
+                `${isCopy ? 'Quick copy saved' : 'Quick render saved'}: ${result.outputFileName}`
+              );
             } else if (
               diskAccessEnabledRef.current &&
               result.outputUrl &&
@@ -2290,7 +2319,11 @@ export default function App() {
     if (renderChimeEnabledRef.current) {
       unlockChimeAudio();
     }
-    void runPlaylistRenderItems([activeId], { autoDownload: true, chime: 'single' });
+    void runPlaylistRenderItems([activeId], {
+      autoDownload: true,
+      chime: 'single',
+      allowStreamCopy: true,
+    });
   }, [isBatchRendering, runPlaylistRenderItems, showTrackBanner]);
 
   const handleToggleDiskAccess = useCallback(async () => {

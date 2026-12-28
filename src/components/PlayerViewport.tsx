@@ -1282,6 +1282,15 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
       } else if (keyLower === 'f') {
         e.preventDefault();
         toggleFullscreen();
+      } else if (e.key >= '1' && e.key <= '5') {
+        e.preventDefault();
+        onPlaybackSpeedChange(Number(e.key));
+        if (isFullscreen) {
+          setControlsVisible(true);
+          scheduleFullscreenHide(3000);
+        } else {
+          resetDesktopHideTimer();
+        }
       }
     };
 
@@ -1294,6 +1303,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
     isFullscreen,
     onChangeClipRange,
     onNextVideo,
+    onPlaybackSpeedChange,
     onPrevVideo,
     onQuickRender,
     resetDesktopHideTimer,

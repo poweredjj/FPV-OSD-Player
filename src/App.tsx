@@ -2081,7 +2081,12 @@ export default function App() {
   const runPlaylistRenderItems = useCallback(
     async (
       itemIds: string[],
-      opts?: { autoDownload?: boolean; chime?: 'single' | 'batch'; allowStreamCopy?: boolean }
+      opts?: {
+        autoDownload?: boolean;
+        chime?: 'single' | 'batch';
+        allowStreamCopy?: boolean;
+        forceStreamCopyWithoutOsd?: boolean;
+      }
     ) => {
       if (isBatchRendering || itemIds.length === 0) return;
       const controller = new AbortController();
@@ -2193,6 +2198,7 @@ export default function App() {
               clipStartSec: current.clipStartSec,
               clipEndSec: current.clipEndSec,
               allowStreamCopy: Boolean(opts?.allowStreamCopy),
+              forceStreamCopyWithoutOsd: Boolean(opts?.forceStreamCopyWithoutOsd),
               signal: controller.signal,
               onProgress: (p) => {
                 setPlaylistItems((prev) =>
@@ -2306,25 +2312,33 @@ export default function App() {
     batchAbortRef.current?.abort();
   }, []);
 
-  const handleQuickRender = useCallback(() => {
-    if (isBatchRendering) {
-      showTrackBanner('Render already in progress');
-      return;
-    }
-    const activeId = activePlaylistIdRef.current;
-    if (!activeId) return;
-    const item = playlistItemsRef.current.find((it) => it.id === activeId);
-    if (!item) return;
-    showTrackBanner(`Quick render started: ${item.file.name}`);
-    if (renderChimeEnabledRef.current) {
-      unlockChimeAudio();
-    }
-    void runPlaylistRenderItems([activeId], {
-      autoDownload: true,
-      chime: 'single',
-      allowStreamCopy: true,
-    });
-  }, [isBatchRendering, runPlaylistRenderItems, showTrackBanner]);
+  const handleQuickRender = useCallback(
+    (withoutOsd = false) => {
+      if (isBatchRendering) {
+        showTrackBanner('Render already in progress');
+        return;
+      }
+      const activeId = activePlaylistIdRef.current;
+      if (!activeId) return;
+      const item = playlistItemsRef.current.find((it) => it.id === activeId);
+      if (!item) return;
+      showTrackBanner(
+        withoutOsd
+          ? `Quick copy (no OSD) started: ${item.file.name}`
+          : `Quick render started: ${item.file.name}`
+      );
+      if (renderChimeEnabledRef.current) {
+        unlockChimeAudio();
+      }
+      void runPlaylistRenderItems([activeId], {
+        autoDownload: true,
+        chime: 'single',
+        allowStreamCopy: true,
+        forceStreamCopyWithoutOsd: withoutOsd,
+      });
+    },
+    [isBatchRendering, runPlaylistRenderItems, showTrackBanner]
+  );
 
   const handleToggleDiskAccess = useCallback(async () => {
     if (diskAccessEnabledRef.current) {

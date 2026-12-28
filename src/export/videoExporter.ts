@@ -148,6 +148,7 @@ export interface ExportVideoJobParams {
   renderOptions: RenderOptions;
   targetHeight: number;
   allowStreamCopy?: boolean;
+  forceStreamCopyWithoutOsd?: boolean;
   signal: AbortSignal;
   onProgress: (state: RenderProgress) => void;
 }
@@ -228,6 +229,19 @@ function buildOutputFileName(
 }
 
 export async function exportVideoWithOsd(params: ExportVideoJobParams): Promise<RenderProgress> {
+  if (params.forceStreamCopyWithoutOsd) {
+    const copied = await exportStreamCopy({
+      ...params,
+      osdOptions: {
+        ...params.osdOptions,
+        osdEnabled: false,
+        srtEnabled: false,
+      },
+    });
+    if (copied) return copied;
+    throw new Error('Lossless stream copy without OSD is not supported for this codec/container.');
+  }
+
   const hasOsd = Boolean(params.osdOptions.osdEnabled && params.osdTimeline);
   const hasSrt = Boolean(params.osdOptions.srtEnabled && params.srtTimeline);
 

@@ -106,7 +106,7 @@ interface PlayerViewportProps {
   clipStartSec?: number | null;
   clipEndSec?: number | null;
   onChangeClipRange?: (next: { startSec: number | null; endSec: number | null }) => void;
-  onQuickRender?: () => void;
+  onQuickRender?: (withoutOsd?: boolean) => void;
 }
 
 type HandleCorner = 'nw' | 'ne' | 'sw' | 'se';
@@ -1294,7 +1294,7 @@ export const PlayerViewport = forwardRef<PlayerViewportHandle, PlayerViewportPro
         }
       } else if (keyLower === 'r') {
         e.preventDefault();
-        onQuickRender?.();
+        onQuickRender?.(e.shiftKey);
       } else if (keyLower === 'p') {
         e.preventDefault();
         captureScreenshot(!e.shiftKey);

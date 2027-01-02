@@ -799,6 +799,20 @@ function extractAudioSpecificConfig(
   return buildFallbackAacConfig(sampleRate, channels);
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timerId = 0;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timerId = window.setTimeout(() => reject(new Error(message)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+
 /**
  * Probes and verifies an actual VideoEncoder configuration at exact output resolution, bitrate,
  * and framerate — testing both `isConfigSupported` AND a live 1-frame configure+encode probe so
@@ -810,7 +824,8 @@ async function resolveAndVerifyEncoderConfig(
   outWidth: number,
   outHeight: number,
   bitrateBps: number,
-  fps: number
+  fps: number,
+  signal: AbortSignal
 ): Promise<VideoEncoderConfig> {
   const candidates = encoderChoice === 'webcodecs-hevc' ? HEVC_CANDIDATES : H264_CANDIDATES;
   const clampedFps = Math.max(1, Math.min(60, fps));
@@ -837,9 +852,12 @@ async function resolveAndVerifyEncoderConfig(
       testCtx.fillRect(0, 0, outWidth, outHeight);
     }
 
-    const probeConfig = async (cfg: VideoEncoderConfig): Promise<boolean> => {
+    const probeConfig = async (
+      cfg: VideoEncoderConfig
+    ): Promise<'ok' | 'fail' | 'timeout'> => {
       let probeErr: unknown = null;
       let gotChunk = false;
+      let timedOut = false;
       const probe = new VideoEncoder({
         output: () => {
           gotChunk = true;
@@ -853,15 +871,17 @@ async function resolveAndVerifyEncoderConfig(
         const dummyFrame = new VideoFrame(testCanvas, { timestamp: 0, duration: 16667 });
         probe.encode(dummyFrame, { keyFrame: true });
         dummyFrame.close();
-        await probe.flush();
+        await withTimeout(probe.flush(), 2500, 'Encoder probe timed out');
         if (!probeErr && gotChunk && probe.state !== 'closed') {
-          return true;
+          return 'ok';
         }
         if (probeErr) {
           lastProbeError = probeErr instanceof Error ? probeErr.message : String(probeErr);
         }
       } catch (err) {
-        lastProbeError = err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : String(err);
+        lastProbeError = msg;
+        if (msg.includes('timed out')) timedOut = true;
       } finally {
         try {
           if (probe.state !== 'closed') probe.close();
@@ -869,18 +889,21 @@ async function resolveAndVerifyEncoderConfig(
           // ignore
         }
       }
-      return false;
+      return timedOut ? 'timeout' : 'fail';
     };
 
     for (const tierBitrate of bitrateTiers) {
       const seenKeys = new Set<string>();
       for (const hw of accels) {
         let probesInHw = 0;
+        let timeoutsInHw = 0;
         for (const latencyMode of latencies) {
+          if (probesInHw >= 12 || timeoutsInHw >= 2) break;
           for (const codec of candidates) {
-            if (probesInHw >= 12) break;
+            if (probesInHw >= 12 || timeoutsInHw >= 2) break;
             for (const bitrateMode of bitrateModes) {
-              if (probesInHw >= 12) break;
+              if (probesInHw >= 12 || timeoutsInHw >= 2) break;
+              if (signal.aborted) throw new Error('Render cancelled.');
               const key = `${hw}|${latencyMode}|${bitrateMode ?? 'default'}|${codec}|${tierBitrate}`;
               if (seenKeys.has(key)) continue;
               seenKeys.add(key);
@@ -898,13 +921,19 @@ async function resolveAndVerifyEncoderConfig(
               try {
                 const check = await VideoEncoder.isConfigSupported(cfg);
                 if (!check.supported) continue;
+                if (signal.aborted) throw new Error('Render cancelled.');
                 anySupported = true;
                 probesInHw++;
                 const candidate = check.config ?? cfg;
-                if (await probeConfig(candidate)) {
+                const status = await probeConfig(candidate);
+                if (status === 'ok') {
                   return candidate;
                 }
-              } catch {
+                if (status === 'timeout') {
+                  timeoutsInHw++;
+                }
+              } catch (err) {
+                if (signal.aborted) throw err;
                 // continue
               }
             }
@@ -1602,6 +1631,7 @@ async function exportViaWebCodecs(
         Math.round((probeSample.duration / (probeSample.timescale || vTimescale)) * 1_000_000)
       );
       for (const cfg of supportedDecoderConfigs) {
+        if (signal.aborted) throw new Error('Render cancelled.');
         let probeErr: unknown = null;
         let gotFrame = false;
         const probeDec = new VideoDecoder({
@@ -1623,7 +1653,7 @@ async function exportViaWebCodecs(
               data: probeData,
             })
           );
-          await probeDec.flush();
+          await withTimeout(probeDec.flush(), 2500, 'Decoder probe timed out');
           if (!probeErr && gotFrame && probeDec.state !== 'closed') {
             decoderConfig = cfg;
             break;
@@ -1647,7 +1677,8 @@ async function exportViaWebCodecs(
     outWidth,
     outHeight,
     targetBitrateBps,
-    fps
+    fps,
+    signal
   );
 
   const target = new ArrayBufferTarget();
@@ -1805,7 +1836,17 @@ async function exportViaWebCodecs(
     let lastFedTsUs = -1;
     const keyFrameInterval = Math.max(30, fps * 2);
 
-    const REORDER_WINDOW = 8;
+    // Only hold decoded VideoFrames open in a reorder buffer when the source actually has B-frames.
+    // Non-B-frame streams (e.g. Walksnail Avatar H.264 poc_type=2, max_num_ref_frames=1) must close
+    // each VideoFrame immediately so hardware decoders with small DPB pools never deadlock.
+    let hasSourceBFrames = false;
+    for (let i = decodeStartIdx + 1; i <= decodeEndIdx; i++) {
+      if (sampleTimestampUs(videoSamples[i]) < sampleTimestampUs(videoSamples[i - 1])) {
+        hasSourceBFrames = true;
+        break;
+      }
+    }
+    const REORDER_WINDOW = hasSourceBFrames ? 4 : 1;
 
     const encodeFrameEntry = (entry: { frame: VideoFrame; timestampUs: number }) => {
       const { frame, timestampUs: origTimestampUs } = entry;
@@ -1962,16 +2003,36 @@ async function exportViaWebCodecs(
         timerId = window.setTimeout(done, 16);
       });
 
+    onProgress({
+      status: 'rendering',
+      progress: 0,
+      currentFrame: 0,
+      totalFrames,
+      fpsSpeed: 0,
+      encoderUsed: encoderLabel,
+      outputUrl: null,
+      outputFileName: null,
+      outputSizeBytes: 0,
+      errorMessage: null,
+    });
+
+    const hasClosedCodec = () =>
+      videoDecoder!.state === 'closed' || videoEncoder!.state === 'closed';
+
     for (let i = decodeStartIdx; i <= decodeEndIdx; i++) {
       if (signal.aborted) {
         throw new Error('Render cancelled.');
       }
       if (encodeError) throw encodeError;
+      if (hasClosedCodec()) break;
 
       while (videoDecoder.decodeQueueSize > 12 || videoEncoder.encodeQueueSize > 16) {
         await waitForQueueSlot();
-        if (signal.aborted) break;
+        if (signal.aborted) throw new Error('Render cancelled.');
+        if (encodeError) throw encodeError;
+        if (hasClosedCodec()) break;
       }
+      if (hasClosedCodec()) break;
 
       const s = videoSamples[i];
       const sampleData = samplesContainInlineData
